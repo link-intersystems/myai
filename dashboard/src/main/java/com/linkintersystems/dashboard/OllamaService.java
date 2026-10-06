@@ -230,7 +230,7 @@ public class OllamaService {
     }
 
     private ServerStatus status(DashboardProperties.Server server, List<LoadedModel> models, String error,
-                                List<AvailableModel> available, String availableError, List<PullStatus> pulls) {
+                                List<AvailableModel> available, String availableError) {
         return new ServerStatus(server.name(), server.url().toString(), models, error, Instant.now().toString(),
                 available, availableError, pulls(server));
     }
