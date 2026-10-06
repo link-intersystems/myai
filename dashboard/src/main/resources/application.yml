@@ -13,6 +13,13 @@ dashboard:
       token: ${OLLAMA_ROUTER_TOKEN:}
       ssl-bundle: local-ai
 spring:
+  web:
+    resources:
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /**
   ssl:
     bundle:
       pem:

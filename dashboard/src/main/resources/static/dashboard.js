@@ -78,7 +78,20 @@
             servers.querySelectorAll('details.available').forEach(el => {
                 el.open = open.has(el.dataset.server);
             });
+            // Keep typed model names, pull messages and focus across refreshes.
+            const focused = document.activeElement?.closest('.pull-form')?.dataset.server;
+            document.querySelectorAll('.pull-form').forEach(form => {
+                const fresh = [...servers.querySelectorAll('.pull-form')]
+                    .find(el => el.dataset.server === form.dataset.server);
+                if (!fresh) return;
+                fresh.model.value = form.model.value;
+                fresh.querySelector('.pull-status').textContent = form.querySelector('.pull-status').textContent;
+            });
             document.getElementById('servers').replaceWith(servers);
+            if (focused) {
+                [...servers.querySelectorAll('.pull-form')]
+                    .find(el => el.dataset.server === focused)?.model.focus();
+            }
             formatTimes();
             refreshFailed = false;
         } catch {
@@ -91,9 +104,6 @@
         }
     }
 
-    const pullForm = document.getElementById('pull-form');
-    const pullStatus = document.getElementById('pull-status');
-
     async function send(method, server, model, path) {
         const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/${path}`
             + `?model=${encodeURIComponent(model)}`;
@@ -103,16 +113,18 @@
         }
     }
 
-    pullForm.addEventListener('submit', async event => {
+    document.addEventListener('submit', async event => {
+        const form = event.target.closest('.pull-form');
+        if (!form) return;
         event.preventDefault();
-        const data = new FormData(pullForm);
-        const model = data.get('model').trim();
+        const status = form.querySelector('.pull-status');
+        const model = form.model.value.trim();
         try {
-            await send('POST', data.get('server'), model, 'pull');
-            pullStatus.textContent = `Pull of ${model} started`;
-            pullForm.reset();
+            await send('POST', form.dataset.server, model, 'pull');
+            status.textContent = `Pull of ${model} started`;
+            form.reset();
         } catch (e) {
-            pullStatus.textContent = `Pull failed: ${e.message}`;
+            status.textContent = `Pull failed: ${e.message}`;
         }
         refresh();
     });

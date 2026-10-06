@@ -24,7 +24,6 @@ public class DashboardController {
     @GetMapping("/")
     public String dashboard(Model model) {
         model.addAttribute("refreshSeconds", properties.refreshSeconds());
-        model.addAttribute("serverNames", properties.servers().stream().map(DashboardProperties.Server::name).toList());
         populate(model);
         return "dashboard";
     }

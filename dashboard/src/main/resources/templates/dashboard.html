@@ -38,18 +38,6 @@
         </button>
     </div>
 </header>
-<form id="pull-form" class="pull-form">
-    <label>Server
-        <select name="server">
-            <option th:each="name : ${serverNames}" th:value="${name}" th:text="${name}"></option>
-        </select>
-    </label>
-    <label>Model
-        <input name="model" required placeholder="e.g. qwen3-coder:30b" pattern="[A-Za-z0-9][A-Za-z0-9._:/\-]{0,199}">
-    </label>
-    <button type="submit">Pull model</button>
-    <span id="pull-status" role="status"></span>
-</form>
 <main id="servers" th:fragment="servers">
     <section class="server" th:each="server : ${servers}">
         <div class="server-heading">
@@ -61,6 +49,12 @@
                 th:text="${#lists.size(server.models)}"></strong> loaded · <strong
                 th:text="${#lists.size(server.available)}"></strong> available · <strong th:text="${server.vram}"></strong>
             reported VRAM</p>
+            <form class="pull-form" th:attr="data-server=${server.name}">
+                <input name="model" required aria-label="Model to pull" placeholder="e.g. qwen3-coder:30b"
+                       pattern="[A-Za-z0-9][A-Za-z0-9._:/\-]{0,199}">
+                <button type="submit">Pull</button>
+                <span class="pull-status" role="status"></span>
+            </form>
             <p class="empty" th:if="${#lists.isEmpty(server.models)}">No models currently loaded.</p>
             <div class="table-scroll" th:unless="${#lists.isEmpty(server.models)}">
                 <table>
