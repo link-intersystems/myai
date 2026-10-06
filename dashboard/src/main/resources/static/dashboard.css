@@ -216,6 +216,13 @@ footer {
     margin: 12px 0
 }
 
+.pulls progress {
+    display: block;
+    width: 100%;
+    max-width: 480px;
+    margin-top: 4px
+}
+
 .pulls .error {
     color: #ff8a8a
 }

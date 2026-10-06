@@ -68,6 +68,7 @@
                         <th>GPU share</th>
                         <th>Context</th>
                         <th>Expires at</th>
+                        <th><span class="visually-hidden">Actions</span></th>
                     </tr>
                     </thead>
                     <tbody>
@@ -82,13 +83,22 @@
                         <td>
                             <time th:text="${m.expiresAt}" th:attr="datetime=${m.expiresAt}"></time>
                         </td>
+                        <td>
+                            <button type="button" class="delete-model" title="Delete model"
+                                    th:attr="data-server=${server.name},data-model=${m.name},aria-label='Delete ' + ${m.name}">🗑</button>
+                        </td>
                     </tr>
                     </tbody>
                 </table>
             </div>
             <ul class="pulls" th:unless="${#lists.isEmpty(server.pulls)}">
                 <li th:each="p : ${server.pulls}" th:classappend="${p.error != null} ? ' error'">
-                    <span th:if="${p.error == null}">Pulling <strong th:text="${p.model}"></strong>…</span>
+                    <th:block th:if="${p.error == null}">
+                        <span>Pulling <strong th:text="${p.model}"></strong> · <span th:text="${p.status}"></span>
+                            <span th:if="${p.percent >= 0}" th:text="${p.percent + '% · ' + p.progressLabel}"></span></span>
+                        <progress th:if="${p.percent >= 0}" max="100" th:value="${p.percent}"></progress>
+                        <progress th:unless="${p.percent >= 0}"></progress>
+                    </th:block>
                     <span th:if="${p.error != null}">Pull of <strong th:text="${p.model}"></strong> failed:
                         <span th:text="${p.error}"></span></span>
                 </li>

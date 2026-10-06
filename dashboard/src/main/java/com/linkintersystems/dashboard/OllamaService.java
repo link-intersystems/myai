@@ -66,27 +66,72 @@ public class OllamaService {
         var server = server(serverName);
         requireModelName(model);
         var serverPulls = pulls.computeIfAbsent(server.name(), name -> new ConcurrentHashMap<>());
-        if (serverPulls.putIfAbsent(model, new PullStatus(model, null, Instant.now())) != null
+        if (serverPulls.putIfAbsent(model, PullStatus.started(model)) != null
                 && serverPulls.get(model).error() == null) {
             throw new IllegalStateException(model + " is already being pulled");
         }
-        serverPulls.put(model, new PullStatus(model, null, Instant.now()));
+        serverPulls.put(model, PullStatus.started(model));
 
-        // No request timeout: downloads of large models can take a long time.
+        // No request timeout: downloads of large models can take a long time. The response is streamed
+        // as one JSON object per line, so it is consumed on its own virtual thread.
         var request = request(server, "/api/pull")
-                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "stream", false))))
+                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "stream", true))))
                 .header("Content-Type", "application/json")
                 .build();
-        clients.get(server).sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                .whenComplete((response, failure) -> {
-                    String error = failure != null ? "Connection failed"
-                            : response.statusCode() != 200 ? errorMessage(response) : null;
-                    if (error == null) {
-                        serverPulls.remove(model);
-                    } else {
-                        serverPulls.put(model, new PullStatus(model, error, Instant.now()));
-                    }
-                });
+        var client = clients.get(server);
+        Thread.ofVirtual().name("pull-" + model).start(() -> {
+            String error;
+            try {
+                error = streamPull(client.send(request, HttpResponse.BodyHandlers.ofLines()), serverPulls, model);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                error = "Pull interrupted";
+            } catch (Exception e) {
+                error = "Connection failed";
+            }
+            if (error == null) {
+                serverPulls.remove(model);
+            } else {
+                var message = error;
+                serverPulls.compute(model, (key, pull) -> (pull != null ? pull : PullStatus.started(model)).failed(message));
+            }
+        });
+    }
+
+    /**
+     * Applies each streamed progress line to the model's {@link PullStatus}; returns an error message or null.
+     */
+    private String streamPull(HttpResponse<java.util.stream.Stream<String>> response,
+                              Map<String, PullStatus> serverPulls, String model) {
+        try (var lines = response.body()) {
+            if (response.statusCode() != 200) {
+                String body = lines.collect(Collectors.joining("\n"));
+                return errorMessage(response.statusCode(), body);
+            }
+            // Ollama reports progress per layer (digest); overall progress is the sum across layers.
+            Map<String, long[]> layers = new java.util.LinkedHashMap<>();
+            for (var line : (Iterable<String>) lines::iterator) {
+                if (line.isBlank()) continue;
+                JsonNode event;
+                try {
+                    event = mapper.readTree(line);
+                } catch (Exception e) {
+                    continue;
+                }
+                if (event.path("error").isTextual()) {
+                    return event.path("error").asText();
+                }
+                if (event.path("digest").isTextual() && event.path("total").asLong() > 0) {
+                    layers.put(event.path("digest").asText(),
+                            new long[]{event.path("completed").asLong(), event.path("total").asLong()});
+                }
+                long completed = layers.values().stream().mapToLong(layer -> layer[0]).sum();
+                long total = layers.values().stream().mapToLong(layer -> layer[1]).sum();
+                String status = event.path("status").asText("");
+                serverPulls.put(model, new PullStatus(model, status, completed, total, null, Instant.now()));
+            }
+        }
+        return null;
     }
 
     public void delete(String serverName, String model) {
@@ -141,15 +186,19 @@ public class OllamaService {
     }
 
     private String errorMessage(HttpResponse<String> response) {
+        return errorMessage(response.statusCode(), response.body());
+    }
+
+    private String errorMessage(int statusCode, String body) {
         try {
-            var error = mapper.readTree(response.body()).path("error");
+            var error = mapper.readTree(body).path("error");
             if (error.isTextual() && !error.asText().isBlank()) {
-                return "Ollama returned HTTP " + response.statusCode() + ": " + error.asText();
+                return "Ollama returned HTTP " + statusCode + ": " + error.asText();
             }
         } catch (Exception ignored) {
             // Fall through to the generic message.
         }
-        return "Ollama returned HTTP " + response.statusCode();
+        return "Ollama returned HTTP " + statusCode;
     }
 
     private List<PullStatus> pulls(DashboardProperties.Server server) {
@@ -267,7 +316,24 @@ public class OllamaService {
         }
     }
 
-    public record PullStatus(String model, String error, Instant updatedAt) {
+    public record PullStatus(String model, String status, long completed, long total, String error,
+                             Instant updatedAt) {
+        static PullStatus started(String model) {
+            return new PullStatus(model, "starting", 0, 0, null, Instant.now());
+        }
+
+        PullStatus failed(String error) {
+            return new PullStatus(model, status, completed, total, error, Instant.now());
+        }
+
+        /** Overall download progress in percent, or -1 while the size is still unknown. */
+        public int getPercent() {
+            return total > 0 ? (int) Math.min(100, completed * 100 / total) : -1;
+        }
+
+        public String getProgressLabel() {
+            return total > 0 ? gib(completed) + " / " + gib(total) : "";
+        }
     }
 
     private static String gib(long bytes) {
