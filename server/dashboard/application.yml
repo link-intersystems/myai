@@ -1,0 +1,11 @@
+server:
+  servlet:
+    context-path: /dashboard
+dashboard:
+  refresh-seconds: 2
+  timeout-seconds: 3
+  servers:
+    - name: AI Main
+      url: http://ollama-gpu:11434
+    - name: AI Router
+      url: http://ollama-cpu:11434
