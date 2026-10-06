@@ -96,6 +96,23 @@ http {
                 proxy_send_timeout 3600s;
         }
 
+        location = /dashboard {
+            return 301 /dashboard/;
+        }
+
+        location /dashboard/ {
+            # Resolved at request time so nginx can start before dashboard is up.
+            # Path is forwarded unchanged — the app's own context-path is /dashboard.
+            set $dashboard http://dashboard:8080;
+            proxy_pass $dashboard;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+
         location /router/ {
             proxy_pass http://router/;
 
