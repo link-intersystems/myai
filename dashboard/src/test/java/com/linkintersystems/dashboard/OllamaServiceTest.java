@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -36,6 +37,22 @@ class OllamaServiceTest {
                           "quantization_level": "Q4_K_M"
                         }
                       }]
+                    }
+                    """.getBytes(StandardCharsets.UTF_8);
+
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+
+        server.createContext("/ollama/api/tags", exchange -> {
+            var body = """
+                    {
+                      "models": [
+                        {"name": "zeta:1b", "size": 1073741824, "details": {"parameter_size": "1B"}},
+                        {"name": "qwen:test", "size": 2147483648, "details": {"parameter_size": "32B"}}
+                      ]
                     }
                     """.getBytes(StandardCharsets.UTF_8);
 
@@ -109,6 +126,15 @@ class OllamaServiceTest {
             assertEquals("50%", model.getGpuShare());
             assertEquals("1.00 GiB", healthy.getVram());
 
+            assertNull(healthy.availableError());
+            assertEquals(2, healthy.available().size());
+            var installed = healthy.available().get(0);
+            assertEquals("qwen:test", installed.name());
+            assertTrue(installed.loaded());
+            assertEquals("2.00 GiB", installed.getSizeLabel());
+            assertEquals("zeta:1b", healthy.available().get(1).name());
+            assertFalse(healthy.available().get(1).loaded());
+
             var broken = statuses.get(1);
             assertEquals("Ollama returned HTTP 503", broken.error());
             assertTrue(broken.models().isEmpty());
@@ -120,6 +146,7 @@ class OllamaServiceTest {
             var empty = statuses.get(3);
             assertNull(empty.error());
             assertTrue(empty.models().isEmpty());
+            assertEquals("Ollama returned HTTP 404", empty.availableError());
         } finally {
             server.stop(0);
         }

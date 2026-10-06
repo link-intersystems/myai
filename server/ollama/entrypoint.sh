@@ -60,17 +60,12 @@ initialize() {
   touch /tmp/ollama-ready
   echo 'All configured models are ready.'
 }
-initialize &
+# Pull models in the background; the server keeps running even if pulls fail.
+(
+  until initialize; do
+    echo "Model initialization failed; retrying in ${MODEL_RETRY_SECONDS:-60}s" >&2
+    sleep "${MODEL_RETRY_SECONDS:-60}"
+  done
+) &
 init_pid=$!
-finished_pid=
-if wait -n -p finished_pid "$server_pid" "$init_pid"; then
-  if [[ "$finished_pid" == "$server_pid" ]]; then
-    echo 'Ollama stopped during initialization' >&2
-    exit 1
-  fi
-else
-  echo 'Ollama startup failed; see preceding error.' >&2
-  exit 1
-fi
-init_pid=
 wait "$server_pid"

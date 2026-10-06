@@ -32,7 +32,7 @@ Architecture (`dashboard/src/main/java/com/linkintersystems/dashboard/`):
 - `OllamaService` — one `HttpClient` per configured server (with its own SSL bundle if set), fetches `{server}/api/ps` concurrently via `CompletableFuture`, converts failures/timeouts/malformed JSON into a per-server `error` string rather than throwing. GPU share is `size_vram / size` from Ollama's response, not real GPU utilization.
 - `DashboardProperties` — `@ConfigurationProperties("dashboard")` record; validates server URLs are HTTP(S), host-only, no query/fragment/userinfo (`@AssertTrue`).
 
-The app is read-only (never loads/unloads models) and has no built-in auth — put it behind a trusted LAN or authenticated reverse proxy.
+The app can pull and delete models (`POST /dashboard/servers/{server}/pull`, `DELETE /dashboard/servers/{server}/models`, both with `?model=`) but has no built-in auth or CSRF protection — put it behind a trusted LAN or authenticated reverse proxy.
 
 Local HTTPS certs for the SSL bundle live at `certs/ai-server.crt` (repo root).
 

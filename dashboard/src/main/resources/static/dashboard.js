@@ -72,6 +72,12 @@
 
             if (!servers) throw new Error('Invalid dashboard response');
 
+            // Keep expanded "Available models" sections open across refreshes.
+            const open = new Set([...document.querySelectorAll('details.available[open]')]
+                .map(el => el.dataset.server));
+            servers.querySelectorAll('details.available').forEach(el => {
+                el.open = open.has(el.dataset.server);
+            });
             document.getElementById('servers').replaceWith(servers);
             formatTimes();
             refreshFailed = false;
@@ -84,6 +90,46 @@
             schedule();
         }
     }
+
+    const pullForm = document.getElementById('pull-form');
+    const pullStatus = document.getElementById('pull-status');
+
+    async function send(method, server, model, path) {
+        const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/${path}`
+            + `?model=${encodeURIComponent(model)}`;
+        const response = await fetch(url, { method });
+        if (!response.ok) {
+            throw new Error((await response.text()) || `HTTP ${response.status}`);
+        }
+    }
+
+    pullForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const data = new FormData(pullForm);
+        const model = data.get('model').trim();
+        try {
+            await send('POST', data.get('server'), model, 'pull');
+            pullStatus.textContent = `Pull of ${model} started`;
+            pullForm.reset();
+        } catch (e) {
+            pullStatus.textContent = `Pull failed: ${e.message}`;
+        }
+        refresh();
+    });
+
+    document.addEventListener('click', async event => {
+        const trash = event.target.closest('.delete-model');
+        if (!trash) return;
+        const { server, model } = trash.dataset;
+        if (!confirm(`Do you really want to delete ${model}?`)) return;
+        trash.disabled = true;
+        try {
+            await send('DELETE', server, model, 'models');
+        } catch (e) {
+            alert(`Deleting ${model} failed: ${e.message}`);
+        }
+        refresh();
+    });
 
     button.addEventListener('click', refresh);
     autoRefresh.addEventListener('change', schedule);

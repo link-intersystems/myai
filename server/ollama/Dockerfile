@@ -2,7 +2,6 @@ ARG OLLAMA_IMAGE=ollama/ollama:rocm
 FROM ${OLLAMA_IMAGE}
 ENV OLLAMA_HOST=0.0.0.0:11434 \
     OLLAMA_MODELS=/root/.ollama/models
-COPY models.txt /etc/ollama/models.txt
 COPY entrypoint.sh /usr/local/bin/ollama-start
 RUN chmod +x /usr/local/bin/ollama-start
 EXPOSE 11434
