@@ -3,7 +3,7 @@ name: myai
 x-ollama-common: &ollama-common
   restart: unless-stopped
   volumes:
-    - ${OLLAMA_DATA:-/ai/models/ollama}:/root/.ollama
+    - ${OLLAMA_DATA:-/ai/models/ollama}:/root/.ollama/models
   security_opt:
     - no-new-privileges:true
   healthcheck:
