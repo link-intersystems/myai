@@ -2,8 +2,6 @@ name: myai
 
 x-ollama-common: &ollama-common
   restart: unless-stopped
-  volumes:
-    - ${OLLAMA_DATA:-/ai/models/ollama}:/root/.ollama/models
   security_opt:
     - no-new-privileges:true
   healthcheck:
@@ -21,14 +19,14 @@ services:
       context: ./ollama
       dockerfile: Dockerfile
       args:
-        OLLAMA_IMAGE: ${OLLAMA_BASE_IMAGE:-ollama/ollama:rocm}
+        OLLAMA_IMAGE: ${OLLAMA_GPU_IMAGE:-ollama/ollama:rocm}
     image: local/myai-ollama:rocm
     container_name: ollama-gpu
     devices:
       - /dev/kfd:/dev/kfd
       - /dev/dri:/dev/dri
     volumes:
-      - /ai/models/ollama:/root/.ollama/models
+      - ${OLLAMA_GPU_DATA:-/ai/models/ollama-gpu}:/root/.ollama/models
       - ./ollama/models-gpu.txt:/etc/ollama/models.txt:ro
     group_add:
       - "${RENDER_GID:-992}"
@@ -55,7 +53,7 @@ services:
     image: local/myai-ollama:cpu
     container_name: ollama-cpu
     volumes:
-      - /ai/models/ollama-cpu:/root/.ollama/models
+      - ${OLLAMA_CPU_DATA:-/ai/models/ollama-cpu}:/root/.ollama/models
       - ./ollama/models-cpu.txt:/etc/ollama/models.txt:ro
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
@@ -115,7 +113,7 @@ services:
     environment:
       SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
     ports:
-      - "${SEARXNG_HOST:+${SEARXNG_HOST}:}${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
+      - "${SEARXNG_HOST:-127.0.0.1}:${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
     volumes:
       - ./searxng/core-config/:/etc/searxng/:Z
       - searxng-core-data:/var/cache/searxng/
@@ -168,7 +166,9 @@ services:
       MODEL_LARGE_CONTEXT: ${MODEL_LARGE_CONTEXT:-qwen3-coder-next-128k}
     ports:
       - "127.0.0.1:${ROUTER_PORT:-8082}:8000"
-    networks: [ ai ]
+    security_opt:
+      - no-new-privileges:true
+    networks: [ai]
 
   # LAN-facing reverse proxy. Keep firewall rules restricting port 80/443 to your LAN.
   nginx:
