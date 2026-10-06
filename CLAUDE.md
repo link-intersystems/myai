@@ -38,7 +38,7 @@ Local HTTPS certs for the SSL bundle live at `certs/ai-server.crt` (repo root).
 
 ## Server stack (`server/`, Docker Compose)
 
-Not a Gradle module — pure Docker Compose + a small Python service. See `server/README.md` for full operational steps (first start, GPU group IDs, split-GPU mode, migration notes).
+Not a Gradle module — pure Docker Compose + a small Python service. See `server/README.md` for full operational steps (first start, GPU group IDs, split-GPU mode, migration notes) — note it predates the Open WebUI/SearXNG work below and is stale on topology. See [`server/docs/2026-10-06-nginx-openwebui-searxng.md`](server/docs/2026-10-06-nginx-openwebui-searxng.md) for a detailed account of nginx bug fixes, the Open WebUI and SearXNG-MCP containers, and the SearXNG migration from `/opt/searxng`.
 
 ```bash
 cd server
