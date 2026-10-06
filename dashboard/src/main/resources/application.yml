@@ -1,0 +1,21 @@
+server:
+  port: ${PORT:8080}
+dashboard:
+  refresh-seconds: 5
+  timeout-seconds: 3
+  servers:
+    - name: AI Main
+      url: ${OLLAMA_MAIN_URL:https://ai.fritz.box/ollama}
+      token: ${OLLAMA_MAIN_TOKEN:}
+      ssl-bundle: local-ai
+    - name: AI Router
+      url: ${OLLAMA_ROUTER_URL:https://ai.fritz.box/ollama-router}
+      token: ${OLLAMA_ROUTER_TOKEN:}
+      ssl-bundle: local-ai
+spring:
+  ssl:
+    bundle:
+      pem:
+        local-ai:
+          truststore:
+            certificate: file:./certs/ai-server.crt
