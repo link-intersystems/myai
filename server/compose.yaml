@@ -45,6 +45,73 @@ services:
       OLLAMA_CONTEXT_LENGTH: "4096"
       OLLAMA_KEEP_ALIVE: 30m
 
+  # Chat UI. Reached only through nginx at /; talks to ollama-gpu directly.
+  open-webui:
+    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
+    container_name: open-webui
+    restart: unless-stopped
+    depends_on:
+      ollama-gpu:
+        condition: service_healthy
+    environment:
+      OLLAMA_BASE_URL: http://ollama-gpu:11434
+      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
+    volumes:
+      - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
+    security_opt:
+      - no-new-privileges:true
+    networks: [ai]
+
+  # Migrated from the standalone /opt/searxng compose project. Before first
+  # `docker compose up` here, remove the old containers without touching their
+  # volumes: `cd /opt/searxng && docker compose down` (no -v).
+  searxng:
+    container_name: searxng-core
+    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
+    restart: unless-stopped
+    # settings.yml.template is committed; settings.yml is generated here (with
+    # the real secret_key substituted in) and gitignored.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed "s|__SEARXNG_SECRET_KEY__|$$SEARXNG_SECRET_KEY|" /etc/searxng/settings.yml.template > /etc/searxng/settings.yml
+        exec /usr/local/searxng/entrypoint.sh
+    environment:
+      SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
+    ports:
+      - "${SEARXNG_HOST:+${SEARXNG_HOST}:}${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
+    volumes:
+      - ./searxng/core-config/:/etc/searxng/:Z
+      - searxng-core-data:/var/cache/searxng/
+    security_opt:
+      - no-new-privileges:true
+    networks: [ai]
+
+  searxng-valkey:
+    container_name: searxng-valkey
+    image: docker.io/valkey/valkey:9-alpine
+    command: valkey-server --save 30 1 --loglevel warning
+    restart: unless-stopped
+    volumes:
+      - searxng-valkey-data:/data/
+    security_opt:
+      - no-new-privileges:true
+    networks: [ai]
+
+  # Web-search MCP tool for coding agents.
+  searxng-mcp:
+    build: ./mcp
+    container_name: searxng-mcp
+    restart: unless-stopped
+    depends_on:
+      - searxng
+    environment:
+      SEARXNG_URL: http://searxng-core:${SEARXNG_PORT:-8080}
+    security_opt:
+      - no-new-privileges:true
+    networks: [ai]
+
   # Your API/model router. Client compatibility endpoint stays on localhost:11434.
   router:
     build: ./router
@@ -58,6 +125,7 @@ services:
     environment:
       OLLAMA_URL: http://ollama-gpu:11434
       OLLAMA_ROUTER_URL: http://ollama-cpu:11434
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
       ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
       MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
       MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
@@ -91,3 +159,13 @@ services:
 networks:
   ai:
     driver: bridge
+
+volumes:
+  # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
+  # carried over so cached results / limiter state survive the migration.
+  searxng-core-data:
+    name: searxng_core-data
+    external: true
+  searxng-valkey-data:
+    name: searxng_valkey-data
+    external: true

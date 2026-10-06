@@ -20,6 +20,9 @@ OLLAMA_ROUTER_URL = os.getenv(
     "http://127.0.0.1:11435",
 ).rstrip("/")
 
+# Ollama doesn't validate this; it just needs to be present for Anthropic-compatible clients.
+OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "ollama")
+
 ROUTES = {
     "fast": os.getenv(
         "MODEL_FAST",
@@ -218,7 +221,7 @@ async def messages(request: Request):
 
     headers = {
         "content-type": "application/json",
-        "x-api-key": "ollama",
+        "x-api-key": OLLAMA_API_KEY,
         "anthropic-version": request.headers.get(
             "anthropic-version",
             "2023-06-01",
