@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Three alternative layouts for the Router page, next to the current one (A),
+  switchable via ?variant=A|B|C|D on the existing /router route. Only served when myai.prototype=true.
+  All variants keep the ids and field names router.js expects, so Save / Add / Reset really work.
+-->
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ollama · Router (prototype)</title>
+    <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
+    <script defer th:src="@{/router.js}" src="/router.js"></script>
+    <style>
+        input:not([type=radio]), textarea { font: inherit; width: 100% }
+        .muted { color: #a3afc1; font-size: 13px }
+        .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 20px }
+
+        /* B: rule cards */
+        .rule { margin-bottom: 16px }
+        .rule-head { display: flex; gap: 12px; align-items: center; margin-bottom: 12px }
+        .rule-head input[name=name] { max-width: 240px; font-weight: 700; font-size: 17px }
+        .rule-head label { margin-left: auto; white-space: nowrap }
+        .rule-body { display: grid; grid-template-columns: 1fr auto minmax(220px, 320px); gap: 16px; align-items: center }
+        .rule-body .arrow { font-size: 26px; color: #77d7be }
+        @media (max-width: 760px) { .rule-body { grid-template-columns: 1fr } .rule-body .arrow { display: none } }
+
+        /* C: master-detail */
+        .split { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start }
+        #route-list { display: flex; flex-direction: column; gap: 8px }
+        #route-list button { text-align: left; background: #131b28; color: #e3eaf5; border: 1px solid #263246; font-weight: 400 }
+        #route-list button.active { border-color: #77d7be }
+        #route-list button strong { display: block }
+        #route-list .star { color: #77d7be; float: right }
+        .split .route, .split #classifier-panel { display: none }
+        .split .route.active, .split #classifier-panel.active { display: block }
+        .split textarea[name=condition] { min-height: 180px }
+        @media (max-width: 760px) { .split { grid-template-columns: 1fr } }
+
+        /* D: flow */
+        .flow { display: grid; grid-template-columns: 280px 1fr; gap: 0; align-items: start }
+        .flow-classifier { position: sticky; top: 16px; border: 1px solid #77d7be; border-radius: 12px; padding: 16px; background: #131b28 }
+        .branches { border-left: 2px solid #77d7be; margin-left: 28px; padding-left: 0 }
+        .branch { display: grid; grid-template-columns: 28px 150px 1fr 28px 240px auto auto; gap: 10px; align-items: center; padding: 10px 0 }
+        .branch::before { content: ''; height: 2px; background: #77d7be }
+        .branch textarea { min-height: 0 }
+        .branch .arrow { color: #77d7be; text-align: center }
+        .branch input[name=model] { border-radius: 999px; padding: 6px 12px; border: 1px solid #77d7be; background: #10221e; color: #77d7be }
+        @media (max-width: 1000px) { .flow { grid-template-columns: 1fr } .branches { margin: 16px 0 0 12px }
+            .branch { grid-template-columns: 28px 1fr } .branch > * { grid-column: 2 } .branch::before { grid-column: 1; grid-row: 1 } }
+
+        /* switcher: deliberately not in the page's style */
+        #proto-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 99; background: #ffd400; color: #111;
+            border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; font: 700 13px system-ui; box-shadow: 0 6px 24px #000a }
+        #proto-bar a { color: #111; text-decoration: none; padding: 4px 10px; border-radius: 999px; background: #0002 }
+        #proto-state { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 98; max-height: 45vh; overflow: auto;
+            background: #111; color: #ffd400; border: 1px solid #ffd400; border-radius: 8px; padding: 12px; font: 12px ui-monospace, monospace; display: none }
+        body { padding-bottom: 80px }
+    </style>
+</head>
+<body th:attr="data-config-url=@{/api/router-config}">
+<header>
+    <div><span class="eyebrow">LOCAL AI / MODEL ROUTER</span>
+        <h1>Router</h1>
+        <p>Which model answers which kind of request.</p>
+        <nav><a th:href="@{/}" href="/">Models</a> · <a th:href="@{/router}" href="/router" aria-current="page">Router</a></nav>
+    </div>
+</header>
+<main th:switch="${variant}">
+
+    <!-- B: rule cards. Each route reads as a sentence: when <condition> → use <model>. -->
+    <form id="router-form" th:case="'B'">
+        <p id="router-source" class="muted" th:text="${saved} ? 'Saved configuration, used by the router.'
+            : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+        <div id="routes">
+            <th:block th:each="route : ${config.routes}">
+                <section th:replace="~{:: ruleB(${route}, ${route.name == config.defaultRoute})}"></section>
+            </th:block>
+        </div>
+        <template id="route-template">
+            <section th:replace="~{:: ruleB(null, false)}"></section>
+        </template>
+        <button type="button" id="add-route" class="secondary">+ Add rule</button>
+        <details class="server" style="margin-top:20px">
+            <summary>Classifier settings</summary>
+            <label class="field">Classifier model
+                <input name="routerModel" required maxlength="200" th:value="${config.routerModel}"></label>
+            <label class="field">Classifier instructions
+                <textarea name="instructions" required maxlength="2000" rows="2" th:text="${config.instructions}"></textarea></label>
+        </details>
+        <div class="actions">
+            <button type="submit">Save</button>
+            <button type="button" id="reset-config" class="secondary">Reset to router defaults</button>
+            <span id="router-status" role="status"></span>
+        </div>
+    </form>
+
+    <!-- C: master-detail. Routes listed on the left, one roomy editor on the right. -->
+    <form id="router-form" novalidate th:case="'C'">
+        <p id="router-source" class="muted" th:text="${saved} ? 'Saved configuration, used by the router.'
+            : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+        <div class="split">
+            <div>
+                <div id="route-list"></div>
+                <div class="actions">
+                    <button type="button" id="add-route" class="secondary">+ Add route</button>
+                </div>
+            </div>
+            <div>
+                <section id="classifier-panel" class="server">
+                    <h2>Classifier</h2>
+                    <p class="muted">The small model that reads each request and picks a route.</p>
+                    <label class="field">Model
+                        <input name="routerModel" required maxlength="200" th:value="${config.routerModel}"></label>
+                    <label class="field">Instructions
+                        <textarea name="instructions" required maxlength="2000" rows="4" th:text="${config.instructions}"></textarea></label>
+                </section>
+                <div id="routes">
+                    <th:block th:each="route : ${config.routes}">
+                        <section th:replace="~{:: detailC(${route}, ${route.name == config.defaultRoute})}"></section>
+                    </th:block>
+                </div>
+                <template id="route-template">
+                    <section th:replace="~{:: detailC(null, false)}"></section>
+                </template>
+            </div>
+        </div>
+        <div class="actions">
+            <button type="submit">Save</button>
+            <button type="button" id="reset-config" class="secondary">Reset to router defaults</button>
+            <span id="router-status" role="status"></span>
+        </div>
+    </form>
+
+    <!-- D: flow. The classifier on the left branches into one line per route. -->
+    <form id="router-form" th:case="'D'">
+        <p id="router-source" class="muted" th:text="${saved} ? 'Saved configuration, used by the router.'
+            : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+        <div class="flow">
+            <div class="flow-classifier">
+                <span class="eyebrow">EVERY REQUEST GOES TO</span>
+                <label class="field">Classifier model
+                    <input name="routerModel" required maxlength="200" th:value="${config.routerModel}"></label>
+                <label class="field">Instructions
+                    <textarea name="instructions" required maxlength="2000" rows="5" th:text="${config.instructions}"></textarea></label>
+            </div>
+            <div>
+                <div class="branches" id="routes">
+                    <th:block th:each="route : ${config.routes}">
+                        <div th:replace="~{:: branchD(${route}, ${route.name == config.defaultRoute})}"></div>
+                    </th:block>
+                </div>
+                <template id="route-template">
+                    <div th:replace="~{:: branchD(null, false)}"></div>
+                </template>
+                <div class="actions" style="margin-left:56px">
+                    <button type="button" id="add-route" class="secondary">+ Add branch</button>
+                    <button type="submit">Save</button>
+                    <button type="button" id="reset-config" class="secondary">Reset to router defaults</button>
+                    <span id="router-status" role="status"></span>
+                </div>
+                <p class="muted" style="margin-left:56px">● marks the branch taken when a request has no text to classify.</p>
+            </div>
+        </div>
+    </form>
+</main>
+
+<th:block th:remove="all">
+    <section class="server rule route" th:fragment="ruleB(route, def)">
+        <div class="rule-head">
+            <input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" aria-label="Route name" placeholder="route name"
+                   th:value="${route?.name}">
+            <label class="muted"><input type="radio" name="defaultRoute" th:checked="${def}"> use when there is nothing to classify</label>
+            <button type="button" class="delete-model remove-route" title="Remove route" aria-label="Remove route">🗑</button>
+        </div>
+        <div class="rule-body">
+            <label class="muted">When the request is
+                <textarea name="condition" required maxlength="2000" rows="3" th:text="${route?.condition}"></textarea></label>
+            <span class="arrow">→</span>
+            <label class="muted">answer with model
+                <input name="model" required maxlength="200" th:value="${route?.model}"></label>
+        </div>
+    </section>
+
+    <section class="server route" th:fragment="detailC(route, def)">
+        <label class="field">Route name
+            <input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" th:value="${route?.name}"></label>
+        <label class="field">Model
+            <input name="model" required maxlength="200" th:value="${route?.model}"></label>
+        <label class="field">Condition: when should the classifier pick this route?
+            <textarea name="condition" required maxlength="2000" th:text="${route?.condition}"></textarea></label>
+        <label class="muted"><input type="radio" name="defaultRoute" th:checked="${def}"> Default route (used when there is nothing to classify)</label>
+        <div class="actions">
+            <button type="button" class="secondary remove-route">Remove this route</button>
+        </div>
+    </section>
+
+    <div class="branch route" th:fragment="branchD(route, def)">
+        <input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" aria-label="Route name" placeholder="route"
+               th:value="${route?.name}">
+        <textarea name="condition" required maxlength="2000" rows="2" aria-label="Condition" placeholder="when the request is…"
+                  th:text="${route?.condition}"></textarea>
+        <span class="arrow">→</span>
+        <input name="model" required maxlength="200" aria-label="Model" placeholder="model" th:value="${route?.model}">
+        <input type="radio" name="defaultRoute" aria-label="Default route" title="Default route" th:checked="${def}">
+        <button type="button" class="delete-model remove-route" title="Remove route" aria-label="Remove route">🗑</button>
+    </div>
+</th:block>
+
+<th:block th:fragment="switcher">
+    <pre id="proto-state"></pre>
+    <div id="proto-bar" th:attr="data-variant=${variant}">
+        <a href="#" id="proto-prev" title="Previous variant (←)">←</a>
+        <span id="proto-label"></span>
+        <a href="#" id="proto-next" title="Next variant (→)">→</a>
+        <a href="#" id="proto-toggle-state">state</a>
+    </div>
+    <script th:inline="none">
+        (() => {
+            const names = { A: 'Table (current)', B: 'Rule cards', C: 'Master–detail', D: 'Flow' };
+            const keys = Object.keys(names);
+            const bar = document.getElementById('proto-bar');
+            const current = keys.includes(bar.dataset.variant) ? bar.dataset.variant : 'A';
+            const go = step => {
+                const url = new URL(location.href);
+                url.searchParams.set('variant', keys[(keys.indexOf(current) + step + keys.length) % keys.length]);
+                location.href = url;
+            };
+            document.getElementById('proto-label').textContent = `PROTOTYPE · ${current} (${names[current]})`;
+            document.getElementById('proto-prev').onclick = e => { e.preventDefault(); go(-1); };
+            document.getElementById('proto-next').onclick = e => { e.preventDefault(); go(1); };
+            document.addEventListener('keydown', e => {
+                if (e.target.closest('input, textarea, [contenteditable]')) return;
+                if (e.key === 'ArrowLeft') go(-1);
+                if (e.key === 'ArrowRight') go(1);
+            });
+
+            // What Save would send, so every variant can be checked against the same state.
+            const state = document.getElementById('proto-state');
+            const form = document.getElementById('router-form');
+            const render = () => {
+                const rows = [...form.querySelectorAll('#routes .route')];
+                const value = (row, name) => row.querySelector(`[name=${name}]`).value.trim();
+                const def = rows.find(row => row.querySelector('[name=defaultRoute]').checked);
+                state.textContent = JSON.stringify({
+                    routerModel: form.routerModel.value.trim(),
+                    instructions: form.instructions.value.trim(),
+                    defaultRoute: def ? value(def, 'name') : '',
+                    routes: rows.map(row => ({ name: value(row, 'name'), model: value(row, 'model'), condition: value(row, 'condition') }))
+                }, null, 2);
+            };
+            document.getElementById('proto-toggle-state').onclick = e => {
+                e.preventDefault();
+                state.style.display = state.style.display === 'block' ? 'none' : 'block';
+                render();
+            };
+            form.addEventListener('input', render);
+            new MutationObserver(render).observe(document.getElementById('routes'), { childList: true });
+
+            // C only: build the left-hand list from the route editors and switch between them.
+            const list = document.getElementById('route-list');
+            if (!list) return;
+            const routes = document.getElementById('routes');
+            const classifier = document.getElementById('classifier-panel');
+            let active = routes.querySelector('.route') || classifier;
+            const entry = (panel, title, subtitle, star) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = panel === active ? 'active' : '';
+                button.innerHTML = '<span class="star"></span><strong></strong><span class="muted"></span>';
+                button.children[0].textContent = star ? '● default' : '';
+                button.children[1].textContent = title;
+                button.children[2].textContent = subtitle;
+                button.onclick = () => { active = panel; sync(); };
+                list.append(button);
+            };
+            const sync = () => {
+                const rows = [...routes.querySelectorAll('.route')];
+                if (active !== classifier && !rows.includes(active)) active = rows[0] || classifier;
+                list.innerHTML = '';
+                entry(classifier, 'Classifier', form.routerModel.value);
+                rows.forEach(row => entry(row, row.querySelector('[name=name]').value || '(new route)',
+                    '→ ' + row.querySelector('[name=model]').value, row.querySelector('[name=defaultRoute]').checked));
+                [classifier, ...rows].forEach(panel => panel.classList.toggle('active', panel === active));
+            };
+            form.addEventListener('input', sync);
+            form.addEventListener('change', sync);
+            new MutationObserver(changes => {
+                const added = changes.flatMap(c => [...c.addedNodes]).find(n => n.classList?.contains('route'));
+                if (added) active = added;
+                sync();
+            }).observe(routes, { childList: true });
+            sync();
+        })();
+    </script>
+</th:block>
+<!-- The fragment above is defined in place, so it also renders here for B, C and D. -->
+</body>
+</html>

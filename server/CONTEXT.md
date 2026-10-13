@@ -29,6 +29,15 @@ Shared files:
 Git: branch `router-config-app`. Committed up to `6f0d882 Dockerized ollama.`
 Uncommitted when this was written: the benchmark section in `README.md` and this file.
 
+## Router configuration in the myai app (added later the same day)
+
+The routing table is now edited in the myai app (`/myai/router`), saved to
+`/data/router-config.json` (volume `myai-app-data`), and fetched by `router.py` from
+`GET /api/router-config` on every request without caching. With nothing saved, or on
+any error, the router uses its built-in defaults. Covered by tests on both sides and
+checked with the real app and router running together locally, but not yet deployed to
+the server or tried in a browser. See "Router configuration" in `README.md`.
+
 ## Changes made on the server itself (not in the repo)
 
 These were done by hand for the native stack and are still in place:

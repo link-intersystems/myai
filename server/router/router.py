@@ -23,26 +23,134 @@ OLLAMA_ROUTER_URL = os.getenv(
 # Ollama doesn't validate this; it just needs to be present for Anthropic-compatible clients.
 OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "ollama")
 
-ROUTES = {
-    "fast": os.getenv(
-        "MODEL_FAST",
-        "qwen3.6-128k",
+# The myai app holds the editable router configuration.
+MYAI_APP_URL = os.getenv(
+    "MYAI_APP_URL",
+    "http://127.0.0.1:8080",
+).rstrip("/")
+
+ROUTER_CONFIG_TIMEOUT = float(os.getenv("ROUTER_CONFIG_TIMEOUT", "2"))
+
+# Used whenever the myai app has no saved configuration or cannot be reached.
+DEFAULT_CONFIG = {
+    "routerModel": os.getenv("ROUTER_MODEL", "tev1:4b"),
+    "instructions": (
+        "Choose the best model route for this software "
+        "engineering request."
     ),
-    "coding": os.getenv(
-        "MODEL_CODING",
-        "qwen3-coder-next-128k",
-    ),
-    "reasoning": os.getenv(
-        "MODEL_REASONING",
-        "deepseek-r1-70b-64k",
-    ),
-    "large_context": os.getenv(
-        "MODEL_LARGE_CONTEXT",
-        "qwen3-coder-next-128k",
-    ),
+    "defaultRoute": "coding",
+    "routes": [
+        {
+            "name": "fast",
+            "model": os.getenv(
+                "MODEL_FAST",
+                "qwen3.6-128k",
+            ),
+            "condition": (
+                "Simple explanation, tiny isolated code change, "
+                "formatting, straightforward test, lookup, or "
+                "low-risk task."
+            ),
+        },
+        {
+            "name": "coding",
+            "model": os.getenv(
+                "MODEL_CODING",
+                "qwen3-coder-next-128k",
+            ),
+            "condition": (
+                "Normal software implementation, Java development, "
+                "refactoring, repository exploration, multi-file "
+                "changes, tests, API changes, or ordinary debugging."
+            ),
+        },
+        {
+            "name": "reasoning",
+            "model": os.getenv(
+                "MODEL_REASONING",
+                "deepseek-r1-70b-64k",
+            ),
+            "condition": (
+                "Difficult root-cause analysis, concurrency bug, "
+                "deadlock, race condition, subtle performance issue, "
+                "complex architecture decision, or difficult debugging "
+                "requiring substantial reasoning."
+            ),
+        },
+        {
+            "name": "large_context",
+            "model": os.getenv(
+                "MODEL_LARGE_CONTEXT",
+                "qwen3-coder-next-128k",
+            ),
+            "condition": (
+                "Task whose main difficulty is understanding a broad "
+                "codebase spanning many files, modules, services, or "
+                "a very large repository."
+            ),
+        },
+    ],
 }
 
-ROUTER_MODEL = os.getenv("ROUTER_MODEL", "tev1:4b")
+
+def validate_config(config):
+    """Raise ValueError unless config has the shape of DEFAULT_CONFIG."""
+    if not isinstance(config, dict):
+        raise ValueError("configuration is not an object")
+
+    for key in ("routerModel", "instructions", "defaultRoute"):
+        if not isinstance(config.get(key), str) or not config[key].strip():
+            raise ValueError(f"missing {key}")
+
+    routes = config.get("routes")
+
+    if not isinstance(routes, list) or not routes:
+        raise ValueError("no routes")
+
+    names = set()
+
+    for route in routes:
+        if not isinstance(route, dict):
+            raise ValueError("route is not an object")
+
+        for key in ("name", "model", "condition"):
+            if not isinstance(route.get(key), str) or not route[key].strip():
+                raise ValueError(f"route without {key}")
+
+        if route["name"] in names:
+            raise ValueError(f"duplicate route {route['name']}")
+
+        names.add(route["name"])
+
+    if config["defaultRoute"] not in names:
+        raise ValueError("default route is not one of the routes")
+
+    return config
+
+
+async def load_config():
+    """Ask the myai app on every call; fall back to DEFAULT_CONFIG on any failure."""
+    try:
+        async with httpx.AsyncClient(timeout=ROUTER_CONFIG_TIMEOUT) as client:
+            response = await client.get(f"{MYAI_APP_URL}/api/router-config")
+
+        # The app answers 404 while nothing has been saved there.
+        if response.status_code == 404:
+            return DEFAULT_CONFIG, "default"
+
+        response.raise_for_status()
+
+        return validate_config(response.json()), "myai-app"
+
+    except Exception as exc:
+        print(
+            f"ROUTER CONFIG ERROR, using defaults: "
+            f"{type(exc).__name__}: {exc}",
+            flush=True,
+        )
+
+        return DEFAULT_CONFIG, "default"
+
 
 def content_to_text(content):
     if isinstance(content, str):
@@ -88,46 +196,25 @@ def extract_routing_text(messages):
     return "\n".join(parts)[-12000:]
 
 
-async def choose_model(messages):
+async def choose_model(messages, config):
+    routes = {route["name"]: route["model"] for route in config["routes"]}
     routing_text = extract_routing_text(messages)
 
     if not routing_text.strip():
-        route = "coding"
-        return route, ROUTES[route], {}, None
+        route = config["defaultRoute"]
+        return route, routes[route], {}, None
 
     payload = {
-        "model": ROUTER_MODEL,
+        "model": config["routerModel"],
         "state": routing_text,
         "keep_alive": "30m",
         "questions": {
             "route": {
                 "type": "choice",
-                "instructions": (
-                    "Choose the best model route for this software "
-                    "engineering request."
-                ),
+                "instructions": config["instructions"],
                 "criteria": {
-                    "fast": (
-                        "Simple explanation, tiny isolated code change, "
-                        "formatting, straightforward test, lookup, or "
-                        "low-risk task."
-                    ),
-                    "coding": (
-                        "Normal software implementation, Java development, "
-                        "refactoring, repository exploration, multi-file "
-                        "changes, tests, API changes, or ordinary debugging."
-                    ),
-                    "reasoning": (
-                        "Difficult root-cause analysis, concurrency bug, "
-                        "deadlock, race condition, subtle performance issue, "
-                        "complex architecture decision, or difficult debugging "
-                        "requiring substantial reasoning."
-                    ),
-                    "large_context": (
-                        "Task whose main difficulty is understanding a broad "
-                        "codebase spanning many files, modules, services, or "
-                        "a very large repository."
-                    ),
+                    route["name"]: route["condition"]
+                    for route in config["routes"]
                 },
             }
         },
@@ -160,21 +247,29 @@ async def choose_model(messages):
     probabilities = route_answer.get("probabilities", {})
     confidence = route_answer.get("confidence")
 
-    if route not in ROUTES:
+    if route not in routes:
         raise RuntimeError(
             f"Unknown route returned by Nimble: {route}"
         )
 
-    return route, ROUTES[route], probabilities, confidence
+    return route, routes[route], probabilities, confidence
 
 
 @app.get("/health")
 async def health():
+    config, config_source = await load_config()
+
     return {
         "status": "ok",
         "ollama_url": OLLAMA_URL,
         "ollama_router_url": OLLAMA_ROUTER_URL,
-        "routes": ROUTES,
+        "myai_app_url": MYAI_APP_URL,
+        "config_source": config_source,
+        "router_model": config["routerModel"],
+        "default_route": config["defaultRoute"],
+        "routes": {
+            route["name"]: route["model"] for route in config["routes"]
+        },
     }
 
 
@@ -184,13 +279,16 @@ async def messages(request: Request):
     requested_model = body.get("model", "unknown")
     messages_list = body.get("messages", [])
 
+    # Fetched for every request, so edits in the myai app apply immediately.
+    config, config_source = await load_config()
+
     try:
         (
             route,
             selected_model,
             probabilities,
             confidence,
-        ) = await choose_model(messages_list)
+        ) = await choose_model(messages_list, config)
 
     except Exception as exc:
         print(
@@ -210,6 +308,7 @@ async def messages(request: Request):
 
     print(
         f"route={route} "
+        f"config={config_source} "
         f"requested_model={requested_model} "
         f"selected_model={selected_model} "
         f"confidence={confidence} "

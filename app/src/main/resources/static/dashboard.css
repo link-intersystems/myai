@@ -257,3 +257,44 @@ footer {
     display: inline;
     margin: 0
 }
+
+nav a {
+    color: #77d7be
+}
+
+nav a[aria-current] {
+    color: #e3eaf5;
+    text-decoration: none
+}
+
+.field {
+    display: block;
+    margin: 12px 0;
+    font-size: 13px;
+    color: #a3afc1
+}
+
+.field input, .field textarea, .route input:not([type=radio]), .route textarea {
+    display: block;
+    width: 100%;
+    font: inherit
+}
+
+.field input, .field textarea {
+    max-width: 720px;
+    margin-top: 4px
+}
+
+.route td {
+    vertical-align: top
+}
+
+.route textarea {
+    min-width: 320px
+}
+
+button.secondary {
+    background: none;
+    border: 1px solid #77d7be;
+    color: #77d7be
+}

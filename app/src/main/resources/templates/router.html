@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ollama · Router</title>
+    <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
+    <script defer th:src="@{/router.js}" src="/router.js"></script>
+</head>
+<body th:attr="data-config-url=@{/api/router-config}">
+<header>
+    <div><span class="eyebrow">LOCAL AI / MODEL ROUTER</span>
+        <h1>Router</h1>
+        <p>Which model answers which kind of request.</p>
+        <nav><a th:href="@{/}" href="/">Models</a> · <a th:href="@{/router}" href="/router" aria-current="page">Router</a></nav>
+    </div>
+</header>
+<main>
+    <form id="router-form" class="server">
+        <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
+            : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+
+        <label class="field">Classifier model
+            <input name="routerModel" required maxlength="200" th:value="${config.routerModel}">
+        </label>
+        <label class="field">Classifier instructions
+            <textarea name="instructions" required maxlength="2000" rows="2" th:text="${config.instructions}"></textarea>
+        </label>
+
+        <h3>Routes</h3>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                <tr>
+                    <th>Route</th>
+                    <th>Model</th>
+                    <th>Condition</th>
+                    <th>Default</th>
+                    <th><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody id="routes">
+                <tr class="route" th:each="route : ${config.routes}">
+                    <td><input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" aria-label="Route name"
+                               th:value="${route.name}"></td>
+                    <td><input name="model" required maxlength="200" aria-label="Model" th:value="${route.model}"></td>
+                    <td><textarea name="condition" required maxlength="2000" rows="3" aria-label="Condition"
+                                  th:text="${route.condition}"></textarea></td>
+                    <td><input type="radio" name="defaultRoute" aria-label="Default route"
+                               th:checked="${route.name == config.defaultRoute}"></td>
+                    <td>
+                        <button type="button" class="delete-model remove-route" title="Remove route"
+                                aria-label="Remove route">🗑</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <template id="route-template">
+            <tr class="route">
+                <td><input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" aria-label="Route name"></td>
+                <td><input name="model" required maxlength="200" aria-label="Model"></td>
+                <td><textarea name="condition" required maxlength="2000" rows="3" aria-label="Condition"></textarea></td>
+                <td><input type="radio" name="defaultRoute" aria-label="Default route"></td>
+                <td>
+                    <button type="button" class="delete-model remove-route" title="Remove route"
+                            aria-label="Remove route">🗑</button>
+                </td>
+            </tr>
+        </template>
+
+        <div class="pull-form">
+            <button type="button" id="add-route" class="secondary">Add route</button>
+            <button type="submit">Save</button>
+            <button type="button" id="reset-config" class="secondary">Reset to router defaults</button>
+            <span id="router-status" role="status"></span>
+        </div>
+    </form>
+</main>
+<footer>The default route is used when a request has no text to classify. The router reads this
+    configuration on every request; if this app is unreachable it falls back to its built-in defaults.</footer>
+<th:block th:if="${prototype}"><div th:replace="~{router-prototype :: switcher}"></div></th:block>
+</body>
+</html>
