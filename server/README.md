@@ -113,6 +113,35 @@ containers keep their models in `OLLAMA_GPU_DATA` / `OLLAMA_CPU_DATA` (default
 download on first start. Check `RENDER_GID` / `VIDEO_GID` in `.env` against
 `getent group render video`.
 
+## Benchmark: Docker vs native
+
+Measured on 2026-10-13 with `qwen3-coder-next-128k`, model already loaded, same
+prompt for every run. Running Ollama in a container costs no measurable speed.
+
+| Run | Eval rate | Tokens | Eval duration |
+|---|---|---|---|
+| Docker #1 (`ollama-gpu`) | 68.05 tok/s | 534 | 7.85 s |
+| Docker #2 (`ollama-gpu`) | 67.96 tok/s | 503 | 7.40 s |
+| Native #1 (`ollama.service`) | 67.93 tok/s | 454 | 6.68 s |
+| Native #2 (`ollama.service`) | 68.12 tok/s | 450 | 6.61 s |
+
+Averages: Docker 68.01 tok/s, native 68.03 tok/s. The spread within each setup is
+larger than the gap between them. Only this one model with a short prompt was
+measured; large contexts and models that don't fit fully on the GPUs were not.
+
+To repeat it, run each command twice and take the second run (the first includes
+loading the model), with only one of the two Ollama servers running at a time:
+
+```bash
+# Docker
+docker exec -it ollama-gpu ollama run qwen3-coder-next-128k --verbose \
+  "Write a Java method that parses an ISO-8601 date, then explain it in about 200 words."
+
+# Native
+ollama run qwen3-coder-next-128k --verbose \
+  "Write a Java method that parses an ISO-8601 date, then explain it in about 200 words."
+```
+
 ## Checks
 
 ```bash
