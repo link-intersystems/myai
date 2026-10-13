@@ -257,3 +257,91 @@ footer {
     display: inline;
     margin: 0
 }
+
+nav a {
+    color: #77d7be
+}
+
+nav a[aria-current] {
+    color: #e3eaf5;
+    text-decoration: none
+}
+
+.field {
+    display: block;
+    margin: 12px 0;
+    font-size: 13px;
+    color: #a3afc1
+}
+
+.field input, .field textarea, .field select {
+    display: block;
+    width: 100%;
+    max-width: 720px;
+    margin-top: 4px;
+    font: inherit
+}
+
+.router-split {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 20px;
+    align-items: start
+}
+
+.route-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px
+}
+
+.route-list button {
+    text-align: left;
+    background: #121b28;
+    color: #e3eaf5;
+    border: 1px solid #263246;
+    font-weight: 400
+}
+
+.route-list button[aria-current] {
+    border-color: #77d7be
+}
+
+.route-list strong {
+    display: block
+}
+
+.route-list span {
+    font-size: 13px;
+    color: #a3afc1
+}
+
+.route-list .default-mark {
+    float: right;
+    color: #77d7be
+}
+
+.router-panel {
+    display: none
+}
+
+.router-panel.active {
+    display: block
+}
+
+.router-panel textarea[name=condition] {
+    min-height: 180px
+}
+
+@media (max-width: 760px) {
+    .router-split {
+        grid-template-columns: 1fr
+    }
+}
+
+button.secondary {
+    background: none;
+    border: 1px solid #77d7be;
+    color: #77d7be
+}

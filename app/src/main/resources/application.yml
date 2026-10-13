@@ -12,6 +12,10 @@ dashboard:
       url: ${OLLAMA_ROUTER_URL:https://ai.fritz.box/ollama-router}
       token: ${OLLAMA_ROUTER_TOKEN:}
       ssl-bundle: local-ai
+# Which of the servers above run the routed models and the router's classifier model.
+router:
+  model-server: AI Main
+  classifier-server: AI Router
 spring:
   application:
     name: myai-app

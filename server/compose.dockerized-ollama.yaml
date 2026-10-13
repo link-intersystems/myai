@@ -83,6 +83,9 @@ services:
       OLLAMA_URL: http://ollama-gpu:11434
       OLLAMA_ROUTER_URL: http://ollama-cpu:11434
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
+      # The routing table is read from the myai app on every request. The values
+      # below only apply while nothing is saved there or the app is unreachable.
+      MYAI_APP_URL: http://myai-app:8080
       ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
       MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
       MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
@@ -115,8 +118,11 @@ services:
     environment:
       OLLAMA_MAIN_URL: http://ollama-gpu:11434
       OLLAMA_ROUTER_URL: http://ollama-cpu:11434
+      # Where the app keeps what is edited in its UI (the router configuration).
+      MYAI_DATA_DIR: /data
     volumes:
       - ./myai-app/application.yml:/app/application.yml:ro
+      - myai-app-data:/data
     security_opt:
       - no-new-privileges:true
 
@@ -187,6 +193,7 @@ services:
       NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
 
 volumes:
+  myai-app-data:
   # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
   # carried over so cached results / limiter state survive the migration.
   searxng-core-data:

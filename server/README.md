@@ -87,12 +87,37 @@ docker compose -f compose.native-ollama.yaml up -d --build --force-recreate --re
 | `HTTP_BIND` | `0.0.0.0` | host address nginx binds 80/443 to |
 | `HOST_OLLAMA_URL` | `http://host.docker.internal:11434` | main (GPU) Ollama |
 | `HOST_OLLAMA_ROUTER_URL` | `http://host.docker.internal:11435` | CPU Ollama used for routing |
-| `ROUTER_MODEL` | `tev1:4b` | classifier model on the CPU Ollama |
-| `MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT` | see compose file | model per route |
+| `ROUTER_MODEL` | `tev1:4b` | classifier model on the CPU Ollama, router fallback only |
+| `MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT` | see compose file | model per route, router fallback only |
 | `OPENWEBUI_DATA` | `/srv/ai/open-webui` | Open WebUI data directory |
 | `OPENWEBUI_SECRET_KEY` | empty | set a fixed value so sessions survive restarts |
 
 The dashboard's server list is in `myai-app/application.yml`.
+
+## Router configuration
+
+The routing table is edited in the myai app at `/myai/router`: the classifier model
+and its instructions, and per route a name, the model it maps to and the condition the
+classifier uses to pick it. One route is the default, used when a request has no text
+to classify.
+
+- Models are picked from dropdowns listing what is installed: routed models from the
+  server named in `router.model-server`, the classifier model from
+  `router.classifier-server` (both in `myai-app/application.yml`). Saving a model that
+  is not installed is rejected. If that Ollama server does not answer, the fields
+  become free text and are not checked.
+- The app saves it as `router-config.json` in its `/data` directory, the
+  `myai-app-data` Docker volume, so it survives recreating the containers.
+- The router fetches it from `http://myai-app:8080/api/router-config` for every
+  request, without caching, so a saved change applies to the next request.
+- If nothing is saved yet, or the app is down, slow (2 s timeout) or returns something
+  invalid, the router uses its built-in table with the `ROUTER_MODEL` / `MODEL_*`
+  values above. "Reset to router defaults" in the app deletes the saved file.
+- `/router/health` shows the table in effect and `config_source` (`myai-app` or
+  `default`).
+
+Like the rest of the app, the page and its endpoint have no authentication: anyone who
+can reach nginx can change the routing table.
 
 ## Ollama in containers instead
 

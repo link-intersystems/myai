@@ -11,7 +11,9 @@
 <header>
     <div><span class="eyebrow">LOCAL AI / LIVE STATUS</span>
         <h1>Models</h1>
-        <p>What’s installed and in memory across your Ollama servers.</p></div>
+        <p>What’s installed and in memory across your Ollama servers.</p>
+        <nav><a th:href="@{/}" href="/" aria-current="page">Models</a> · <a th:href="@{/router}" href="/router">Router</a></nav>
+    </div>
     <div class="controls">
         <label>
             <input id="auto-refresh" type="checkbox" checked>
