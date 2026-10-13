@@ -1,6 +1,6 @@
 # Test-drive stack for use against an Ollama server running on the Docker host
-# instead of the ollama-gpu/ollama-cpu containers from compose.yaml: the router
-# and Open WebUI.
+# instead of the ollama-gpu/ollama-cpu containers from compose.yaml: the router,
+# Open WebUI and SearXNG (with its valkey and MCP tool).
 #
 #   docker compose -f compose.testdrive.yaml up -d --build
 #
@@ -50,3 +50,60 @@ services:
       - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
     security_opt:
       - no-new-privileges:true
+
+  # SearXNG, its valkey and the MCP tool don't need the host's Ollama, so they stay
+  # on the project's bridge network. They share the config and volumes with the same
+  # services in compose.yaml, so never run both at the same time.
+  searxng:
+    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
+    restart: unless-stopped
+    # settings.yml.template is committed; settings.yml is generated here (with
+    # the real secret_key substituted in) and gitignored.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed "s|__SEARXNG_SECRET_KEY__|$$SEARXNG_SECRET_KEY|" /etc/searxng/settings.yml.template > /etc/searxng/settings.yml
+        exec /usr/local/searxng/entrypoint.sh
+    environment:
+      SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
+    ports:
+      - "${SEARXNG_HOST:-127.0.0.1}:${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
+    volumes:
+      - ./searxng/core-config/:/etc/searxng/:Z
+      - searxng-core-data:/var/cache/searxng/
+    security_opt:
+      - no-new-privileges:true
+
+  searxng-valkey:
+    image: docker.io/valkey/valkey:9-alpine
+    command: valkey-server --save 30 1 --loglevel warning
+    restart: unless-stopped
+    volumes:
+      - searxng-valkey-data:/data/
+    security_opt:
+      - no-new-privileges:true
+
+  # Web-search MCP tool for coding agents, at http://127.0.0.1:8083/mcp,
+  # the port the host's nginx proxies /mcp to.
+  searxng-mcp:
+    build: ./mcp
+    restart: unless-stopped
+    depends_on:
+      - searxng
+    environment:
+      SEARXNG_URL: http://searxng:${SEARXNG_PORT:-8080}
+    ports:
+      - "127.0.0.1:${SEARXNG_MCP_STANDALONE_PORT:-8083}:8000"
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
+  # also used by compose.yaml.
+  searxng-core-data:
+    name: searxng_core-data
+    external: true
+  searxng-valkey-data:
+    name: searxng_valkey-data
+    external: true
