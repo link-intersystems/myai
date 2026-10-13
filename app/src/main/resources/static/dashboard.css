@@ -345,3 +345,18 @@ button.secondary {
     border: 1px solid #77d7be;
     color: #77d7be
 }
+
+.endpoint summary {
+    cursor: pointer
+}
+
+.endpoint summary h3 {
+    display: inline;
+    margin: 0
+}
+
+.endpoint pre {
+    overflow-x: auto;
+    margin: 12px 0 0;
+    font-size: 13px
+}

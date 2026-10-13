@@ -64,6 +64,35 @@
         };
     }
 
+    // Shows what the endpoint answers right now, fetched whenever the section is open.
+    const endpoint = document.getElementById('endpoint');
+
+    async function showEndpoint() {
+        if (!endpoint.open) return;
+
+        const endpointStatus = document.getElementById('endpoint-status');
+        const body = document.getElementById('endpoint-body');
+
+        try {
+            const response = await fetch(url, { cache: 'no-store' });
+            const text = await response.text();
+
+            endpointStatus.textContent = response.status === 404
+                ? 'HTTP 404 · nothing saved, the router uses its built-in defaults'
+                : `HTTP ${response.status}`;
+            try {
+                body.textContent = text ? JSON.stringify(JSON.parse(text), null, 2) : '';
+            } catch {
+                body.textContent = text;
+            }
+        } catch (e) {
+            endpointStatus.textContent = `Request failed: ${e.message}`;
+            body.textContent = '';
+        }
+    }
+
+    endpoint.addEventListener('toggle', showEndpoint);
+
     form.addEventListener('input', render);
     form.addEventListener('change', render);
 
@@ -106,6 +135,7 @@
             });
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
             status.textContent = 'Saved';
+            showEndpoint();
             document.getElementById('router-source').textContent = 'Saved configuration, used by the router.';
         } catch (e) {
             status.textContent = `Save failed: ${e.message}`;

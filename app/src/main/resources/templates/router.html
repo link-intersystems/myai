@@ -56,6 +56,13 @@
             <span id="router-status" role="status"></span>
         </div>
     </form>
+
+    <details id="endpoint" class="server endpoint">
+        <summary><h3>Configuration as the router receives it</h3></summary>
+        <p><code>GET <span th:text="@{/api/router-config}">/api/router-config</span></code> ·
+            <span id="endpoint-status" role="status"></span></p>
+        <pre id="endpoint-body"></pre>
+    </details>
 </main>
 <footer>The default route is used when a request has no text to classify. The router reads this
     configuration on every request; if this app is unreachable it falls back to its built-in defaults.</footer>
