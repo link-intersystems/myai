@@ -8,5 +8,6 @@ gpt-oss:20b
 deepseek-r1:70b
 
 qwen3-coder-next-128k:latest qwen3-coder-next:q4_K_M 131072
+qwen3-coder-next-256k:latest qwen3-coder-next:q4_K_M 262144
 qwen3.6-128k:latest qwen3.6:35b 131072
 deepseek-r1-70b-64k:latest deepseek-r1:70b 65536

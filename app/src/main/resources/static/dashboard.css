@@ -258,13 +258,36 @@ footer {
     margin: 0
 }
 
-nav a {
-    color: #77d7be
+.switch {
+    display: inline-flex;
+    gap: 4px;
+    margin-top: 12px;
+    padding: 4px;
+    background: #121b28;
+    border: 1px solid #263246;
+    border-radius: 10px
 }
 
-nav a[aria-current] {
-    color: #e3eaf5;
+.switch a {
+    padding: 7px 18px;
+    border-radius: 7px;
+    color: #a3afc1;
+    font-weight: 700;
     text-decoration: none
+}
+
+.switch a:hover {
+    color: #e3eaf5
+}
+
+.switch a[aria-current] {
+    background: #77d7be;
+    color: #10221e
+}
+
+.switch a:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 2px
 }
 
 .field {
