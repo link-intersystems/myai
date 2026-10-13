@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Not production code.
+  Three variants of the router configuration page, switchable via ?variant=A|B|C,
+  on a throwaway static page that borrows the dashboard's real stylesheet.
+  All data is stubbed and lives in memory; nothing is sent anywhere.
+  Ticket: .scratch/router-config-app/issues/09-configuration-ui.md
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PROTOTYPE · Router configuration</title>
+    <link rel="stylesheet" href="dashboard.css">
+    <style>
+        nav.pages { display: flex; gap: 6px; margin-top: 14px }
+        nav.pages a { color: #a3afc1; text-decoration: none; padding: 6px 14px; border-radius: 30px; border: 1px solid #263246 }
+        nav.pages a.current { color: #10221e; background: #77d7be; border-color: #77d7be; font-weight: 700 }
+        input[type=text], select, textarea { background: #0b1018; color: #e3eaf5; border: 1px solid #33425a; border-radius: 8px; padding: 9px 10px; font: inherit; width: 100% }
+        textarea { resize: vertical; min-height: 70px }
+        select:disabled { opacity: .6 }
+        label.field { display: block; margin: 14px 0 }
+        label.field > span { display: block; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: #91a1b8; margin-bottom: 5px }
+        .hint { font-size: 12px; color: #7f90a8 }
+        .warn { color: #ffd58a }
+        select.warn { border-color: #ffd58a }
+        button.quiet { background: none; color: #a8e8d7; border: 1px solid #33425a; padding: 8px 12px }
+        button.icon { background: none; color: #a3afc1; border: 0; padding: 4px 7px; font-size: 16px }
+        button.danger { background: #48262b; color: #ffb7ae }
+        td { white-space: normal; vertical-align: top }
+        .savebar { position: sticky; bottom: 76px; display: flex; gap: 14px; align-items: center; justify-content: flex-end; background: #1a2536; border: 1px solid #33425a; border-radius: 14px; padding: 14px 20px }
+        .savebar .grow { flex: 1; color: #a3afc1 }
+        .messages { border-radius: 14px; padding: 14px 20px; margin-bottom: 20px }
+        .messages.bad { background: #48262b; color: #ffb7ae }
+        .messages.good { background: #14372e; color: #86e2c0 }
+        .messages ul { margin: 6px 0 0; padding-left: 20px }
+        .split { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start }
+        .split .list { padding: 10px }
+        .split .list button.item { display: block; width: 100%; text-align: left; background: none; color: #e3eaf5; border-radius: 8px; padding: 10px 12px; font-weight: 400 }
+        .split .list button.item.sel { background: #1f2c40 }
+        .split .list button.item small { margin: 0 }
+        .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 20px }
+        .cards .server { margin: 0 }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+        #proto-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #fff; color: #111; border-radius: 40px; padding: 8px 14px; box-shadow: 0 6px 30px #000a; font-size: 13px; z-index: 10 }
+        #proto-bar button { background: #111; color: #fff; padding: 6px 12px; border-radius: 30px }
+        #proto-bar select { width: auto; background: #fff; color: #111; padding: 5px }
+        pre.state { background: #05080d; border: 1px dashed #33425a; border-radius: 14px; padding: 16px; overflow: auto; font-size: 12px; color: #99a9bf }
+        @media (max-width: 900px) { .split { grid-template-columns: 1fr } }
+    </style>
+</head>
+<body>
+<header>
+    <div><span class="eyebrow">LOCAL AI / ROUTER</span>
+        <h1>Router configuration</h1>
+        <p>Which model serves which kind of request.</p>
+        <nav class="pages"><a href="#">Models</a><a class="current" href="#">Router</a></nav>
+    </div>
+    <div class="controls" id="revision"></div>
+</header>
+<main id="page"></main>
+<footer>
+    <p class="hint">PROTOTYPE: what <code>/myai/router/current.json</code> would return right now.</p>
+    <pre class="state" id="state"></pre>
+</footer>
+<div id="proto-bar">
+    <button data-step="-1" aria-label="Previous variant">←</button>
+    <strong id="variant-label"></strong>
+    <button data-step="1" aria-label="Next variant">→</button>
+    <label>Scenario
+        <select id="scenario">
+            <option value="normal">normal</option>
+            <option value="missing">a configured model is not installed</option>
+            <option value="offline">main server unreachable</option>
+            <option value="conflict">saved in another tab meanwhile</option>
+            <option value="broken">stored file unreadable</option>
+        </select>
+    </label>
+</div>
+<script>
+    const VARIANTS = {A: 'One form, one save', B: 'List and detail, one save', C: 'Read-first cards, save per card'};
+    const MAIN = ['qwen3.6-128k', 'qwen3-coder-next-128k', 'deepseek-r1-70b-64k', 'devstral:24b'];
+    const ROUTER = ['tev1:4b', 'tev1:0.8b', 'nimble:9b'];
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const h = text => String(text).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+    let revision = 7;
+    let stored = {
+        routerModel: 'tev1:4b',
+        classifierInstruction: 'Choose the best model route for this software engineering request.',
+        def: 1,
+        routes: [
+            {name: 'fast', model: 'qwen3.6-128k', criteria: 'Simple explanation, tiny isolated code change, formatting, straightforward test, lookup, or low-risk task.'},
+            {name: 'coding', model: 'qwen3-coder-next-128k', criteria: 'Normal software implementation, Java development, refactoring, repository exploration, multi-file changes, tests, API changes, or ordinary debugging.'},
+            {name: 'reasoning', model: 'deepseek-r1-70b-64k', criteria: 'Difficult root-cause analysis, concurrency bug, deadlock, race condition, subtle performance issue, complex architecture decision, or difficult debugging requiring substantial reasoning.'},
+            {name: 'large_context', model: 'qwen3-coder-next-128k', criteria: 'Task whose main difficulty is understanding a broad codebase spanning many files, modules, services, or a very large repository.'}
+        ]
+    };
+    let draft = clone(stored), errors = [], notice = '', selected = 0, editing = null;
+    const params = new URLSearchParams(location.search);
+    let variant = VARIANTS[params.get('variant')] ? params.get('variant') : 'A';
+    const scenario = () => document.getElementById('scenario').value;
+    const dirty = () => JSON.stringify(draft) !== JSON.stringify(stored);
+    const toDocument = c => ({revision, routerModel: c.routerModel, classifierInstruction: c.classifierInstruction,
+        defaultRoute: (c.routes[c.def] || {}).name, routes: c.routes.map(r => ({name: r.name, criteria: r.criteria, model: r.model}))});
+
+    function mainModels() {
+        if (scenario() === 'offline') return null;
+        return scenario() === 'missing' ? MAIN.filter(m => m !== 'deepseek-r1-70b-64k') : MAIN;
+    }
+
+    function validate(c) {
+        const out = [], seen = {};
+        if (!c.routerModel) out.push('Router model is required.');
+        if (!c.classifierInstruction.trim()) out.push('Classifier instruction is required.');
+        if (c.classifierInstruction.length > 300) out.push('Classifier instruction is longer than 300 characters.');
+        if (c.routes.length < 1 || c.routes.length > 24) out.push('There must be 1 to 24 routes.');
+        c.routes.forEach((r, i) => {
+            const label = r.name ? `Route "${r.name}"` : `Route ${i + 1}`;
+            if (!/^[a-z][a-z0-9_-]{0,31}$/.test(r.name)) out.push(`${label}: name must start with a lowercase letter and use only a-z, 0-9, _ and -, at most 32 characters.`);
+            if (seen[r.name]) out.push(`${label}: name is used twice.`);
+            seen[r.name] = true;
+            if (!r.model) out.push(`${label}: model is required.`);
+            if (!r.criteria.trim()) out.push(`${label}: criteria is required.`);
+            if (r.criteria.length > 300) out.push(`${label}: criteria is longer than 300 characters.`);
+        });
+        return out;
+    }
+
+    function commit() {
+        notice = '';
+        errors = validate(draft);
+        if (errors.length) return false;
+        if (scenario() === 'conflict') {
+            errors = [`The configuration was changed elsewhere (stored revision ${revision + 1}, this page loaded revision ${revision}). Reload to see it; your changes are not saved.`];
+            return false;
+        }
+        stored = clone(draft);
+        revision++;
+        notice = `Saved as revision ${revision}. The router picks it up within 10 seconds.`;
+        return true;
+    }
+
+    function modelSelect(path, value, list) {
+        if (!list) return `<select disabled><option>${h(value)}</option></select><span class="hint warn">Model list unavailable: the server did not answer. This field cannot be changed right now.</span>`;
+        const missing = value && !list.includes(value);
+        return `<select data-path="${path}" class="${missing ? 'warn' : ''}">${value ? '' : '<option value="">Choose a model</option>'}`
+            + (missing ? `<option selected value="${h(value)}">${h(value)} (not installed)</option>` : '')
+            + list.map(m => `<option ${m === value ? 'selected' : ''}>${h(m)}</option>`).join('') + '</select>'
+            + (missing ? '<span class="hint warn">Not installed on this server. Pull it on the Models page, or pick another.</span>' : '');
+    }
+
+    const counter = text => `<span class="hint">${text.length} / 300</span>`;
+    const messages = () => (errors.length ? `<div class="messages bad"><strong>Not saved.</strong><ul>${errors.map(e => `<li>${h(e)}</li>`).join('')}</ul></div>` : '')
+        + (notice ? `<div class="messages good">${h(notice)}</div>` : '');
+    const saveBar = () => `<div class="savebar"><span class="grow">${dirty() ? 'Unsaved changes' : 'No changes'} · editing revision ${revision}</span>
+        <button class="quiet" data-act="discard" ${dirty() ? '' : 'disabled'}>Discard</button><button data-act="save" ${dirty() ? '' : 'disabled'}>Save</button></div>`;
+    const classification = () => `<label class="field"><span>Router model (on AI Router)</span>${modelSelect('routerModel', draft.routerModel, ROUTER)}</label>
+        <label class="field"><span>Classifier instruction</span><textarea data-path="classifierInstruction">${h(draft.classifierInstruction)}</textarea>${counter(draft.classifierInstruction)}</label>`;
+
+    // Variant A: everything on one page, routes as table rows, one save.
+    function variantA() {
+        return messages() + `<section class="server"><h2>Classification</h2>${classification()}</section>
+            <section class="server"><h2>Routes</h2><div class="table-scroll"><table>
+            <thead><tr><th>Default</th><th style="width:16%">Name</th><th style="width:24%">Model (on AI Main)</th><th>Criteria</th><th></th></tr></thead><tbody>`
+            + draft.routes.map((r, i) => `<tr>
+                <td><input type="radio" name="def" data-act="default:${i}" ${draft.def === i ? 'checked' : ''} aria-label="Make ${h(r.name)} the default route"></td>
+                <td><input type="text" data-path="routes.${i}.name" value="${h(r.name)}"></td>
+                <td>${modelSelect(`routes.${i}.model`, r.model, mainModels())}</td>
+                <td><textarea data-path="routes.${i}.criteria">${h(r.criteria)}</textarea>${counter(r.criteria)}</td>
+                <td style="white-space:nowrap"><button class="icon" data-act="up:${i}" title="Move up">↑</button><button class="icon" data-act="down:${i}" title="Move down">↓</button>
+                    <button class="icon" data-act="del:${i}" title="${draft.def === i ? 'The default route cannot be deleted' : 'Delete route'}" ${draft.def === i ? 'disabled' : ''}>🗑</button></td></tr>`).join('')
+            + `</tbody></table></div><p><button class="quiet" data-act="add">Add route</button></p></section>` + saveBar();
+    }
+
+    // Variant B: list on the left, one item's fields on the right, one save.
+    function variantB() {
+        const r = draft.routes[selected];
+        const detail = selected === -1 || !r
+            ? `<h2>Classification</h2><p>How the router model is asked to choose a route.</p>${classification()}`
+            : `<div class="server-heading"><h2>Route</h2><span class="badge ${draft.def === selected ? 'online' : ''}">${draft.def === selected ? 'Default route' : ''}</span></div>
+               <label class="field"><span>Name</span><input type="text" data-path="routes.${selected}.name" value="${h(r.name)}"></label>
+               <label class="field"><span>Model (on AI Main)</span>${modelSelect(`routes.${selected}.model`, r.model, mainModels())}</label>
+               <label class="field"><span>Criteria</span><textarea data-path="routes.${selected}.criteria" style="min-height:130px">${h(r.criteria)}</textarea>${counter(r.criteria)}</label>
+               <div class="row"><button class="quiet" data-act="default:${selected}" ${draft.def === selected ? 'disabled' : ''}>Make default</button>
+               <button class="quiet" data-act="up:${selected}">Move up</button><button class="quiet" data-act="down:${selected}">Move down</button>
+               <button class="danger" data-act="del:${selected}" ${draft.def === selected ? 'disabled' : ''}>Delete</button>
+               ${draft.def === selected ? '<span class="hint">Make another route the default before deleting this one.</span>' : ''}</div>`;
+        return messages() + `<div class="split"><section class="server list">
+            <button class="item ${selected === -1 ? 'sel' : ''}" data-act="select:-1"><strong>Classification</strong><small>${h(draft.routerModel)}</small></button>
+            <p class="hint" style="padding:0 12px">ROUTES</p>`
+            + draft.routes.map((x, i) => `<button class="item ${selected === i ? 'sel' : ''}" data-act="select:${i}"><strong>${h(x.name || '(unnamed)')}</strong>${draft.def === i ? ' ★' : ''}<small>${h(x.model || 'no model')}</small></button>`).join('')
+            + `<p style="padding:0 12px"><button class="quiet" data-act="add">Add route</button></p></section>
+            <section class="server">${detail}</section></div>` + saveBar();
+    }
+
+    // Variant C: the page reads like the dashboard; each card is edited and saved on its own.
+    function variantC() {
+        const view = (title, badge, lines, actions) => `<section class="server"><div class="server-heading"><h2>${title}</h2>${badge}</div>${lines}<div class="row" style="margin-top:14px">${actions}</div></section>`;
+        const editButtons = '<button data-act="save">Save</button><button class="quiet" data-act="discard">Cancel</button>';
+        const lock = editing !== null ? 'disabled' : '';
+        const top = editing === 'c'
+            ? `<section class="server"><h2>Classification</h2>${classification()}<div class="row">${editButtons}</div></section>`
+            : view('Classification', '', `<p><span class="model">${h(draft.routerModel)}</span> on AI Router</p><p>${h(draft.classifierInstruction)}</p>`, `<button class="quiet" data-act="edit:c" ${lock}>Edit</button>`);
+        const cards = draft.routes.map((r, i) => {
+            const list = mainModels(), missing = list && !list.includes(r.model);
+            if (editing === i) return `<section class="server"><h2>Route</h2>
+                <label class="field"><span>Name</span><input type="text" data-path="routes.${i}.name" value="${h(r.name)}"></label>
+                <label class="field"><span>Model (on AI Main)</span>${modelSelect(`routes.${i}.model`, r.model, list)}</label>
+                <label class="field"><span>Criteria</span><textarea data-path="routes.${i}.criteria">${h(r.criteria)}</textarea>${counter(r.criteria)}</label>
+                <div class="row">${editButtons}</div></section>`;
+            return view(h(r.name), draft.def === i ? '<span class="badge online">Default route</span>' : '',
+                `<p><span class="model">${h(r.model)}</span>${missing ? ' <span class="warn">not installed</span>' : ''}</p><p>${h(r.criteria)}</p>`,
+                `<button class="quiet" data-act="edit:${i}" ${lock}>Edit</button>
+                 <button class="quiet" data-act="default:${i}" ${lock || (draft.def === i ? 'disabled' : '')}>Make default</button>
+                 <button class="danger" data-act="del:${i}" ${lock || (draft.def === i ? 'disabled' : '')}>Delete</button>`);
+        }).join('');
+        return messages() + top + `<h3>Routes</h3><div class="cards">${cards}</div><p><button class="quiet" data-act="add" ${lock}>Add route</button></p>`;
+    }
+
+    function render() {
+        document.getElementById('variant-label').textContent = `${variant} (${VARIANTS[variant]})`;
+        document.getElementById('revision').textContent = `Stored revision ${revision}`;
+        const page = document.getElementById('page');
+        if (scenario() === 'broken') {
+            page.innerHTML = `<section class="server"><div class="server-heading"><h2>Stored configuration cannot be read</h2><span class="badge offline">Unavailable</span></div>
+                <p class="error">router-configuration.json: unexpected end of input at line 14.</p>
+                <p>The router keeps using the last configuration it fetched. Resetting writes the packaged default and keeps the unreadable file next to it as a backup.</p>
+                <button class="danger" data-act="reset">Reset to packaged default</button></section>`;
+            document.getElementById('state').textContent = 'HTTP 503';
+            return;
+        }
+        page.innerHTML = {A: variantA, B: variantB, C: variantC}[variant]();
+        document.getElementById('state').textContent = JSON.stringify(toDocument(stored), null, 2);
+    }
+
+    function act(name, arg) {
+        const i = Number(arg), immediate = variant === 'C';
+        if (name !== 'save') { errors = []; notice = ''; }
+        if (name === 'select') selected = i;
+        if (name === 'edit') editing = arg === 'c' ? 'c' : i;
+        if (name === 'default') draft.def = i;
+        if (name === 'add') {
+            draft.routes.push({name: '', model: '', criteria: ''});
+            selected = draft.routes.length - 1;
+            if (immediate) editing = selected;
+        }
+        if (name === 'del') {
+            draft.routes.splice(i, 1);
+            if (draft.def > i) draft.def--;
+            selected = Math.min(selected, draft.routes.length - 1);
+        }
+        if (name === 'up' || name === 'down') {
+            const j = name === 'up' ? i - 1 : i + 1;
+            if (j >= 0 && j < draft.routes.length) {
+                [draft.routes[i], draft.routes[j]] = [draft.routes[j], draft.routes[i]];
+                draft.def = draft.def === i ? j : draft.def === j ? i : draft.def;
+                if (selected === i) selected = j;
+            }
+        }
+        if (name === 'discard') { draft = clone(stored); editing = null; }
+        if (name === 'reset') { document.getElementById('scenario').value = 'normal'; draft = clone(stored); notice = 'Reset to the packaged default.'; }
+        if (name === 'save' && commit()) editing = null;
+        // Variant C has no page-wide save: card actions take effect at once.
+        if (immediate && (name === 'default' || name === 'del') && !commit()) draft = clone(stored);
+        render();
+    }
+
+    document.addEventListener('click', event => {
+        const step = event.target.closest('[data-step]');
+        if (step) return cycle(Number(step.dataset.step));
+        const target = event.target.closest('[data-act]');
+        if (target && !target.disabled) act(...target.dataset.act.split(':'));
+    });
+    document.addEventListener('input', event => {
+        const path = event.target.dataset.path;
+        if (!path) return;
+        const keys = path.split('.'), last = keys.pop();
+        keys.reduce((object, key) => object[key], draft)[last] = event.target.value;
+        // Typing must not re-render (it would drop focus); selects and leaving a field do.
+        if (event.target.tagName === 'SELECT') render();
+    });
+    document.addEventListener('change', event => { if (event.target.dataset.path || event.target.id === 'scenario') render(); });
+
+    function cycle(step) {
+        const keys = Object.keys(VARIANTS);
+        variant = keys[(keys.indexOf(variant) + step + keys.length) % keys.length];
+        params.set('variant', variant);
+        history.replaceState(null, '', '?' + params);
+        draft = clone(stored); errors = []; notice = ''; editing = null;
+        render();
+    }
+    document.addEventListener('keydown', event => {
+        if (event.target.matches('input, textarea, select, [contenteditable]')) return;
+        if (event.key === 'ArrowLeft') cycle(-1);
+        if (event.key === 'ArrowRight') cycle(1);
+    });
+    render();
+</script>
+</body>
+</html>
