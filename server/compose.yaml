@@ -76,7 +76,7 @@ services:
       - no-new-privileges:true
     networks: [ai]
 
-  # Ollama loaded-models dashboard. Reached only through nginx at /dashboard/.
+  # myai app (Ollama loaded-models dashboard as its homepage). Reached only through nginx at /myai/.
   myai-app:
     build:
       context: ..
