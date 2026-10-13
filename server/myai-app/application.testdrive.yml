@@ -6,6 +6,6 @@ dashboard:
   timeout-seconds: 3
   servers:
     - name: AI Main
-      url: http://127.0.0.1:11434
+      url: http://host.docker.internal:11434
     - name: AI Router
-      url: http://127.0.0.1:11435
+      url: http://host.docker.internal:11435

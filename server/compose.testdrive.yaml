@@ -7,25 +7,23 @@
 # Own project name so it never touches (or orphans) the main `myai` stack.
 name: myai-router
 
+# The host's Ollama servers, as seen from the project's bridge network. They must
+# listen on an address the containers can reach (OLLAMA_HOST=0.0.0.0 or the Docker
+# bridge address, not just 127.0.0.1) and the host firewall must let the bridge in.
+x-host-gateway: &host-gateway
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
 services:
   router:
+    <<: *host-gateway
     build: ./router
     restart: unless-stopped
-    # Host networking: the host's Ollama listens on 127.0.0.1 only, which a bridged
-    # container cannot reach (and ufw drops bridge -> host traffic anyway).
-    network_mode: host
-    command:
-      - uvicorn
-      - router:app
-      - --host
-      - 127.0.0.1
-      - --port
-      - "${ROUTER_STANDALONE_PORT:-8082}"
     environment:
       # Routed models run on the host's main Ollama, the System One classifier on
       # the host's second (router) Ollama.
-      OLLAMA_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
-      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://127.0.0.1:11435}
+      OLLAMA_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
       ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
       MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
@@ -35,42 +33,35 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Chat UI, talking to the host's Ollama directly. Shares the data directory with
-  # the open-webui service in compose.yaml, so never run both at the same time.
+  # Chat UI, reached only through nginx at /; talks to the host's Ollama directly.
+  # Shares the data directory with the open-webui service in compose.yaml, so never
+  # run both at the same time.
   open-webui:
+    <<: *host-gateway
     image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
     restart: unless-stopped
-    # Host networking for the same reason as the router.
-    network_mode: host
     environment:
-      HOST: ${OPENWEBUI_STANDALONE_HOST:-127.0.0.1}
-      PORT: ${OPENWEBUI_STANDALONE_PORT:-3000}
-      OLLAMA_BASE_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      OLLAMA_BASE_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
       WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
     volumes:
       - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
     security_opt:
       - no-new-privileges:true
 
-  # myai app (Ollama loaded-models dashboard as its homepage), at http://127.0.0.1:8084.
+  # myai app (Ollama loaded-models dashboard as its homepage). Reached only through nginx at /myai/.
   myai-app:
+    <<: *host-gateway
     build:
       context: ..
       dockerfile: server/myai-app/Dockerfile
     restart: unless-stopped
-    # Host networking for the same reason as the router.
-    network_mode: host
-    environment:
-      SERVER_ADDRESS: ${MYAI_APP_STANDALONE_HOST:-127.0.0.1}
-      SERVER_PORT: ${MYAI_APP_STANDALONE_PORT:-8084}
     volumes:
       - ./myai-app/application.testdrive.yml:/app/application.yml:ro
     security_opt:
       - no-new-privileges:true
 
-  # SearXNG, its valkey and the MCP tool don't need the host's Ollama, so they stay
-  # on the project's bridge network. They share the config and volumes with the same
-  # services in compose.yaml, so never run both at the same time.
+  # SearXNG and its valkey share the config and volumes with the same services in
+  # compose.yaml, so never run both at the same time.
   searxng:
     image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
     restart: unless-stopped
@@ -101,8 +92,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Web-search MCP tool for coding agents, at http://127.0.0.1:8083/mcp,
-  # the port nginx proxies /mcp to.
+  # Web-search MCP tool for coding agents. Reached only through nginx at /mcp.
   searxng-mcp:
     build: ./mcp
     restart: unless-stopped
@@ -110,21 +100,21 @@ services:
       - searxng
     environment:
       SEARXNG_URL: http://searxng:${SEARXNG_PORT:-8080}
-    ports:
-      - "127.0.0.1:${SEARXNG_MCP_STANDALONE_PORT:-8083}:8000"
     security_opt:
       - no-new-privileges:true
 
   # LAN-facing reverse proxy, same routes as the nginx service in compose.yaml.
-  # Listens on the host's 80/443 directly, so stop any nginx running on the host
-  # (and the main `myai` stack) first.
+  # Publishes the host's 80/443, so stop any nginx running on the host (and the
+  # main `myai` stack) first.
   nginx:
+    <<: *host-gateway
     image: nginx:1.27-alpine
     restart: unless-stopped
     depends_on:
       - router
-    # Host networking: every upstream above is only reachable on the host's loopback.
-    network_mode: host
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:80:80"
+      - "${HTTP_BIND:-0.0.0.0}:443:443"
     volumes:
       - ./nginx/nginx.testdrive.conf.template:/etc/nginx/templates/nginx.conf.template:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
@@ -132,15 +122,10 @@ services:
       - no-new-privileges:true
     environment:
       NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-ai.fritz.box}
-      NGINX_HTTP_BIND: ${HTTP_BIND:-0.0.0.0}
-      NGINX_ROUTER_PORT: ${ROUTER_STANDALONE_PORT:-8082}
-      NGINX_OPENWEBUI_PORT: ${OPENWEBUI_STANDALONE_PORT:-3000}
-      NGINX_MYAI_APP_PORT: ${MYAI_APP_STANDALONE_PORT:-8084}
-      NGINX_SEARXNG_MCP_PORT: ${SEARXNG_MCP_STANDALONE_PORT:-8083}
-      NGINX_OLLAMA_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
-      NGINX_OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://127.0.0.1:11435}
+      NGINX_OLLAMA_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      NGINX_OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
-      NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|HTTP_BIND|ROUTER_PORT|OPENWEBUI_PORT|MYAI_APP_PORT|SEARXNG_MCP_PORT|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
+      NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
 
 volumes:
   # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
