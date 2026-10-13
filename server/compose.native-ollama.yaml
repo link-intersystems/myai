@@ -50,6 +50,9 @@ services:
       context: ..
       dockerfile: server/myai-app/Dockerfile
     restart: unless-stopped
+    environment:
+      OLLAMA_MAIN_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
     volumes:
       - ./myai-app/application.yml:/app/application.yml:ro
     security_opt:

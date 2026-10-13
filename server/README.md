@@ -94,6 +94,25 @@ docker compose -f compose.native-ollama.yaml up -d --build --force-recreate --re
 
 The dashboard's server list is in `myai-app/application.yml`.
 
+## Ollama in containers instead
+
+`compose.dockerized-ollama.yaml` is the same stack plus two Ollama containers that
+replace the host's services: `ollama-gpu` (both GPUs) and `ollama-cpu` (classifier).
+None of the host prerequisites for Ollama apply; stop the host's services instead so
+they don't compete for the GPUs.
+
+```bash
+sudo systemctl disable --now ollama ollama-cpu
+docker compose -f compose.dockerized-ollama.yaml up -d --build --remove-orphans
+```
+
+Both files use the project name `myai`, so starting one replaces the other. The
+containers keep their models in `OLLAMA_GPU_DATA` / `OLLAMA_CPU_DATA` (default
+`/ai/models/ollama-gpu` and `/ai/models/ollama-cpu`) and pull whatever is listed in
+`ollama/models-gpu.txt` / `ollama/models-cpu.txt` and missing there, which is a large
+download on first start. Check `RENDER_GID` / `VIDEO_GID` in `.env` against
+`getent group render video`.
+
 ## Checks
 
 ```bash
@@ -113,5 +132,5 @@ Troubleshooting:
 
 - [`docs/2026-10-06-nginx-openwebui-searxng.md`](docs/2026-10-06-nginx-openwebui-searxng.md):
   background on the nginx fixes, Open WebUI and the SearXNG migration.
-- `ollama/` and `../scripts/check-gpus.sh` belong to the earlier containerized-Ollama
-  setup and are not used by this stack.
+- `../scripts/check-gpus.sh` belongs to an earlier setup and expects a service named
+  `ollama`, which no longer exists.
