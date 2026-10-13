@@ -1,11 +1,8 @@
-# Test-drive stack for use against an Ollama server running on the Docker host
-# instead of the ollama-gpu/ollama-cpu containers from compose.yaml: the router,
-# Open WebUI, the myai app, SearXNG (with its valkey and MCP tool) and nginx.
+# Everything around the Ollama servers, which run natively on the Docker host: the
+# router, Open WebUI, the myai app, SearXNG (with its valkey and MCP tool) and nginx.
 #
-#   docker compose -f compose.testdrive.yaml up -d --build
-#
-# Own project name so it never touches (or orphans) the main `myai` stack.
-name: myai-router
+#   docker compose up -d --build
+name: myai
 
 # The host's Ollama servers, as seen from the project's bridge network. They must
 # listen on an address the containers can reach (OLLAMA_HOST=0.0.0.0 or the Docker
@@ -34,8 +31,6 @@ services:
       - no-new-privileges:true
 
   # Chat UI, reached only through nginx at /; talks to the host's Ollama directly.
-  # Shares the data directory with the open-webui service in compose.yaml, so never
-  # run both at the same time.
   open-webui:
     <<: *host-gateway
     image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
@@ -56,12 +51,10 @@ services:
       dockerfile: server/myai-app/Dockerfile
     restart: unless-stopped
     volumes:
-      - ./myai-app/application.testdrive.yml:/app/application.yml:ro
+      - ./myai-app/application.yml:/app/application.yml:ro
     security_opt:
       - no-new-privileges:true
 
-  # SearXNG and its valkey share the config and volumes with the same services in
-  # compose.yaml, so never run both at the same time.
   searxng:
     image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
     restart: unless-stopped
@@ -103,9 +96,8 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # LAN-facing reverse proxy, same routes as the nginx service in compose.yaml.
-  # Publishes the host's 80/443, so stop any nginx running on the host (and the
-  # main `myai` stack) first.
+  # LAN-facing reverse proxy. Publishes the host's 80/443, so no nginx may run on
+  # the host itself. Keep firewall rules restricting port 80/443 to your LAN.
   nginx:
     <<: *host-gateway
     image: nginx:1.27-alpine
@@ -116,7 +108,7 @@ services:
       - "${HTTP_BIND:-0.0.0.0}:80:80"
       - "${HTTP_BIND:-0.0.0.0}:443:443"
     volumes:
-      - ./nginx/nginx.testdrive.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
     security_opt:
       - no-new-privileges:true
@@ -129,7 +121,7 @@ services:
 
 volumes:
   # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
-  # also used by compose.yaml.
+  # carried over so cached results / limiter state survive the migration.
   searxng-core-data:
     name: searxng_core-data
     external: true
