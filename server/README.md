@@ -118,15 +118,22 @@ download on first start. Check `RENDER_GID` / `VIDEO_GID` in `.env` against
 Measured on 2026-10-13 with `qwen3-coder-next-128k`, model already loaded, same
 prompt for every run. Running Ollama in a container costs no measurable speed.
 
+Both sides used the same weights (blob `sha256-30e51a7c…328a2ffb`) and the same
+parameters (`num_ctx 131072`, `temperature 1`, `top_k 40`, `top_p 0.95`). Native Ollama
+was 0.35.0; the container (`OLLAMA_GPU_IMAGE`) was 0.34.3 for the first two runs and
+0.35.0 for the third. The version made no measurable difference either.
+
 | Run | Eval rate | Tokens | Eval duration |
 |---|---|---|---|
-| Docker #1 (`ollama-gpu`) | 68.05 tok/s | 534 | 7.85 s |
-| Docker #2 (`ollama-gpu`) | 67.96 tok/s | 503 | 7.40 s |
-| Native #1 (`ollama.service`) | 67.93 tok/s | 454 | 6.68 s |
-| Native #2 (`ollama.service`) | 68.12 tok/s | 450 | 6.61 s |
+| Docker #1 (`ollama-gpu`, 0.34.3) | 68.05 tok/s | 534 | 7.85 s |
+| Docker #2 (`ollama-gpu`, 0.34.3) | 67.96 tok/s | 503 | 7.40 s |
+| Docker #3 (`ollama-gpu`, 0.35.0) | 68.44 tok/s | 457 | 6.68 s |
+| Native #1 (`ollama.service`, 0.35.0) | 67.93 tok/s | 454 | 6.68 s |
+| Native #2 (`ollama.service`, 0.35.0) | 68.12 tok/s | 450 | 6.61 s |
 
-Averages: Docker 68.01 tok/s, native 68.03 tok/s. The spread within each setup is
-larger than the gap between them. Only this one model with a short prompt was
+Averages: Docker 68.15 tok/s, native 68.03 tok/s. The spread within each setup is
+larger than the gap between them. The token counts differ because the model samples
+at `temperature 1`, so every run produces a different answer. Only this one model with a short prompt was
 measured; large contexts and models that don't fit fully on the GPUs were not.
 
 To repeat it, run each command twice and take the second run (the first includes

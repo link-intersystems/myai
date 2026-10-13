@@ -56,8 +56,10 @@ These were done by hand for the native stack and are still in place:
 
 ## Benchmark result
 
-Docker and native Ollama are equally fast: 68.01 vs 68.03 tok/s on average with
-`qwen3-coder-next-128k` (two runs each). Details and the commands are in `README.md`.
+Docker and native Ollama are equally fast: 68.15 vs 68.03 tok/s on average with
+`qwen3-coder-next-128k` (three Docker runs, two native). Same weights and parameters on
+both sides. The container was on Ollama 0.34.3 for two runs and 0.35.0 (now pinned in
+`.env`) for the third; native is 0.35.0. Details and the commands are in `README.md`.
 Choose between the stacks on convenience, not speed.
 
 ## Open points
