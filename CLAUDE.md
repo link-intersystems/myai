@@ -62,6 +62,20 @@ Routing model names (`MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LAR
 - `tools/idea/formatter/` — Dockerized IntelliJ IDEA command-line formatter for batch-formatting the repo using `.idea/codeStyles/Project.xml`; see `tools/idea/formatter/README.md` for build/run invocations and flag details.
 - `scripts/check-gpus.sh` — run from repo root against a running `server` Compose stack to verify GPU device nodes and container GPU visibility.
 
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown files under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
 ---
 
 # MYAI Server – Compact Summary
