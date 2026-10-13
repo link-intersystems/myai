@@ -1,0 +1,125 @@
+user nginx;
+worker_processes auto;
+
+events { worker_connections 1024; }
+
+# Test-drive variant of nginx.conf.template: nginx runs with host networking and
+# reaches every upstream on the host's loopback instead of via Docker DNS names.
+http {
+    access_log /var/log/nginx/access.log;
+    error_log  /var/log/nginx/error.log warn;
+
+    map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+    }
+
+    upstream router {
+    server 127.0.0.1:${NGINX_ROUTER_PORT};
+    keepalive 32;
+    }
+
+    server {
+        listen ${NGINX_HTTP_BIND}:80;
+        server_name ${NGINX_SERVER_NAME};
+
+        return 301 https://$host$request_uri;
+    }
+
+    server {
+        listen ${NGINX_HTTP_BIND}:443 ssl;
+        server_name ${NGINX_SERVER_NAME};
+
+        ssl_certificate     /etc/nginx/ssl/myai.crt;
+        ssl_certificate_key /etc/nginx/ssl/myai.key;
+
+        location / {
+            proxy_pass http://127.0.0.1:${NGINX_OPENWEBUI_PORT};
+
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+
+            # wichtig für Open WebUI / WebSockets
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+
+        location /ollama/ {
+                proxy_pass ${NGINX_OLLAMA_URL}/;
+
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_request_buffering off;
+
+                proxy_connect_timeout 60s;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+        }
+
+        location /ollama-router/ {
+                proxy_pass ${NGINX_OLLAMA_ROUTER_URL}/;
+
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_request_buffering off;
+
+                proxy_connect_timeout 60s;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+        }
+
+        location = /mcp {
+                proxy_pass http://127.0.0.1:${NGINX_SEARXNG_MCP_PORT}/mcp;
+
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_request_buffering off;
+
+                # Keep MCP's host validation happy
+                proxy_set_header Host 127.0.0.1:8000;
+
+                proxy_connect_timeout 60s;
+                proxy_read_timeout 3600s;
+                proxy_send_timeout 3600s;
+        }
+
+        location = /myai {
+            return 301 /myai/;
+        }
+
+        location /myai/ {
+            # The app serves at /, so strip the prefix (trailing slash on
+            # proxy_pass) and pass it as X-Forwarded-Prefix for the app's
+            # generated links.
+            proxy_pass http://127.0.0.1:${NGINX_MYAI_APP_PORT}/;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Prefix /myai;
+        }
+
+        location /router/ {
+            proxy_pass http://router/;
+
+            proxy_http_version 1.1;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            proxy_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
+    }
+}

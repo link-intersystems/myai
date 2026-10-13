@@ -1,6 +1,6 @@
 # Test-drive stack for use against an Ollama server running on the Docker host
 # instead of the ollama-gpu/ollama-cpu containers from compose.yaml: the router,
-# Open WebUI and SearXNG (with its valkey and MCP tool).
+# Open WebUI, the myai app, SearXNG (with its valkey and MCP tool) and nginx.
 #
 #   docker compose -f compose.testdrive.yaml up -d --build
 #
@@ -22,9 +22,10 @@ services:
       - --port
       - "${ROUTER_STANDALONE_PORT:-8082}"
     environment:
-      # Both the routed models and the System One classifier use the host's Ollama.
+      # Routed models run on the host's main Ollama, the System One classifier on
+      # the host's second (router) Ollama.
       OLLAMA_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
-      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://127.0.0.1:11435}
       OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
       ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
       MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
@@ -48,6 +49,22 @@ services:
       WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
     volumes:
       - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
+    security_opt:
+      - no-new-privileges:true
+
+  # myai app (Ollama loaded-models dashboard as its homepage), at http://127.0.0.1:8084.
+  myai-app:
+    build:
+      context: ..
+      dockerfile: server/myai-app/Dockerfile
+    restart: unless-stopped
+    # Host networking for the same reason as the router.
+    network_mode: host
+    environment:
+      SERVER_ADDRESS: ${MYAI_APP_STANDALONE_HOST:-127.0.0.1}
+      SERVER_PORT: ${MYAI_APP_STANDALONE_PORT:-8084}
+    volumes:
+      - ./myai-app/application.testdrive.yml:/app/application.yml:ro
     security_opt:
       - no-new-privileges:true
 
@@ -85,7 +102,7 @@ services:
       - no-new-privileges:true
 
   # Web-search MCP tool for coding agents, at http://127.0.0.1:8083/mcp,
-  # the port the host's nginx proxies /mcp to.
+  # the port nginx proxies /mcp to.
   searxng-mcp:
     build: ./mcp
     restart: unless-stopped
@@ -97,6 +114,33 @@ services:
       - "127.0.0.1:${SEARXNG_MCP_STANDALONE_PORT:-8083}:8000"
     security_opt:
       - no-new-privileges:true
+
+  # LAN-facing reverse proxy, same routes as the nginx service in compose.yaml.
+  # Listens on the host's 80/443 directly, so stop any nginx running on the host
+  # (and the main `myai` stack) first.
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - router
+    # Host networking: every upstream above is only reachable on the host's loopback.
+    network_mode: host
+    volumes:
+      - ./nginx/nginx.testdrive.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-ai.fritz.box}
+      NGINX_HTTP_BIND: ${HTTP_BIND:-0.0.0.0}
+      NGINX_ROUTER_PORT: ${ROUTER_STANDALONE_PORT:-8082}
+      NGINX_OPENWEBUI_PORT: ${OPENWEBUI_STANDALONE_PORT:-3000}
+      NGINX_MYAI_APP_PORT: ${MYAI_APP_STANDALONE_PORT:-8084}
+      NGINX_SEARXNG_MCP_PORT: ${SEARXNG_MCP_STANDALONE_PORT:-8083}
+      NGINX_OLLAMA_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      NGINX_OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://127.0.0.1:11435}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|HTTP_BIND|ROUTER_PORT|OPENWEBUI_PORT|MYAI_APP_PORT|SEARXNG_MCP_PORT|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
 
 volumes:
   # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
