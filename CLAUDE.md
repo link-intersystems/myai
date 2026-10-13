@@ -44,8 +44,8 @@ Not a Gradle module — pure Docker Compose + a small Python service. See `serve
 cd server
 # server/.env holds RENDER_GID/VIDEO_GID, routing model names, and ports — edit directly, no .env.example
 ./configure.sh                  # generates nginx/ssl/myai.{crt,key} from a DNS name, updates NGINX_SERVER_NAME in .env
-docker compose up -d
-docker compose ps
+docker compose -f compose.native-ollama.yaml up -d
+docker compose -f compose.native-ollama.yaml ps
 ../scripts/check-gpus.sh        # sanity-check /dev/kfd, /dev/dri, and GPU visibility inside the ollama container
 ```
 

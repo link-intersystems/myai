@@ -1,7 +1,7 @@
 # Everything around the Ollama servers, which run natively on the Docker host: the
 # router, Open WebUI, the myai app, SearXNG (with its valkey and MCP tool) and nginx.
 #
-#   docker compose up -d --build
+#   docker compose -f compose.native-ollama.yaml up -d --build
 name: myai
 
 # The host's Ollama servers, as seen from the project's bridge network. They must
