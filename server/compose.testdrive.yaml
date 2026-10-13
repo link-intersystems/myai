@@ -1,5 +1,6 @@
-# Router only, for use against an Ollama server running on the Docker host
-# instead of the ollama-gpu/ollama-cpu containers from compose.yaml.
+# Test-drive stack for use against an Ollama server running on the Docker host
+# instead of the ollama-gpu/ollama-cpu containers from compose.yaml: the router
+# and Open WebUI.
 #
 #   docker compose -f compose.testdrive.yaml up -d --build
 #
@@ -30,5 +31,22 @@ services:
       MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
       MODEL_REASONING: ${MODEL_REASONING:-deepseek-r1-70b-64k}
       MODEL_LARGE_CONTEXT: ${MODEL_LARGE_CONTEXT:-qwen3-coder-next-128k}
+    security_opt:
+      - no-new-privileges:true
+
+  # Chat UI, talking to the host's Ollama directly. Shares the data directory with
+  # the open-webui service in compose.yaml, so never run both at the same time.
+  open-webui:
+    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
+    restart: unless-stopped
+    # Host networking for the same reason as the router.
+    network_mode: host
+    environment:
+      HOST: ${OPENWEBUI_STANDALONE_HOST:-127.0.0.1}
+      PORT: ${OPENWEBUI_STANDALONE_PORT:-3000}
+      OLLAMA_BASE_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
+    volumes:
+      - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
     security_opt:
       - no-new-privileges:true
