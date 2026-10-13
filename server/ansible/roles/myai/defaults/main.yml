@@ -1,0 +1,23 @@
+myai_repo_url: https://github.com/link-intersystems/myai.git
+myai_repo_version: main
+myai_dir: /ai/myai
+
+# Owner of the checkout. Defaults to the user who runs the playbook.
+myai_user: "{{ ansible_facts.env.SUDO_USER | default(ansible_facts.user_id) }}"
+
+# Discard local changes in the checkout (for example an edited server/.env) when updating.
+myai_repo_force: false
+
+# Compose file in server/ that is started at boot.
+myai_compose_file: compose.dockerized-ollama.yaml
+
+# External volumes the compose file expects to exist.
+myai_external_volumes:
+  - searxng_core-data
+  - searxng_valkey-data
+
+# Host directories the stack keeps its data in (models, Open WebUI).
+myai_data_dirs:
+  - /ai/models/ollama-gpu
+  - /ai/models/ollama-cpu
+  - /srv/ai/open-webui

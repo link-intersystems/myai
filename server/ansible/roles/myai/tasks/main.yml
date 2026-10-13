@@ -1,0 +1,71 @@
+- name: Create the checkout directory
+  ansible.builtin.file:
+    path: "{{ myai_dir }}"
+    state: directory
+    owner: "{{ myai_user }}"
+    group: "{{ myai_user }}"
+    mode: "0755"
+
+- name: Check out the repository
+  ansible.builtin.git:
+    repo: "{{ myai_repo_url }}"
+    dest: "{{ myai_dir }}"
+    version: "{{ myai_repo_version }}"
+    force: "{{ myai_repo_force }}"
+  become: true
+  become_user: "{{ myai_user }}"
+  register: myai_checkout
+
+- name: Create the data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ myai_data_dirs }}"
+
+- name: Look up existing Docker volumes
+  ansible.builtin.command: docker volume ls --format {% raw %}'{{.Name}}'{% endraw %}
+  register: myai_volumes
+  changed_when: false
+
+- name: Create the external volumes
+  ansible.builtin.command: docker volume create {{ item }}
+  loop: "{{ myai_external_volumes | difference(myai_volumes.stdout_lines) }}"
+  changed_when: true
+
+# The GPU container must join the host's render and video groups, whose IDs
+# differ between installations; they override the values in server/.env.
+- name: Look up the GPU device groups
+  ansible.builtin.getent:
+    database: group
+    key: "{{ item }}"
+    fail_key: false
+  loop: [render, video]
+
+- name: Install the systemd unit that starts the stack at boot
+  ansible.builtin.template:
+    src: myai.service.j2
+    dest: /etc/systemd/system/myai.service
+    mode: "0644"
+  register: myai_unit
+
+- name: Start the stack at boot
+  ansible.builtin.systemd_service:
+    name: myai
+    enabled: true
+    daemon_reload: "{{ myai_unit is changed }}"
+
+# First run: builds the images and starts everything, which also begins the model
+# downloads inside the Ollama containers. Later runs only touch what changed.
+- name: Build and start the stack
+  ansible.builtin.command:
+    cmd: docker compose -f {{ myai_compose_file }} up -d --build --remove-orphans
+    chdir: "{{ myai_dir }}/server"
+  environment: "{{ myai_gpu_env }}"
+  when: myai_checkout is changed or myai_unit is changed or myai_force_up | default(false)
+  changed_when: true
+
+- name: Mark the unit as started
+  ansible.builtin.systemd_service:
+    name: myai
+    state: started

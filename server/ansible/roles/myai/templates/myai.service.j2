@@ -1,0 +1,21 @@
+# Managed by Ansible (server/ansible/roles/myai).
+[Unit]
+Description=myai Docker Compose stack ({{ myai_compose_file }})
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ myai_dir }}/server
+{% for name, value in myai_gpu_env.items() %}
+Environment={{ name }}={{ value }}
+{% endfor %}
+ExecStart=/usr/bin/docker compose -f {{ myai_compose_file }} up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -f {{ myai_compose_file }} stop
+# The first start builds the images, which takes a while.
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

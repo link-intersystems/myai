@@ -1,0 +1,6 @@
+# RENDER_GID / VIDEO_GID of this host, for the groups that exist here.
+myai_gpu_env: >-
+  {{ dict(['RENDER_GID', 'VIDEO_GID'] | zip([
+       (ansible_facts.getent_group.render | default([none, none]))[1],
+       (ansible_facts.getent_group.video | default([none, none]))[1]]))
+     | dict2items | rejectattr('value', 'none') | items2dict }}

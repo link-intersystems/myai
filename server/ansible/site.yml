@@ -1,0 +1,13 @@
+# Sets up a plain Ubuntu server for the myai stack:
+#
+#   ansible-playbook site.yml -K
+#
+# To extend it, add a role under roles/ and list it here, or override the
+# variables in group_vars/all.yml.
+- name: Set up the myai server
+  hosts: all
+  become: true
+  roles:
+    - common
+    - docker
+    - myai

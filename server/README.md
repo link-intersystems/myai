@@ -189,6 +189,12 @@ Troubleshooting:
 - **Dashboard shows "Unavailable / Connection failed or timed out"**: the host
   prerequisites above are not met (Ollama still on `127.0.0.1`, or ufw blocks the bridge).
 
+## Setting up a new server
+
+`ansible/` holds a playbook that installs Docker on a plain Ubuntu server, checks this
+repository out to `/ai/myai` and starts `compose.dockerized-ollama.yaml` at every boot.
+See [`ansible/README.md`](ansible/README.md).
+
 ## Further reading
 
 - [`docs/2026-10-06-nginx-openwebui-searxng.md`](docs/2026-10-06-nginx-openwebui-searxng.md):

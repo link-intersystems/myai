@@ -1,0 +1,10 @@
+# Overrides for the role defaults (roles/*/defaults/main.yml). Everything is optional.
+
+# Additional apt packages on top of the base set.
+common_extra_packages: []
+
+# Users allowed to run docker without sudo. Defaults to the user who runs the playbook.
+# docker_users: [ai]
+
+# Which revision of the repository to deploy.
+# myai_repo_version: main

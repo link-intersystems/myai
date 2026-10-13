@@ -1,0 +1,8 @@
+# Copy to inventory.yml (gitignored) and adjust.
+all:
+  hosts:
+    myai:
+      ansible_host: ai.fritz.box
+      ansible_user: ai
+      # To run the playbook on the server itself instead of over SSH:
+      # ansible_connection: local
