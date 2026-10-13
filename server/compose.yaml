@@ -77,14 +77,14 @@ services:
     networks: [ai]
 
   # Ollama loaded-models dashboard. Reached only through nginx at /dashboard/.
-  dashboard:
+  myai-app:
     build:
       context: ..
-      dockerfile: server/dashboard/Dockerfile
-    container_name: dashboard
+      dockerfile: server/myai-app/Dockerfile
+    container_name: myai-app
     restart: unless-stopped
     volumes:
-      - ./dashboard/application.yml:/app/application.yml:ro
+      - ./myai-app/application.yml:/app/application.yml:ro
     security_opt:
       - no-new-privileges:true
     networks: [ai]

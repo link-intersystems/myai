@@ -13,6 +13,8 @@ dashboard:
       token: ${OLLAMA_ROUTER_TOKEN:}
       ssl-bundle: local-ai
 spring:
+  application:
+    name: myai-app
   web:
     resources:
       chain:

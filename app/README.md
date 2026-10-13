@@ -43,7 +43,7 @@ If the dashboard refresh itself fails, previous results remain visible with a st
 
 ```bash
 gradle clean test bootJar
-java -jar build/libs/ollama-dashboard-1.0.0.jar
+java -jar build/libs/myai-app-1.0.0.jar
 ```
 
 ## Data and access
