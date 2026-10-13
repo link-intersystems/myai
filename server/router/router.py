@@ -194,7 +194,7 @@ async def messages(request: Request):
 
     except Exception as exc:
         print(
-            f"ROUTING ERROR: {exc}",
+            f"ROUTING ERROR: {type(exc).__name__}: {exc}",
             flush=True,
         )
 
@@ -203,7 +203,7 @@ async def messages(request: Request):
             content={
                 "error": {
                     "type": "router_error",
-                    "message": f"Routing failed: {exc}",
+                    "message": f"Routing failed: {type(exc).__name__}: {exc}",
                 }
             },
         )

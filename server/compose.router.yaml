@@ -1,0 +1,34 @@
+# Router only, for use against an Ollama server running on the Docker host
+# instead of the ollama-gpu/ollama-cpu containers from compose.yaml.
+#
+#   docker compose -f compose.router.yaml up -d --build
+#
+# Own project name so it never touches (or orphans) the main `myai` stack.
+name: myai-router
+
+services:
+  router:
+    build: ./router
+    restart: unless-stopped
+    # Host networking: the host's Ollama listens on 127.0.0.1 only, which a bridged
+    # container cannot reach (and ufw drops bridge -> host traffic anyway).
+    network_mode: host
+    command:
+      - uvicorn
+      - router:app
+      - --host
+      - 127.0.0.1
+      - --port
+      - "${ROUTER_STANDALONE_PORT:-8082}"
+    environment:
+      # Both the routed models and the System One classifier use the host's Ollama.
+      OLLAMA_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_URL:-http://127.0.0.1:11434}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
+      ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
+      MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
+      MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
+      MODEL_REASONING: ${MODEL_REASONING:-deepseek-r1-70b-64k}
+      MODEL_LARGE_CONTEXT: ${MODEL_LARGE_CONTEXT:-qwen3-coder-next-128k}
+    security_opt:
+      - no-new-privileges:true
