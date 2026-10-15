@@ -7,7 +7,9 @@ Turns a plain Ubuntu server into a running myai stack:
    archive, enables it at boot, and adds your user to the `docker` group.
 3. `myai`: checks this repository out to `/ai/myai`, creates the data directories and
    the external Docker volumes, builds and starts `server/compose.dockerized-ollama.yaml`,
-   and installs a systemd unit `myai.service` that starts the stack at every boot.
+   and installs a systemd unit `myai.service` that starts the stack at every boot. It
+   also links `server/myai` into `~/bin` of the checkout owner and enables its tab
+   completion in `~/.bashrc`, which also puts `~/bin` on the PATH.
 
 ## Run it
 

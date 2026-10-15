@@ -4,7 +4,7 @@
 common_extra_packages: []
 
 # Users allowed to run docker without sudo. Defaults to the user who runs the playbook.
-# docker_users: [ai]
+docker_users: [ai]
 
 # Which revision of the repository to deploy.
-# myai_repo_version: main
+myai_repo_version: main

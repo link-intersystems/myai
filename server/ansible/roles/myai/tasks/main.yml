@@ -16,6 +16,40 @@
   become_user: "{{ myai_user }}"
   register: myai_checkout
 
+- name: Look up the home directory of {{ myai_user }}
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ myai_user }}"
+
+# Ubuntu's ~/.profile puts ~/bin on the PATH at login once the directory exists.
+- name: Link the myai script into ~/bin
+  become: true
+  become_user: "{{ myai_user }}"
+  vars:
+    myai_home: "{{ ansible_facts.getent_passwd[myai_user][4] }}"
+  block:
+    - name: Create ~/bin
+      ansible.builtin.file:
+        path: "{{ myai_home }}/bin"
+        state: directory
+        mode: "0755"
+
+    - name: Link ~/bin/myai to the checkout
+      ansible.builtin.file:
+        src: "{{ myai_dir }}/server/myai"
+        dest: "{{ myai_home }}/bin/myai"
+        state: link
+
+    - name: Put ~/bin on the PATH and enable myai tab completion in ~/.bashrc
+      ansible.builtin.blockinfile:
+        path: "{{ myai_home }}/.bashrc"
+        marker: "# {mark} myai (managed by ansible)"
+        block: |
+          case ":$PATH:" in *":$HOME/bin:"*) ;; *) PATH="$HOME/bin:$PATH" ;; esac
+          command -v myai >/dev/null && eval "$(myai completion)"
+        create: true
+        mode: "0644"
+
 - name: Create the data directories
   ansible.builtin.file:
     path: "{{ item }}"
