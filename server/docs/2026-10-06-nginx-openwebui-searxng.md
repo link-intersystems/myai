@@ -2,7 +2,7 @@
 
 Session summary of changes to the `server/` Docker Compose stack. Written for whoever
 (human or Claude) next touches this stack and wants the "why" behind the current shape
-of `compose.yaml` and `nginx/nginx.conf.template`.
+of `compose.native-ollama.yaml` and `nginx/nginx.conf.template`.
 
 ## Starting point
 
@@ -10,7 +10,7 @@ of `compose.yaml` and `nginx/nginx.conf.template`.
 blocks, but nothing defined those variables anywhere (no `map`/`geo`/`set`). Verified
 by actually booting the rendered config against the real `nginx:1.27-alpine` image:
 nginx refused to start (`unknown "ollama_authorized" variable`). The `nginx` service
-in `compose.yaml` was non-functional as committed. Two `proxy_pass` targets
+in `compose.native-ollama.yaml` was non-functional as committed. Two `proxy_pass` targets
 (`127.0.0.1:8080` and `127.0.0.1:8000`) were also pointing at nginx's own loopback,
 which can't reach anything once nginx runs in its own container.
 
@@ -37,7 +37,7 @@ which can't reach anything once nginx runs in its own container.
      via `docker exec`.
 5. **SearXNG folded into this compose project**, migrated from a previously separate,
    already-running stack at `/opt/searxng` (project name `searxng`, containers
-   `searxng-core` + `searxng-valkey`, published on host port 8081). `compose.yaml` now
+   `searxng-core` + `searxng-valkey`, published on host port 8081). `compose.native-ollama.yaml` now
    defines `searxng` (container name kept as `searxng-core`) and `searxng-valkey` with
    the same images/commands, and `searxng-mcp` talks to `searxng-core:8080` directly
    over the `ai` network instead of going out to the host.
@@ -66,7 +66,7 @@ which can't reach anything once nginx runs in its own container.
 ## Still open / worth a follow-up session
 
 - `server/README.md` documents the old pre-merge topology (single `ollama` service,
-  `split` profile, `.env.example`) — stale against current `compose.yaml`.
+  `split` profile, `.env.example`) — stale against current `compose.native-ollama.yaml`.
 - No auth in front of `/ollama/`, `/ollama-router/`, `/mcp` beyond the LAN firewall.
 - `OPENWEBUI_SECRET_KEY` is still blank by default — set a fixed value
   (`openssl rand -hex 32`) before relying on persistent Open WebUI sessions.

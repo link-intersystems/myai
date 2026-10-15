@@ -1,0 +1,9 @@
+# Docker Engine with the Compose and Buildx plugins, from the Ubuntu archive.
+docker_packages:
+  - docker.io
+  - docker-compose-v2
+  - docker-buildx
+
+# Users added to the docker group (docker without sudo, which is root-equivalent).
+docker_users:
+  - "{{ ansible_facts.env.SUDO_USER | default(ansible_facts.user_id) }}"

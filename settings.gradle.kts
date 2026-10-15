@@ -1,4 +1,5 @@
 rootProject.name = "myai"
 
 
-include("dashboard")
+include("app")
+project(":app").name = "myai-app"

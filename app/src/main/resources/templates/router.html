@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ollama · Router</title>
+    <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
+    <script defer th:src="@{/router.js}" src="/router.js"></script>
+</head>
+<body th:attr="data-config-url=@{/api/router-config}">
+<header>
+    <div><span class="eyebrow">LOCAL AI / MODEL ROUTER</span>
+        <h1>Router</h1>
+        <p>Which model answers which kind of request.</p>
+        <nav class="switch" aria-label="Sections"><a th:href="@{/}" href="/">Models</a><a th:href="@{/router}" href="/router" aria-current="page">Router</a></nav>
+    </div>
+</header>
+<main>
+    <!-- Panels that are not selected are hidden, so validation is done in router.js instead of by the browser. -->
+    <form id="router-form" novalidate>
+        <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
+            : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+        <p class="error" th:if="${routeModels == null or classifierModels == null}">The installed models could not be
+            read from the Ollama server, so model names are free text and are not checked.</p>
+
+        <div class="router-split">
+            <div>
+                <div id="route-list" class="route-list"></div>
+                <button type="button" id="add-route" class="secondary">Add route</button>
+            </div>
+            <div>
+                <section id="classifier-panel" class="server router-panel">
+                    <h2>Classifier</h2>
+                    <p>The small model that reads each request and picks a route.</p>
+                    <label class="field">Model
+                        <select th:replace="~{:: modelField('routerModel', ${config.routerModel}, ${classifierModels})}"></select>
+                    </label>
+                    <label class="field">Instructions
+                        <textarea name="instructions" required maxlength="2000" rows="4" th:text="${config.instructions}"></textarea>
+                    </label>
+                </section>
+                <div id="routes">
+                    <th:block th:each="route : ${config.routes}">
+                        <section th:replace="~{:: routePanel(${route}, ${route.name == config.defaultRoute})}"></section>
+                    </th:block>
+                </div>
+                <template id="route-template">
+                    <section th:replace="~{:: routePanel(null, false)}"></section>
+                </template>
+            </div>
+        </div>
+
+        <div class="pull-form">
+            <button type="submit">Save</button>
+            <button type="button" id="reset-config" class="secondary">Reset to router defaults</button>
+            <span id="router-status" role="status"></span>
+        </div>
+    </form>
+
+    <details id="endpoint" class="server endpoint">
+        <summary><h3>Configuration as the router receives it</h3></summary>
+        <p><code>GET <span th:text="@{/api/router-config}">/api/router-config</span></code> ·
+            <span id="endpoint-status" role="status"></span></p>
+        <pre id="endpoint-body"></pre>
+    </details>
+</main>
+<footer>The default route is used when a request has no text to classify. The router reads this
+    configuration on every request; if this app is unreachable it falls back to its built-in defaults.</footer>
+
+<th:block th:remove="all">
+    <section class="server router-panel route" th:fragment="routePanel(route, isDefault)">
+        <label class="field">Route name
+            <input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" th:value="${route?.name}">
+        </label>
+        <label class="field">Model
+            <select th:replace="~{:: modelField('model', ${route?.model}, ${routeModels})}"></select>
+        </label>
+        <label class="field">Condition: when should the classifier pick this route?
+            <textarea name="condition" required maxlength="2000" th:text="${route?.condition}"></textarea>
+        </label>
+        <label><input type="radio" name="defaultRoute" th:checked="${isDefault}">
+            Default route (used when there is nothing to classify)</label>
+        <div class="pull-form">
+            <button type="button" class="secondary remove-route">Remove this route</button>
+        </div>
+    </section>
+
+    <!-- A dropdown of the installed models; free text when the server's model list is unknown. -->
+    <th:block th:fragment="modelField(field, value, installed)">
+        <select th:if="${installed != null}" th:name="${field}" required>
+            <option value="" th:if="${value == null}" selected>Choose a model…</option>
+            <option th:if="${value != null and !#lists.contains(installed, value)}" th:value="${value}"
+                    th:text="${value + ' (not installed)'}" selected></option>
+            <option th:each="m : ${installed}" th:value="${m}" th:text="${m}" th:selected="${m == value}"></option>
+        </select>
+        <input th:if="${installed == null}" th:name="${field}" required maxlength="200" th:value="${value}">
+    </th:block>
+</th:block>
+</body>
+</html>

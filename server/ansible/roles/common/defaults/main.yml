@@ -1,0 +1,10 @@
+# Base tools every server gets.
+common_packages:
+  - ca-certificates
+  - curl
+  - git
+  - htop
+  - jq
+
+# Site-specific additions, set in group_vars.
+common_extra_packages: []

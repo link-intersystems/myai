@@ -8,7 +8,7 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 This repo has two unrelated parts:
 
-- **`dashboard/`** — a Spring Boot (Java) web app that polls one or more Ollama servers and shows loaded models/VRAM usage. Gradle multi-module project rooted at `settings.gradle.kts` (`include("dashboard")`).
+- **`app/`** — a Spring Boot (Java) web app that polls one or more Ollama servers and shows loaded models/VRAM usage. Gradle multi-module project rooted at `settings.gradle.kts` (`include("app")`, Gradle project name `myai-app`).
 - **`server/`** — Docker Compose stack for the physical `myai` inference server (not part of the Gradle build): Ollama (GPU + CPU variants), a FastAPI model router, and an nginx reverse proxy.
 
 They are developed and run independently.
@@ -22,15 +22,17 @@ Spring Boot 3.5.16, Java 25 toolchain (Java 17+ source-compatible per README), G
 OLLAMA_URL=https://ai.fritz.box/ollama ./gradlew bootRun   # against a reverse-proxied Ollama
 ./gradlew clean test bootJar                        # full build + tests
 ./gradlew test --tests OllamaServiceTest             # single test class
-java -jar dashboard/build/libs/dashboard-1.0.0.jar
+java -jar app/build/libs/myai-app-1.0.0.jar
 ```
 
-Multi-server config lives in `dashboard/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
+Multi-server config lives in `app/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
 
-Architecture (`dashboard/src/main/java/com/linkintersystems/dashboard/`):
+Architecture (`app/src/main/java/com/linkintersystems/dashboard/`):
 - `DashboardController` — serves `/` (full page) and `/dashboard/servers` (HTMX-style fragment refresh, `Cache-Control: no-store`).
 - `OllamaService` — one `HttpClient` per configured server (with its own SSL bundle if set), fetches `{server}/api/ps` concurrently via `CompletableFuture`, converts failures/timeouts/malformed JSON into a per-server `error` string rather than throwing. GPU share is `size_vram / size` from Ollama's response, not real GPU utilization.
 - `DashboardProperties` — `@ConfigurationProperties("dashboard")` record; validates server URLs are HTTP(S), host-only, no query/fragment/userinfo (`@AssertTrue`).
+
+- `RouterConfigController` / `RouterConfigStore` / `RouterConfig` — the model router's routing table (classifier model, instructions, default route, and per route a name, model and condition). Edited at `/router` (master-detail page; model fields are dropdowns of the models installed on the `router.model-server` / `router.classifier-server` entries of `dashboard.servers`, via `RouterModels`, and `PUT` rejects models that are not installed), served to `server/router/router.py` at `GET /api/router-config` (404 until something is saved), changed with `PUT` / `DELETE`. Stored as `router-config.json` in `myai.data-dir` (`MYAI_DATA_DIR`, default `data`; `/data` volume `myai-app-data` in Compose).
 
 The app can pull and delete models (`POST /dashboard/servers/{server}/pull`, `DELETE /dashboard/servers/{server}/models`, both with `?model=`) but has no built-in auth or CSRF protection — put it behind a trusted LAN or authenticated reverse proxy.
 
@@ -44,23 +46,39 @@ Not a Gradle module — pure Docker Compose + a small Python service. See `serve
 cd server
 # server/.env holds RENDER_GID/VIDEO_GID, routing model names, and ports — edit directly, no .env.example
 ./configure.sh                  # generates nginx/ssl/myai.{crt,key} from a DNS name, updates NGINX_SERVER_NAME in .env
-docker compose up -d
-docker compose ps
+docker compose -f compose.native-ollama.yaml up -d
+docker compose -f compose.native-ollama.yaml ps
 ../scripts/check-gpus.sh        # sanity-check /dev/kfd, /dev/dri, and GPU visibility inside the ollama container
 ```
 
-Services defined in `server/compose.yaml`:
-- `ollama-gpu` — ROCm Ollama with both GPUs visible (`/dev/kfd`, `/dev/dri`, `RENDER_GID`/`VIDEO_GID` group membership).
-- `ollama-cpu` — CPU-only Ollama (`ROCR_VISIBLE_DEVICES=-1` etc.), used for small/fast routing decisions.
-- `router` — `server/router/router.py` (FastAPI), built from `server/router/Dockerfile`. Implements `POST /v1/messages` (Anthropic-compatible): classifies the latest user message via a small local "System One" model (`ROUTER_MODEL`, queried against `ollama-cpu`'s `/v1/systemone`) into one of `fast` / `coding` / `reasoning` / `large_context`, rewrites `body["model"]` to the corresponding `MODEL_*` env var, then streams the proxied response from `ollama-gpu`'s `/v1/messages`. Falls back to the `coding` route when there's no usable routing text. `GET /health` reports current config.
-- `nginx` — LAN-facing TLS terminator (`server/nginx/nginx.conf.template`, env-substituted via `NGINX_SERVER_NAME`) fronting the dashboard app (`/`), raw Ollama (`/ollama/`, `/ollama-router/`, gated by an `$ollama_authorized` map var), an MCP endpoint (`/mcp`), and the router (`/router/`). TLS cert/key come from `server/nginx/ssl/`, generated by `configure.sh`.
+Services defined in `server/compose.native-ollama.yaml`:
+- `server/compose.dockerized-ollama.yaml` is the same stack plus `ollama-gpu` (ROCm, both GPUs) and `ollama-cpu` (CPU-only) containers built from `server/ollama/`; both files share the project name `myai` and replace each other.
+- In `compose.native-ollama.yaml`, Ollama is **not** in the stack: two native Ollama servers run on the Docker host (systemd `ollama.service` on 11434 for the GPUs, `ollama-cpu.service` on 11435 for small/fast routing decisions). Containers reach them as `host.docker.internal` (`HOST_OLLAMA_URL` / `HOST_OLLAMA_ROUTER_URL`), so both must listen on `0.0.0.0` and ufw must allow the Docker networks (`172.16.0.0/12`) on those ports.
+- `router` — `server/router/router.py` (FastAPI), built from `server/router/Dockerfile`. Implements `POST /v1/messages` (Anthropic-compatible): classifies the latest user message via a small local "System One" model (`ROUTER_MODEL`, queried against the host's CPU Ollama `/v1/systemone`) into one of `fast` / `coding` / `reasoning` / `large_context`, rewrites `body["model"]` to that route's model, then streams the proxied response from the host's GPU Ollama `/v1/messages`. Uses the default route when there's no usable routing text. The routing table (routes, models, conditions, classifier model) is fetched from the myai app (`MYAI_APP_URL` + `/api/router-config`) on every request, uncached; on 404 or any error it uses the built-in `DEFAULT_CONFIG` (`ROUTER_MODEL` / `MODEL_*` env vars). `GET /health` reports the config in effect and its source. Tests: `server/router/.venv/bin/pytest server/router/tests`.
+- `nginx` — LAN-facing TLS terminator (`server/nginx/nginx.conf.template`, env-substituted via `NGINX_SERVER_NAME`) fronting Open WebUI (`/`), the myai app with the dashboard as its homepage (`/myai/`), the host's raw Ollama servers (`/ollama/`, `/ollama-router/`), an MCP endpoint (`/mcp`), and the router (`/router/`). TLS cert/key come from `server/nginx/ssl/`, generated by `configure.sh`.
 
-Routing model names (`MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT`, `ROUTER_MODEL`) and ports are all overridable via `server/.env`.
+`server/ansible/` — playbook (`site.yml`, roles `common`, `docker`, `myai`) that sets up a plain Ubuntu server: installs Docker, checks the repo out to `/ai/myai`, and installs `myai.service`, which starts `compose.dockerized-ollama.yaml` at boot. See `server/ansible/README.md`.
+
+The fallback routing model names (`MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT`, `ROUTER_MODEL`) are overridable via `server/.env`.
 
 ## Other tools
 
 - `tools/idea/formatter/` — Dockerized IntelliJ IDEA command-line formatter for batch-formatting the repo using `.idea/codeStyles/Project.xml`; see `tools/idea/formatter/README.md` for build/run invocations and flag details.
 - `scripts/check-gpus.sh` — run from repo root against a running `server` Compose stack to verify GPU device nodes and container GPU visibility.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown files under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as a `Status:` line in each issue file. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 ---
 

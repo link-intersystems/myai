@@ -1,0 +1,15 @@
+# Served at / here; nginx mounts it under /myai and says so via X-Forwarded-Prefix.
+# The compose file in use sets OLLAMA_MAIN_URL / OLLAMA_ROUTER_URL.
+server:
+  forward-headers-strategy: framework
+dashboard:
+  refresh-seconds: 5
+  timeout-seconds: 3
+  servers:
+    - name: AI Main
+      url: ${OLLAMA_MAIN_URL:http://host.docker.internal:11434}
+    - name: AI Router
+      url: ${OLLAMA_ROUTER_URL:http://host.docker.internal:11435}
+router:
+  model-server: AI Main
+  classifier-server: AI Router

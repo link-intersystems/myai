@@ -1,0 +1,140 @@
+# Everything around the Ollama servers, which run natively on the Docker host: the
+# router, Open WebUI, the myai app, SearXNG (with its valkey and MCP tool) and nginx.
+#
+#   docker compose -f compose.native-ollama.yaml up -d --build
+name: myai
+
+# The host's Ollama servers, as seen from the project's bridge network. They must
+# listen on an address the containers can reach (OLLAMA_HOST=0.0.0.0 or the Docker
+# bridge address, not just 127.0.0.1) and the host firewall must let the bridge in.
+x-host-gateway: &host-gateway
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
+services:
+  router:
+    <<: *host-gateway
+    build: ./router
+    restart: unless-stopped
+    environment:
+      # Routed models run on the host's main Ollama, the System One classifier on
+      # the host's second (router) Ollama.
+      OLLAMA_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
+      # The routing table is read from the myai app on every request. The values
+      # below only apply while nothing is saved there or the app is unreachable.
+      MYAI_APP_URL: http://myai-app:8080
+      ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
+      MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
+      MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
+      MODEL_REASONING: ${MODEL_REASONING:-deepseek-r1-70b-64k}
+      MODEL_LARGE_CONTEXT: ${MODEL_LARGE_CONTEXT:-qwen3-coder-next-128k}
+    security_opt:
+      - no-new-privileges:true
+
+  # Chat UI, reached only through nginx at /; talks to the host's Ollama directly.
+  open-webui:
+    <<: *host-gateway
+    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
+    restart: unless-stopped
+    environment:
+      OLLAMA_BASE_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
+    volumes:
+      - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
+    security_opt:
+      - no-new-privileges:true
+
+  # myai app (Ollama loaded-models dashboard as its homepage). Reached only through nginx at /myai/.
+  myai-app:
+    <<: *host-gateway
+    build:
+      context: ..
+      dockerfile: server/myai-app/Dockerfile
+    restart: unless-stopped
+    environment:
+      OLLAMA_MAIN_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
+      # Where the app keeps what is edited in its UI (the router configuration).
+      MYAI_DATA_DIR: /data
+    volumes:
+      - ./myai-app/application.yml:/app/application.yml:ro
+      - myai-app-data:/data
+    security_opt:
+      - no-new-privileges:true
+
+  searxng:
+    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
+    restart: unless-stopped
+    # settings.yml.template is committed; settings.yml is generated here (with
+    # the real secret_key substituted in) and gitignored.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        sed "s|__SEARXNG_SECRET_KEY__|$$SEARXNG_SECRET_KEY|" /etc/searxng/settings.yml.template > /etc/searxng/settings.yml
+        exec /usr/local/searxng/entrypoint.sh
+    environment:
+      SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
+    ports:
+      - "${SEARXNG_HOST:-127.0.0.1}:${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
+    volumes:
+      - ./searxng/core-config/:/etc/searxng/:Z
+      - searxng-core-data:/var/cache/searxng/
+    security_opt:
+      - no-new-privileges:true
+
+  searxng-valkey:
+    image: docker.io/valkey/valkey:9-alpine
+    command: valkey-server --save 30 1 --loglevel warning
+    restart: unless-stopped
+    volumes:
+      - searxng-valkey-data:/data/
+    security_opt:
+      - no-new-privileges:true
+
+  # Web-search MCP tool for coding agents. Reached only through nginx at /mcp.
+  searxng-mcp:
+    build: ./mcp
+    restart: unless-stopped
+    depends_on:
+      - searxng
+    environment:
+      SEARXNG_URL: http://searxng:${SEARXNG_PORT:-8080}
+    security_opt:
+      - no-new-privileges:true
+
+  # LAN-facing reverse proxy. Publishes the host's 80/443, so no nginx may run on
+  # the host itself. Keep firewall rules restricting port 80/443 to your LAN.
+  nginx:
+    <<: *host-gateway
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - router
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:80:80"
+      - "${HTTP_BIND:-0.0.0.0}:443:443"
+    volumes:
+      - ./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-ai.fritz.box}
+      NGINX_OLLAMA_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
+      NGINX_OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
+
+volumes:
+  myai-app-data:
+  # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
+  # carried over so cached results / limiter state survive the migration.
+  searxng-core-data:
+    name: searxng_core-data
+    external: true
+  searxng-valkey-data:
+    name: searxng_valkey-data
+    external: true
