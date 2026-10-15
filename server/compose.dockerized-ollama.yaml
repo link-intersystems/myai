@@ -110,8 +110,7 @@ services:
   # myai app (Ollama loaded-models dashboard as its homepage). Reached only through nginx at /myai/.
   myai-app:
     build:
-      context: ..
-      dockerfile: server/myai-app/Dockerfile
+      context: ./myai-app
     restart: unless-stopped
     environment:
       OLLAMA_MAIN_URL: http://ollama-gpu:11434

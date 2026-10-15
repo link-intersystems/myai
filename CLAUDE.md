@@ -6,28 +6,23 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 ## Repository Layout
 
-This repo has two unrelated parts:
-
-- **`app/`** — a Spring Boot (Java) web app that polls one or more Ollama servers and shows loaded models/VRAM usage. Gradle multi-module project rooted at `settings.gradle.kts` (`include("app")`, Gradle project name `myai-app`).
-- **`server/`** — Docker Compose stack for the physical `myai` inference server (not part of the Gradle build): Ollama (GPU + CPU variants), a FastAPI model router, and an nginx reverse proxy.
-
-They are developed and run independently.
+Everything lives under **`server/`**: the Docker Compose stack for the physical `myai` inference server — Ollama (GPU + CPU variants), a FastAPI model router, an nginx reverse proxy — and, in **`server/myai-app/`**, the myai app: a Spring Boot (Java) web app that polls one or more Ollama servers and shows loaded models/VRAM usage. `server/myai-app/` is a self-contained single-project Gradle build (`rootProject.name = "myai-app"`) and also the app's Docker build context.
 
 ## Dashboard (Java/Spring Boot)
 
-Spring Boot 3.5.16, Java 25 toolchain (Java 17+ source-compatible per README), Gradle Kotlin DSL.
+Spring Boot 3.5.16, Java 25 toolchain (Java 17+ source-compatible per README), Gradle Kotlin DSL. Run Gradle from `server/myai-app/`.
 
 ```bash
 ./gradlew bootRun                                   # run locally, queries http://localhost:11434/api/ps by default
 OLLAMA_URL=https://ai.fritz.box/ollama ./gradlew bootRun   # against a reverse-proxied Ollama
 ./gradlew clean test bootJar                        # full build + tests
 ./gradlew test --tests OllamaServiceTest             # single test class
-java -jar app/build/libs/myai-app-1.0.0.jar
+java -jar build/libs/myai-app-1.0.0.jar
 ```
 
-Multi-server config lives in `app/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
+Multi-server config lives in `server/myai-app/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
 
-Architecture (`app/src/main/java/com/linkintersystems/dashboard/`):
+Architecture (`server/myai-app/src/main/java/com/linkintersystems/dashboard/`):
 - `DashboardController` — serves `/` (full page) and `/dashboard/servers` (HTMX-style fragment refresh, `Cache-Control: no-store`).
 - `OllamaService` — one `HttpClient` per configured server (with its own SSL bundle if set), fetches `{server}/api/ps` concurrently via `CompletableFuture`, converts failures/timeouts/malformed JSON into a per-server `error` string rather than throwing. GPU share is `size_vram / size` from Ollama's response, not real GPU utilization.
 - `DashboardProperties` — `@ConfigurationProperties("dashboard")` record; validates server URLs are HTTP(S), host-only, no query/fragment/userinfo (`@AssertTrue`).

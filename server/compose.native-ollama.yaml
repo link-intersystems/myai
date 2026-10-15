@@ -50,8 +50,7 @@ services:
   myai-app:
     <<: *host-gateway
     build:
-      context: ..
-      dockerfile: server/myai-app/Dockerfile
+      context: ./myai-app
     restart: unless-stopped
     environment:
       OLLAMA_MAIN_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
