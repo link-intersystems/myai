@@ -7,7 +7,10 @@
 #   myai down                myai logs -f ollama-gpu
 #   myai ps                  myai restart router
 #
-# Custom commands: add a function named cmd_<name> below.
+# Custom commands: add a function named cmd_<name> below. For tab completion,
+# map it to the compose command it wraps in COMPLETE_AS.
+#
+# Bash completion: add `eval "$(myai completion)"` to ~/.bashrc.
 #
 # Environment:
 #   MYAI_COMPOSE_FILE  compose file relative to server/ (default: compose.dockerized-ollama.yaml)
@@ -30,12 +33,60 @@ cmd_attach() {
   compose logs -f "$@"
 }
 
+# Print the bash completion script.
+cmd_completion() {
+  cat <<'COMPLETION'
+_myai() {
+  local IFS=$'\n'
+  COMPREPLY=($("${COMP_WORDS[0]}" __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null))
+}
+complete -o default -F _myai myai
+COMPLETION
+}
+
 cmd_help() {
   sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e 's/^# \{0,1\}//' -e '$d'
   echo "Custom commands: $(declare -F | awk '/cmd_/{sub("cmd_","",$3); printf "%s ", $3}')"
 }
 
+# Compose command each custom command completes like; unmapped ones get none.
+declare -A COMPLETE_AS=([up]="up" [attach]="logs -f")
+
+# Completion candidates for the given words (last one is the word being typed),
+# delegated to docker's own completion for `docker compose`.
+complete_words() {
+  local words=("$@")
+  local cur="${words[-1]}"
+
+  if [[ ${#words[@]} -eq 1 ]]; then
+    {
+      declare -F | awk '/ cmd_/{sub("cmd_","",$3); print $3}' | grep "^$cur" || true
+      compose_complete "$cur"
+    } | sort -u
+    return
+  fi
+
+  local cmd="${words[0]}"
+  if declare -F "cmd_$cmd" >/dev/null; then
+    [[ -n "${COMPLETE_AS[$cmd]:-}" ]] || return 0
+    read -ra mapped <<<"${COMPLETE_AS[$cmd]}"
+    words=("${mapped[@]}" "${words[@]:1}")
+  fi
+  compose_complete "${words[@]}"
+}
+
+compose_complete() {
+  docker __complete compose --project-directory "$SERVER_DIR" -f "$SERVER_DIR/$COMPOSE_FILE" "$@" 2>/dev/null \
+    | grep -v -e '^:' -e '^Completion ended' | cut -f1
+}
+
 main() {
+  if [[ "${1:-}" == __complete ]]; then
+    shift
+    complete_words "$@"
+    return
+  fi
+
   local cmd="${1:-help}"
   [[ $# -gt 0 ]] && shift
   case "$cmd" in -h|--help) cmd=help ;; esac
