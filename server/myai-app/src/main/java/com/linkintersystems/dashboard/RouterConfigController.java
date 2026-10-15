@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Controller
@@ -29,7 +31,14 @@ public class RouterConfigController {
 
     @GetMapping("/router")
     public String page(Model model) {
-        var saved = store.load();
+        // A file that cannot be read must not lock the editor out: show the defaults, saving replaces it.
+        Optional<RouterConfig> saved;
+        try {
+            saved = store.load();
+        } catch (UncheckedIOException e) {
+            saved = Optional.empty();
+            model.addAttribute("loadError", e.getMessage());
+        }
         var config = saved.orElseGet(store::defaults);
         var installed = models.installed();
         // Show each model under its installed name, so the dropdowns can preselect it.

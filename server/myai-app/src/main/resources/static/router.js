@@ -130,7 +130,7 @@
         try {
             const response = await fetch(url, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
                 body: JSON.stringify(config)
             });
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
@@ -146,7 +146,7 @@
         if (!confirm('Delete the saved configuration? The router then uses its built-in defaults.')) return;
 
         try {
-            const response = await fetch(url, { method: 'DELETE' });
+            const response = await fetch(url, { method: 'DELETE', headers: { 'X-Requested-With': 'fetch' } });
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
             location.reload();
         } catch (e) {

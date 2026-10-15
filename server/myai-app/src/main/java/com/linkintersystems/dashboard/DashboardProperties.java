@@ -17,6 +17,13 @@ import java.util.List;
 @ConfigurationProperties("dashboard")
 public record DashboardProperties(@Min(1) @Max(3600) int refreshSeconds,
                                   @Min(1) @Max(60) int timeoutSeconds, @NotEmpty List<@Valid Server> servers) {
+    // Servers are addressed by name (pulls, deletes, router.model-server), so names must be unique.
+    @AssertTrue(message = "server names must be unique")
+    public boolean isServerNamesUnique() {
+        return servers == null || servers.stream().filter(s -> s != null).map(Server::name).distinct().count()
+                == servers.stream().filter(s -> s != null).count();
+    }
+
     public record Server(@NotBlank String name, @NotNull URI url, String token, String sslBundle) {
         @AssertTrue(message = "server URL must be HTTP(S), with a host and without query, fragment or credentials")
         public boolean isValidUrl() {

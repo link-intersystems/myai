@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -18,7 +19,7 @@ import java.util.List;
 public record RouterConfig(@NotBlank @Size(max = 200) String routerModel,
                            @NotBlank @Size(max = 2000) String instructions,
                            @NotBlank String defaultRoute,
-                           @NotEmpty @Size(max = 20) List<@Valid Route> routes) {
+                           @NotEmpty @Size(max = 20) List<@NotNull @Valid Route> routes) {
     public record Route(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,40}", message = "route name must be 1-40 letters, digits, _ or -") String name,
                         @NotBlank @Size(max = 200) String model,
                         @NotBlank @Size(max = 2000) String condition) {

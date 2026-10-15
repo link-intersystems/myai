@@ -29,7 +29,7 @@ Architecture (`server/myai-app/src/main/java/com/linkintersystems/dashboard/`):
 
 - `RouterConfigController` / `RouterConfigStore` / `RouterConfig` — the model router's routing table (classifier model, instructions, default route, and per route a name, model and condition). Edited at `/router` (master-detail page; model fields are dropdowns of the models installed on the `router.model-server` / `router.classifier-server` entries of `dashboard.servers`, via `RouterModels`, and `PUT` rejects models that are not installed), served to `server/router/router.py` at `GET /api/router-config` (404 until something is saved), changed with `PUT` / `DELETE`. Stored as `router-config.json` in `myai.data-dir` (`MYAI_DATA_DIR`, default `data`; `/data` volume `myai-app-data` in Compose).
 
-The app can pull and delete models (`POST /dashboard/servers/{server}/pull`, `DELETE /dashboard/servers/{server}/models`, both with `?model=`) but has no built-in auth or CSRF protection — put it behind a trusted LAN or authenticated reverse proxy.
+The app can pull and delete models (`POST /dashboard/servers/{server}/pull`, `DELETE /dashboard/servers/{server}/models`, both with `?model=`) but has no built-in auth — put it behind a trusted LAN or authenticated reverse proxy. Cross-site requests are blocked by `CrossSiteRequestGuard`: every non-GET request needs an `X-Requested-With` header (the app's own JS sends it; add it to any `curl` that changes something).
 
 Local HTTPS certs for the SSL bundle live at `certs/ai-server.crt` (repo root).
 

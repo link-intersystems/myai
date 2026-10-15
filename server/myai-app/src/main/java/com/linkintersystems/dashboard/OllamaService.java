@@ -66,11 +66,13 @@ public class OllamaService {
         var server = server(serverName);
         requireModelName(model);
         var serverPulls = pulls.computeIfAbsent(server.name(), name -> new ConcurrentHashMap<>());
-        if (serverPulls.putIfAbsent(model, PullStatus.started(model)) != null
-                && serverPulls.get(model).error() == null) {
-            throw new IllegalStateException(model + " is already being pulled");
-        }
-        serverPulls.put(model, PullStatus.started(model));
+        // Atomic, so that two requests cannot both start the same pull; a failed pull may be retried.
+        serverPulls.compute(model, (key, pull) -> {
+            if (pull != null && pull.error() == null) {
+                throw new IllegalStateException(model + " is already being pulled");
+            }
+            return PullStatus.started(model);
+        });
 
         // No request timeout: downloads of large models can take a long time. The response is streamed
         // as one JSON object per line, so it is consumed on its own virtual thread.

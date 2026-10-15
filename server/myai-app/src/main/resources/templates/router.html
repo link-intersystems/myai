@@ -20,6 +20,8 @@
     <form id="router-form" novalidate>
         <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
             : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
+        <p class="error" th:if="${loadError}">The saved configuration could not be read
+            (<span th:text="${loadError}"></span>). Showing the defaults instead; saving replaces the file.</p>
         <p class="error" th:if="${routeModels == null or classifierModels == null}">The installed models could not be
             read from the Ollama server, so model names are free text and are not checked.</p>
 

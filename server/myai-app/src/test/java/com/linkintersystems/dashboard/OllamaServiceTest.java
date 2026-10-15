@@ -13,6 +13,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -148,6 +149,50 @@ class OllamaServiceTest {
             assertTrue(empty.models().isEmpty());
             assertEquals("Ollama returned HTTP 404", empty.availableError());
         } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void startsOnlyOnePullPerModelButAllowsARetryAfterAFailure() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        server.createContext("/api/pull", exchange -> {
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            var body = "{\"error\":\"disk full\"}\n".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            var ollama = new DashboardProperties.Server("ollama",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
+                    new ObjectMapper(), mock(SslBundles.class));
+
+            service.pull("ollama", "big");
+            var duplicate = assertThrows(IllegalStateException.class, () -> service.pull("ollama", "big"));
+            assertEquals("big is already being pulled", duplicate.getMessage());
+
+            release.countDown();
+            var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (service.snapshot().getFirst().pulls().getFirst().error() == null) {
+                assertTrue(System.nanoTime() < deadline, "pull did not fail in time");
+                Thread.sleep(20);
+            }
+            assertEquals("disk full", service.snapshot().getFirst().pulls().getFirst().error());
+
+            service.pull("ollama", "big");
+        } finally {
+            release.countDown();
             server.stop(0);
         }
     }

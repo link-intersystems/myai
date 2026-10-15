@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class RouterConfigControllerTest {
@@ -50,7 +52,10 @@ class RouterConfigControllerTest {
         store = new RouterConfigStore(dataDir, new ObjectMapper());
         // By default the servers do not answer, so any model name is accepted.
         when(models.installed()).thenReturn(new RouterModels.Installed(null, null));
-        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models)).build();
+        // The view resolver only keeps "router" from dispatching back to /router; templates are not rendered.
+        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models))
+                .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))
+                .build();
     }
 
     @Test
@@ -119,6 +124,25 @@ class RouterConfigControllerTest {
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string("Not installed on the server: tev1:4b"));
+    }
+
+    @Test
+    void rejectsEmptyRouteEntries() throws Exception {
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON)
+                        .content(CONFIG.replace("\"routes\": [", "\"routes\": [null,")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/router-config")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void editorShowsTheDefaultsWhenTheSavedFileIsUnreadable() throws Exception {
+        Files.writeString(dataDir.resolve("router-config.json"), "{broken");
+
+        mvc.perform(get("/router"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("saved", false))
+                .andExpect(model().attribute("loadError", containsString("router-config.json")))
+                .andExpect(model().attribute("config", store.defaults()));
     }
 
     @Test

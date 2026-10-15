@@ -107,7 +107,7 @@
     async function send(method, server, model, path) {
         const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/${path}`
             + `?model=${encodeURIComponent(model)}`;
-        const response = await fetch(url, { method });
+        const response = await fetch(url, { method, headers: { 'X-Requested-With': 'fetch' } });
         if (!response.ok) {
             throw new Error((await response.text()) || `HTTP ${response.status}`);
         }
