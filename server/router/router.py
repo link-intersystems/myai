@@ -29,6 +29,9 @@ MYAI_APP_URL = os.getenv(
     "http://127.0.0.1:8080",
 ).rstrip("/")
 
+# The model name OpenAI-compatible clients see in GET /v1/models.
+ROUTED_MODEL_ID = os.getenv("ROUTED_MODEL_ID", "auto")
+
 ROUTER_CONFIG_TIMEOUT = float(os.getenv("ROUTER_CONFIG_TIMEOUT", "2"))
 
 # Used whenever the myai app has no saved configuration or cannot be reached.
@@ -273,12 +276,8 @@ async def health():
     }
 
 
-@app.post("/v1/messages")
-async def messages(request: Request):
-    body = await request.json()
-    requested_model = body.get("model", "unknown")
-    messages_list = body.get("messages", [])
-
+async def route_messages(messages_list, requested_model):
+    """Return the selected model, or an error response when routing fails."""
     # Fetched for every request, so edits in the myai app apply immediately.
     config, config_source = await load_config()
 
@@ -296,7 +295,7 @@ async def messages(request: Request):
             flush=True,
         )
 
-        return JSONResponse(
+        return None, JSONResponse(
             status_code=500,
             content={
                 "error": {
@@ -316,28 +315,17 @@ async def messages(request: Request):
         flush=True,
     )
 
-    body["model"] = selected_model
+    return selected_model, None
 
-    headers = {
-        "content-type": "application/json",
-        "x-api-key": OLLAMA_API_KEY,
-        "anthropic-version": request.headers.get(
-            "anthropic-version",
-            "2023-06-01",
-        ),
-    }
 
-    anthropic_beta = request.headers.get("anthropic-beta")
-
-    if anthropic_beta:
-        headers["anthropic-beta"] = anthropic_beta
-
+async def forward(url, headers, body):
+    """Send body to Ollama and stream its answer back to the client."""
     client = httpx.AsyncClient(timeout=None)
 
     try:
         upstream_request = client.build_request(
             "POST",
-            f"{OLLAMA_URL}/v1/messages",
+            url,
             headers=headers,
             json=body,
         )
@@ -375,7 +363,7 @@ async def messages(request: Request):
 
         print(
             f"OLLAMA ERROR status={upstream.status_code} "
-            f"model={selected_model} body={error_text}",
+            f"model={body['model']} body={error_text}",
             flush=True,
         )
 
@@ -408,3 +396,73 @@ async def messages(request: Request):
         headers=response_headers,
         background=BackgroundTask(close_upstream),
     )
+
+
+@app.post("/v1/messages")
+async def messages(request: Request):
+    body = await request.json()
+
+    selected_model, error = await route_messages(
+        body.get("messages", []),
+        body.get("model", "unknown"),
+    )
+
+    if error:
+        return error
+
+    body["model"] = selected_model
+
+    headers = {
+        "content-type": "application/json",
+        "x-api-key": OLLAMA_API_KEY,
+        "anthropic-version": request.headers.get(
+            "anthropic-version",
+            "2023-06-01",
+        ),
+    }
+
+    anthropic_beta = request.headers.get("anthropic-beta")
+
+    if anthropic_beta:
+        headers["anthropic-beta"] = anthropic_beta
+
+    return await forward(f"{OLLAMA_URL}/v1/messages", headers, body)
+
+
+# OpenAI-compatible API, for clients such as IntelliJ that only speak OpenAI.
+# Every request is routed, so the only model offered is ROUTED_MODEL_ID.
+@app.get("/v1/models")
+async def models():
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": ROUTED_MODEL_ID,
+                "object": "model",
+                "created": 0,
+                "owned_by": "myai-router",
+            }
+        ],
+    }
+
+
+@app.post("/v1/chat/completions")
+async def chat_completions(request: Request):
+    body = await request.json()
+
+    selected_model, error = await route_messages(
+        body.get("messages", []),
+        body.get("model", "unknown"),
+    )
+
+    if error:
+        return error
+
+    body["model"] = selected_model
+
+    headers = {
+        "content-type": "application/json",
+        "authorization": f"Bearer {OLLAMA_API_KEY}",
+    }
+
+    return await forward(f"{OLLAMA_URL}/v1/chat/completions", headers, body)

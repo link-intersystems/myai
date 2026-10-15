@@ -16,7 +16,10 @@ In `compose.native-ollama.yaml` (project name `myai`):
 - `nginx`: LAN-facing TLS reverse proxy on ports 80/443, the only way in
 - `open-webui`: chat UI
 - `myai-app`: the myai app, with the loaded-models dashboard as its homepage
-- `router`: Anthropic-compatible model router (`POST /v1/messages`, `GET /health`)
+- `router`: model router, Anthropic-compatible (`POST /v1/messages`) and
+  OpenAI-compatible (`GET /v1/models`, `POST /v1/chat/completions`), plus `GET /health`.
+  OpenAI clients such as IntelliJ use base URL `https://<NGINX_SERVER_NAME>/router/v1`
+  and model `auto`; every request is routed regardless of the model requested.
 - `searxng`, `searxng-valkey`: web search
 - `searxng-mcp`: web-search MCP tool for coding agents
 
@@ -178,6 +181,7 @@ ollama run qwen3-coder-next-128k --verbose \
 
 ```bash
 curl -k https://ai.fritz.box/router/health      # router config
+curl -k https://ai.fritz.box/router/v1/models   # model list for OpenAI clients
 curl -k https://ai.fritz.box/ollama/api/tags    # host Ollama through nginx
 docker compose -f compose.native-ollama.yaml logs --tail 20 nginx
 ```

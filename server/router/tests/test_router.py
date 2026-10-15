@@ -14,6 +14,7 @@ import router  # noqa: E402
 CONFIG_URL = f"{router.MYAI_APP_URL}/api/router-config"
 SYSTEMONE_URL = f"{router.OLLAMA_ROUTER_URL}/v1/systemone"
 MESSAGES_URL = f"{router.OLLAMA_URL}/v1/messages"
+CHAT_COMPLETIONS_URL = f"{router.OLLAMA_URL}/v1/chat/completions"
 
 APP_CONFIG = {
     "routerModel": "classifier:1b",
@@ -140,3 +141,52 @@ def test_health_reports_effective_configuration(client):
         "reasoning",
         "large_context",
     }
+
+
+@respx.mock
+def test_lists_routed_model_for_openai_clients(client):
+    response = client.get("/v1/models")
+
+    assert response.status_code == 200
+    assert [m["id"] for m in response.json()["data"]] == [router.ROUTED_MODEL_ID]
+
+
+@respx.mock
+def test_routes_openai_chat_completions(client):
+    respx.get(CONFIG_URL).respond(json=APP_CONFIG)
+    systemone = respx.post(SYSTEMONE_URL).respond(
+        json={"answers": {"route": {"choice": "small"}}}
+    )
+    upstream = respx.post(CHAT_COMPLETIONS_URL).respond(json={"ok": True})
+
+    response = client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "auto",
+            "stream": True,
+            "messages": [
+                {"role": "system", "content": "You are helpful."},
+                {"role": "user", "content": [{"type": "text", "text": "Fix it"}]},
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert sent(systemone)["state"] == "Fix it"
+    forwarded = sent(upstream)
+    assert forwarded["model"] == "small-model"
+    assert forwarded["stream"] is True
+    assert upstream.calls.last.request.headers["authorization"] == (
+        f"Bearer {router.OLLAMA_API_KEY}"
+    )
+
+
+@respx.mock
+def test_chat_completions_reports_routing_failure(client):
+    respx.get(CONFIG_URL).respond(json=APP_CONFIG)
+    respx.post(SYSTEMONE_URL).respond(status_code=500)
+
+    response = client.post("/v1/chat/completions", json={**REQUEST, "model": "auto"})
+
+    assert response.status_code == 500
+    assert response.json()["error"]["type"] == "router_error"

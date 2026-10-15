@@ -31,7 +31,6 @@ services:
       args:
         OLLAMA_IMAGE: ${OLLAMA_GPU_IMAGE:-ollama/ollama:rocm}
     image: local/myai-ollama:rocm
-    container_name: ollama-gpu
     devices:
       - /dev/kfd:/dev/kfd
       - /dev/dri:/dev/dri
@@ -56,7 +55,6 @@ services:
       args:
         OLLAMA_IMAGE: ${OLLAMA_CPU_IMAGE:-ollama/ollama:0.35.0}
     image: local/myai-ollama:cpu
-    container_name: ollama-cpu
     volumes:
       - ${OLLAMA_CPU_DATA:-/ai/models/ollama-cpu}:/root/.ollama/models
       - ./ollama/models-cpu.txt:/etc/ollama/models.txt:ro
