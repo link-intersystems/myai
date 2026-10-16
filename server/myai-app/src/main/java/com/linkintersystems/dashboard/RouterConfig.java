@@ -13,7 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * The model router's routing table, as edited in the app and fetched by server/router/router.py.
+ * The model router's routing table, as edited in the app and fetched by the router (server/router).
  * A route's condition is the criterion the classifier model uses to pick that route.
  */
 public record RouterConfig(@NotBlank @Size(max = 200) String routerModel,

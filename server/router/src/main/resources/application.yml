@@ -1,0 +1,53 @@
+server:
+  port: ${PORT:8000}
+spring:
+  application:
+    name: myai-router
+  threads:
+    virtual:
+      enabled: true
+  mvc:
+    formcontent:
+      filter:
+        # Would consume form bodies that are to be forwarded unchanged while bypassed.
+        enabled: false
+router:
+  # Coding models run on the GPU-backed Ollama instance.
+  ollama-url: ${OLLAMA_URL:http://127.0.0.1:11434}
+  # The System One classifier runs on the CPU-only Ollama instance.
+  ollama-router-url: ${OLLAMA_ROUTER_URL:http://127.0.0.1:11435}
+  # Ollama doesn't validate this; it just needs to be present for Anthropic-compatible clients.
+  ollama-api-key: ${OLLAMA_API_KEY:ollama}
+  # The myai app holds the editable router configuration.
+  myai-app-url: ${MYAI_APP_URL:http://127.0.0.1:8080}
+  # The model name OpenAI-compatible clients see in GET /v1/models.
+  routed-model-id: ${ROUTED_MODEL_ID:auto}
+  config-timeout: ${ROUTER_CONFIG_TIMEOUT:2}
+  # Used whenever the myai app has no saved configuration or cannot be reached.
+  defaults:
+    router-model: ${ROUTER_MODEL:tev1:4b}
+    instructions: Choose the best model route for this software engineering request.
+    default-route: coding
+    routes:
+      - name: fast
+        model: ${MODEL_FAST:qwen3.6-128k}
+        condition: >-
+          Simple explanation, tiny isolated code change, formatting,
+          straightforward test, lookup, or low-risk task.
+      - name: coding
+        model: ${MODEL_CODING:qwen3-coder-next-128k}
+        condition: >-
+          Normal software implementation, Java development, refactoring,
+          repository exploration, multi-file changes, tests, API changes,
+          or ordinary debugging.
+      - name: reasoning
+        model: ${MODEL_REASONING:deepseek-r1-70b-64k}
+        condition: >-
+          Difficult root-cause analysis, concurrency bug, deadlock, race
+          condition, subtle performance issue, complex architecture decision,
+          or difficult debugging requiring substantial reasoning.
+      - name: large_context
+        model: ${MODEL_LARGE_CONTEXT:qwen3-coder-next-128k}
+        condition: >-
+          Task whose main difficulty is understanding a broad codebase
+          spanning many files, modules, services, or a very large repository.

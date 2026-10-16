@@ -1,12 +1,12 @@
-FROM python:3.12-slim
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /workspace
+COPY gradlew build.gradle.kts settings.gradle.kts ./
+COPY gradle ./gradle
+COPY src ./src
+RUN chmod +x gradlew && ./gradlew bootJar --no-daemon
 
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY router.py .
-
+COPY --from=build /workspace/build/libs/myai-router-1.0.0.jar app.jar
 EXPOSE 8000
-
-CMD ["uvicorn", "router:app", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -66,7 +66,7 @@ public class RouterConfigController {
     }
 
     /**
-     * Read by router.py on every request; 404 means "nothing saved, use your own defaults".
+     * Read by the router on every request; 404 means "nothing saved, use your own defaults".
      * While the router is disabled it gets the default route alone, so it does not classify;
      * while bypassed it gets only the server to forward every request to.
      */
