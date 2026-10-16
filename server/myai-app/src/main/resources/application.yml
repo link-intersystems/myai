@@ -4,18 +4,18 @@ dashboard:
   refresh-seconds: 5
   timeout-seconds: 3
   servers:
-    - name: AI Main
+    - name: Ollama GPU
       url: ${OLLAMA_MAIN_URL:https://ai.fritz.box/ollama}
       token: ${OLLAMA_MAIN_TOKEN:}
       ssl-bundle: local-ai
-    - name: AI Router
+    - name: Ollama CPU
       url: ${OLLAMA_ROUTER_URL:https://ai.fritz.box/ollama-router}
       token: ${OLLAMA_ROUTER_TOKEN:}
       ssl-bundle: local-ai
 # Which of the servers above run the routed models and the router's classifier model.
 router:
-  model-server: AI Main
-  classifier-server: AI Router
+  model-server: Ollama GPU
+  classifier-server: Ollama CPU
 spring:
   application:
     name: myai-app
