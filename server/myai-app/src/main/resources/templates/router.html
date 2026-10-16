@@ -17,9 +17,21 @@
 </header>
 <main>
     <!-- Panels that are not selected are hidden, so validation is done in router.js instead of by the browser. -->
-    <form id="router-form" novalidate th:classappend="${enabled} ? '' : 'router-disabled'">
-        <label class="router-toggle"><input type="checkbox" id="router-enabled" th:checked="${enabled}">
-            Router enabled <span>(when disabled, every request goes to the default route without classification)</span></label>
+    <form id="router-form" novalidate th:classappend="${'router-' + #strings.toLowerCase(state.mode)}">
+        <fieldset id="router-mode" class="router-mode">
+            <legend>Router mode</legend>
+            <label><input type="radio" name="mode" value="enabled" th:checked="${state.mode.name() == 'ENABLED'}">
+                Enabled <span>the classifier picks a route for each request</span></label>
+            <label><input type="radio" name="mode" value="disabled" th:checked="${state.mode.name() == 'DISABLED'}">
+                Disabled <span>every request goes to the default route</span></label>
+            <label><input type="radio" name="mode" value="bypassed" th:checked="${state.mode.name() == 'BYPASSED'}">
+                Bypassed <span>every request is forwarded unchanged to</span>
+                <select name="bypassServer">
+                    <option th:each="name : ${serverNames}" th:value="${name}" th:text="${name}"
+                            th:selected="${name == state.bypassServer}"></option>
+                </select>
+                <span>; clients see and choose its models</span></label>
+        </fieldset>
         <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
             : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
         <p class="error" th:if="${loadError}">The saved configuration could not be read

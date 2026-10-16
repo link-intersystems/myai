@@ -196,4 +196,36 @@ class OllamaServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void stopUnloadsTheModelWithKeepAliveZero() throws Exception {
+        var received = new java.util.concurrent.atomic.AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/generate", exchange -> {
+            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var body = "{\"model\":\"qwen:test\",\"done\":true,\"done_reason\":\"unload\"}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            var ollama = new DashboardProperties.Server("ollama",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
+                    new ObjectMapper(), mock(SslBundles.class));
+
+            service.stop("ollama", "qwen:test");
+
+            var request = new ObjectMapper().readTree(received.get());
+            assertEquals("qwen:test", request.path("model").asText());
+            assertEquals(0, request.path("keep_alive").asInt(-1));
+            assertThrows(IllegalArgumentException.class, () -> service.stop("ollama", "../bad"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

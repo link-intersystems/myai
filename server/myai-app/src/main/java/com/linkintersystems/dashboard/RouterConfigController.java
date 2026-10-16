@@ -24,9 +24,12 @@ public class RouterConfigController {
 
     private final RouterModels models;
 
-    public RouterConfigController(RouterConfigStore store, RouterModels models) {
+    private final DashboardProperties dashboard;
+
+    public RouterConfigController(RouterConfigStore store, RouterModels models, DashboardProperties dashboard) {
         this.store = store;
         this.models = models;
+        this.dashboard = dashboard;
     }
 
     @GetMapping("/router")
@@ -40,14 +43,15 @@ public class RouterConfigController {
             model.addAttribute("loadError", e.getMessage());
         }
         var config = saved.orElseGet(store::defaults);
-        boolean enabled;
+        RouterState state;
         try {
-            enabled = store.isEnabled();
+            state = store.state();
         } catch (UncheckedIOException e) {
-            enabled = true;
+            state = RouterState.ENABLED;
             model.addAttribute("loadError", e.getMessage());
         }
-        model.addAttribute("enabled", enabled);
+        model.addAttribute("state", state);
+        model.addAttribute("serverNames", dashboard.servers().stream().map(DashboardProperties.Server::name).toList());
         var installed = models.installed();
         // Show each model under its installed name, so the dropdowns can preselect it.
         model.addAttribute("config", new RouterConfig(
@@ -63,12 +67,22 @@ public class RouterConfigController {
 
     /**
      * Read by router.py on every request; 404 means "nothing saved, use your own defaults".
-     * While the router is disabled it gets the default route alone, so it does not classify.
+     * While the router is disabled it gets the default route alone, so it does not classify;
+     * while bypassed it gets only the server to forward every request to.
      */
     @GetMapping("/api/router-config")
-    public ResponseEntity<RouterConfig> get() {
+    public ResponseEntity<?> get() {
+        var state = store.state();
+        if (state.mode() == RouterState.Mode.BYPASSED) {
+            // A server removed from the configuration since: route as if enabled.
+            var target = server(state.bypassServer());
+            if (target.isPresent()) {
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new RouterBypass(
+                        new RouterBypass.Target(target.get().name(), target.get().url().toString())));
+            }
+        }
         var saved = store.load();
-        if (!store.isEnabled()) {
+        if (state.mode() == RouterState.Mode.DISABLED) {
             saved = Optional.of(saved.orElseGet(store::defaults).withOnlyDefaultRoute());
         }
         return saved
@@ -78,13 +92,20 @@ public class RouterConfigController {
 
     @GetMapping("/api/router-state")
     public ResponseEntity<RouterState> state() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new RouterState(store.isEnabled()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(store.state());
     }
 
     @PutMapping("/api/router-state")
     public ResponseEntity<RouterState> putState(@Valid @RequestBody RouterState state) {
-        store.setEnabled(state.enabled());
+        if (state.bypassServer() != null && server(state.bypassServer()).isEmpty()) {
+            throw new IllegalArgumentException("Unknown server: " + state.bypassServer());
+        }
+        store.saveState(state);
         return ResponseEntity.ok(state);
+    }
+
+    private Optional<DashboardProperties.Server> server(String name) {
+        return dashboard.servers().stream().filter(server -> server.name().equals(name)).findFirst();
     }
 
     @PutMapping("/api/router-config")

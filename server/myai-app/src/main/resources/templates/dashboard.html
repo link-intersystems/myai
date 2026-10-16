@@ -86,8 +86,8 @@
                             <time th:text="${m.expiresAt}" th:attr="datetime=${m.expiresAt}"></time>
                         </td>
                         <td>
-                            <button type="button" class="delete-model" title="Delete model"
-                                    th:attr="data-server=${server.name},data-model=${m.name},aria-label='Delete ' + ${m.name}">🗑</button>
+                            <button type="button" class="model-action stop-model" title="Unload model from memory"
+                                    th:attr="data-server=${server.name},data-model=${m.name},aria-label='Stop ' + ${m.name}">Stop</button>
                         </td>
                     </tr>
                     </tbody>
@@ -134,8 +134,8 @@
                             </td>
                             <td th:text="${a.loaded} ? 'Loaded' : 'Idle'"></td>
                             <td>
-                                <button type="button" class="delete-model" title="Delete model"
-                                        th:attr="data-server=${server.name},data-model=${a.name},aria-label='Delete ' + ${a.name}">🗑</button>
+                                <button type="button" class="model-action delete-model" title="Delete model from disk"
+                                        th:attr="data-server=${server.name},data-model=${a.name},aria-label='Remove ' + ${a.name}">Remove</button>
                             </td>
                         </tr>
                         </tbody>

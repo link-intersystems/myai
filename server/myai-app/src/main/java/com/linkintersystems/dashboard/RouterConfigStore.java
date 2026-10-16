@@ -40,18 +40,25 @@ public class RouterConfigStore {
         write(file, config);
     }
 
-    /** Whether the router classifies requests; true until it has been switched off. */
-    public synchronized boolean isEnabled() {
-        if (!Files.exists(stateFile)) return true;
+    /** How the router treats requests; enabled until it has been changed. */
+    public synchronized RouterState state() {
+        if (!Files.exists(stateFile)) return RouterState.ENABLED;
         try {
-            return !Boolean.FALSE.equals(mapper.readValue(stateFile.toFile(), RouterState.class).enabled());
+            var node = mapper.readTree(stateFile.toFile());
+            // Files written before the bypass mode only know enabled true/false.
+            if (node.has("enabled")) {
+                return node.get("enabled").asBoolean(true) ? RouterState.ENABLED
+                        : new RouterState(RouterState.Mode.DISABLED, null);
+            }
+            var state = mapper.treeToValue(node, RouterState.class);
+            return state.mode() == null ? RouterState.ENABLED : state;
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read " + stateFile, e);
         }
     }
 
-    public synchronized void setEnabled(boolean enabled) {
-        write(stateFile, new RouterState(enabled));
+    public synchronized void saveState(RouterState state) {
+        write(stateFile, state);
     }
 
     private void write(Path target, Object value) {

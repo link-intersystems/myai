@@ -202,3 +202,70 @@ def test_chat_completions_reports_routing_failure(client):
 
     assert response.status_code == 500
     assert response.json()["error"]["type"] == "router_error"
+
+
+BYPASS_URL = "http://other-ollama:11435"
+BYPASS_CONFIG = {"bypass": {"server": "AI Router", "url": BYPASS_URL + "/"}}
+
+
+@respx.mock
+def test_bypass_forwards_requests_unchanged(client):
+    respx.get(CONFIG_URL).respond(json=BYPASS_CONFIG)
+    systemone = respx.post(SYSTEMONE_URL).respond(json={})
+    upstream = respx.post(f"{BYPASS_URL}/v1/messages").respond(json={"ok": True})
+
+    response = client.post(
+        "/v1/messages",
+        json={**REQUEST, "model": "qwen3:8b"},
+        headers={"x-api-key": "client-key"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert not systemone.called
+    assert sent(upstream)["model"] == "qwen3:8b"
+    assert upstream.calls.last.request.headers["x-api-key"] == "client-key"
+
+
+@respx.mock
+def test_bypass_lists_the_servers_models(client):
+    respx.get(CONFIG_URL).respond(json=BYPASS_CONFIG)
+    models = {"object": "list", "data": [{"id": "qwen3:8b"}, {"id": "tev1:4b"}]}
+    respx.get(f"{BYPASS_URL}/v1/models").respond(json=models)
+
+    assert client.get("/v1/models").json() == models
+
+
+@respx.mock
+def test_bypass_forwards_other_paths_with_query(client):
+    respx.get(CONFIG_URL).respond(json=BYPASS_CONFIG)
+    tags = respx.get(f"{BYPASS_URL}/api/tags", params={"x": "1"}).respond(
+        json={"models": []}
+    )
+
+    assert client.get("/api/tags?x=1").json() == {"models": []}
+    assert tags.called
+
+
+@respx.mock
+def test_other_paths_are_not_found_while_routing(client):
+    respx.get(CONFIG_URL).respond(json=APP_CONFIG)
+
+    assert client.get("/api/tags").status_code == 404
+
+
+@respx.mock
+def test_health_reports_bypass(client):
+    respx.get(CONFIG_URL).respond(json=BYPASS_CONFIG)
+
+    health = client.get("/health").json()
+
+    assert health["mode"] == "bypassed"
+    assert health["bypass"]["server"] == "AI Router"
+
+
+@respx.mock
+def test_invalid_bypass_falls_back_to_defaults(client):
+    respx.get(CONFIG_URL).respond(json={"bypass": {"url": "ftp://x"}})
+
+    assert client.get("/health").json()["config_source"] == "default"

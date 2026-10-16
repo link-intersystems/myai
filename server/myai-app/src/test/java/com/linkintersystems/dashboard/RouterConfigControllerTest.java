@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.servlet.view.InternalResourceViewResolver;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -53,7 +54,10 @@ class RouterConfigControllerTest {
         // By default the servers do not answer, so any model name is accepted.
         when(models.installed()).thenReturn(new RouterModels.Installed(null, null));
         // The view resolver only keeps "router" from dispatching back to /router; templates are not rendered.
-        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models))
+        var dashboard = new DashboardProperties(5, 3, List.of(
+                new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null),
+                new DashboardProperties.Server("AI Router", URI.create("http://router:11435"), null, null)));
+        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models, dashboard))
                 .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))
                 .build();
     }
@@ -147,16 +151,15 @@ class RouterConfigControllerTest {
 
     @Test
     void disabledRouterIsServedOnlyTheDefaultRoute() throws Exception {
-        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.enabled").value(true));
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.mode").value("enabled"));
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
                 .andExpect(status().isOk());
 
-        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": false}"))
-                .andExpect(status().isOk());
+        putState("{\"mode\": \"disabled\"}").andExpect(status().isOk());
 
         assertTrue(Files.exists(dataDir.resolve("router-state.json")));
-        assertFalse(new RouterConfigStore(dataDir, new ObjectMapper()).isEnabled());
-        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.enabled").value(false));
+        assertEquals(RouterState.Mode.DISABLED, new RouterConfigStore(dataDir, new ObjectMapper()).state().mode());
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.mode").value("disabled"));
         mvc.perform(get("/api/router-config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.defaultRoute").value("coding"))
@@ -165,14 +168,13 @@ class RouterConfigControllerTest {
         // The routes stay saved and editable while disabled.
         assertEquals(2, store.load().orElseThrow().routes().size());
 
-        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": true}"))
-                .andExpect(status().isOk());
+        putState("{\"mode\": \"enabled\"}").andExpect(status().isOk());
         mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.routes.length()").value(2));
     }
 
     @Test
     void disabledRouterWithoutSavedConfigurationIsServedTheDefaultRouteOfTheDefaults() throws Exception {
-        store.setEnabled(false);
+        store.saveState(new RouterState(RouterState.Mode.DISABLED, null));
 
         mvc.perform(get("/api/router-config"))
                 .andExpect(status().isOk())
@@ -181,10 +183,48 @@ class RouterConfigControllerTest {
     }
 
     @Test
-    void rejectsStateWithoutEnabledFlag() throws Exception {
-        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isBadRequest());
-        assertTrue(store.isEnabled());
+    void bypassedRouterIsServedOnlyTheTargetServer() throws Exception {
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
+                .andExpect(status().isOk());
+
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"AI Router\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bypass.server").value("AI Router"))
+                .andExpect(jsonPath("$.bypass.url").value("http://router:11435"))
+                .andExpect(jsonPath("$.routes").doesNotExist());
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.bypassServer").value("AI Router"));
+        assertEquals(2, store.load().orElseThrow().routes().size());
+    }
+
+    @Test
+    void bypassToAServerNoLongerConfiguredRoutesAsEnabled() throws Exception {
+        store.saveState(new RouterState(RouterState.Mode.BYPASSED, "Gone"));
+        store.save(new ObjectMapper().readValue(CONFIG, RouterConfig.class));
+
+        mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.routes.length()").value(2));
+    }
+
+    @Test
+    void rejectsInvalidStates() throws Exception {
+        putState("{}").andExpect(status().isBadRequest());
+        putState("{\"mode\": \"bypassed\"}").andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("needs a target server")));
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"Nope\"}").andExpect(status().isBadRequest())
+                .andExpect(content().string("Unknown server: Nope"));
+        assertEquals(RouterState.ENABLED, store.state());
+    }
+
+    @Test
+    void readsStateFilesFromBeforeTheBypassMode() throws Exception {
+        Files.writeString(dataDir.resolve("router-state.json"), "{\"enabled\": false}");
+
+        assertEquals(RouterState.Mode.DISABLED, store.state().mode());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putState(String json) throws Exception {
+        return mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     @Test

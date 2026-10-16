@@ -139,9 +139,23 @@ public class OllamaService {
     public void delete(String serverName, String model) {
         var server = server(serverName);
         requireModelName(model);
-        var request = request(server, "/api/delete")
+        send(server, request(server, "/api/delete")
+                .method("DELETE", HttpRequest.BodyPublishers.ofString(json(Map.of("model", model)))), "Delete");
+    }
+
+    /**
+     * Unloads a model from memory, like {@code ollama stop}: a generate request with {@code keep_alive: 0}.
+     */
+    public void stop(String serverName, String model) {
+        var server = server(serverName);
+        requireModelName(model);
+        send(server, request(server, "/api/generate")
+                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "keep_alive", 0)))), "Stop");
+    }
+
+    private void send(DashboardProperties.Server server, HttpRequest.Builder builder, String action) {
+        var request = builder
                 .timeout(Duration.ofSeconds(properties.timeoutSeconds()))
-                .method("DELETE", HttpRequest.BodyPublishers.ofString(json(Map.of("model", model))))
                 .header("Content-Type", "application/json")
                 .build();
         HttpResponse<String> response;
@@ -149,7 +163,7 @@ public class OllamaService {
             response = clients.get(server).send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Delete interrupted");
+            throw new IllegalStateException(action + " interrupted");
         } catch (Exception e) {
             throw new IllegalStateException("Connection failed or timed out");
         }

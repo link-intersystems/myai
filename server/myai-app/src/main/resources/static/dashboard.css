@@ -227,15 +227,13 @@ footer {
     color: #ff8a8a
 }
 
-.delete-model {
-    background: none;
-    border: 0;
+.model-action {
     cursor: pointer;
-    font-size: 16px;
-    padding: 2px 6px
+    font-size: 13px;
+    padding: 2px 10px
 }
 
-.delete-model:disabled {
+.model-action:disabled {
     opacity: .4;
     cursor: default
 }
@@ -345,20 +343,30 @@ footer {
     color: #77d7be
 }
 
-.router-toggle {
-    display: block;
-    margin-bottom: 16px;
+.router-mode {
+    margin: 0 0 16px;
+    border: 1px solid #263246;
+    border-radius: 8px
+}
+
+.router-mode legend {
     font-weight: 600
 }
 
-.router-toggle span {
-    font-weight: 400;
+.router-mode label {
+    display: block;
+    margin: 4px 0
+}
+
+.router-mode span {
     font-size: 13px;
     color: #a3afc1
 }
 
-/* Disabled: only the default route is used; the others stay editable but greyed out. */
-.router-disabled .inactive-route {
+/* Disabled: only the default route is used; bypassed: nothing is. The rest stays editable but greyed out. */
+.router-disabled .inactive-route,
+.router-bypassed .route-list,
+.router-bypassed .router-panel {
     opacity: .45;
     filter: grayscale(1)
 }

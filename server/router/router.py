@@ -97,9 +97,19 @@ DEFAULT_CONFIG = {
 
 
 def validate_config(config):
-    """Raise ValueError unless config has the shape of DEFAULT_CONFIG."""
+    """Raise ValueError unless config has the shape of DEFAULT_CONFIG, or is a bypass."""
     if not isinstance(config, dict):
         raise ValueError("configuration is not an object")
+
+    # Bypassed in the myai app: forward everything unchanged to this server.
+    if "bypass" in config:
+        bypass = config["bypass"]
+        url = bypass.get("url") if isinstance(bypass, dict) else None
+
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise ValueError("bypass without an http(s) url")
+
+        return config
 
     for key in ("routerModel", "instructions", "defaultRoute"):
         if not isinstance(config.get(key), str) or not config[key].strip():
@@ -259,9 +269,66 @@ async def choose_model(messages, config):
     return route, routes[route], probabilities, confidence
 
 
+def bypass_url(config):
+    """The server to forward every request to, or None while routing."""
+    bypass = config.get("bypass")
+    return bypass["url"].rstrip("/") if bypass else None
+
+
+# Not passed on when forwarding a request unchanged.
+HOP_BY_HOP_HEADERS = {
+    "host",
+    "content-length",
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+}
+
+
+async def bypass(request, base_url):
+    """Forward the request as it is, so clients see and choose the server's own models."""
+    headers = {
+        name: value
+        for name, value in request.headers.items()
+        if name.lower() not in HOP_BY_HOP_HEADERS
+    }
+    # The answer is streamed back raw, so it must not arrive compressed.
+    headers["accept-encoding"] = "identity"
+
+    url = f"{base_url}{request.url.path}"
+
+    if request.url.query:
+        url = f"{url}?{request.url.query}"
+
+    print(
+        f"bypass {request.method} {request.url.path} -> {base_url}",
+        flush=True,
+    )
+
+    return await forward(
+        url,
+        headers,
+        method=request.method,
+        content=await request.body(),
+    )
+
+
 @app.get("/health")
 async def health():
     config, config_source = await load_config()
+
+    if bypass_url(config):
+        return {
+            "status": "ok",
+            "myai_app_url": MYAI_APP_URL,
+            "config_source": config_source,
+            "mode": "bypassed",
+            "bypass": config["bypass"],
+        }
 
     return {
         "status": "ok",
@@ -269,6 +336,7 @@ async def health():
         "ollama_router_url": OLLAMA_ROUTER_URL,
         "myai_app_url": MYAI_APP_URL,
         "config_source": config_source,
+        "mode": "routed" if len(config["routes"]) > 1 else "single_route",
         "router_model": config["routerModel"],
         "default_route": config["defaultRoute"],
         "routes": {
@@ -277,11 +345,8 @@ async def health():
     }
 
 
-async def route_messages(messages_list, requested_model):
+async def route_messages(messages_list, requested_model, config, config_source):
     """Return the selected model, or an error response when routing fails."""
-    # Fetched for every request, so edits in the myai app apply immediately.
-    config, config_source = await load_config()
-
     try:
         (
             route,
@@ -319,16 +384,17 @@ async def route_messages(messages_list, requested_model):
     return selected_model, None
 
 
-async def forward(url, headers, body):
-    """Send body to Ollama and stream its answer back to the client."""
+async def forward(url, headers, body=None, method="POST", content=None):
+    """Send body (JSON) or content (raw) to Ollama and stream its answer back to the client."""
     client = httpx.AsyncClient(timeout=None)
 
     try:
         upstream_request = client.build_request(
-            "POST",
+            method,
             url,
             headers=headers,
             json=body,
+            content=content,
         )
 
         upstream = await client.send(
@@ -364,7 +430,7 @@ async def forward(url, headers, body):
 
         print(
             f"OLLAMA ERROR status={upstream.status_code} "
-            f"model={body['model']} body={error_text}",
+            f"url={url} model={(body or {}).get('model')} body={error_text}",
             flush=True,
         )
 
@@ -401,11 +467,19 @@ async def forward(url, headers, body):
 
 @app.post("/v1/messages")
 async def messages(request: Request):
+    # Fetched for every request, so edits in the myai app apply immediately.
+    config, config_source = await load_config()
+
+    if bypass_url(config):
+        return await bypass(request, bypass_url(config))
+
     body = await request.json()
 
     selected_model, error = await route_messages(
         body.get("messages", []),
         body.get("model", "unknown"),
+        config,
+        config_source,
     )
 
     if error:
@@ -431,9 +505,15 @@ async def messages(request: Request):
 
 
 # OpenAI-compatible API, for clients such as IntelliJ that only speak OpenAI.
-# Every request is routed, so the only model offered is ROUTED_MODEL_ID.
+# Every request is routed, so the only model offered is ROUTED_MODEL_ID,
+# unless bypassed: then the server's own models are listed.
 @app.get("/v1/models")
-async def models():
+async def models(request: Request):
+    config, _ = await load_config()
+
+    if bypass_url(config):
+        return await bypass(request, bypass_url(config))
+
     return {
         "object": "list",
         "data": [
@@ -449,11 +529,18 @@ async def models():
 
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
+    config, config_source = await load_config()
+
+    if bypass_url(config):
+        return await bypass(request, bypass_url(config))
+
     body = await request.json()
 
     selected_model, error = await route_messages(
         body.get("messages", []),
         body.get("model", "unknown"),
+        config,
+        config_source,
     )
 
     if error:
@@ -467,3 +554,26 @@ async def chat_completions(request: Request):
     }
 
     return await forward(f"{OLLAMA_URL}/v1/chat/completions", headers, body)
+
+
+# While bypassed, everything else (e.g. Ollama's own /api/tags, /api/chat) is
+# forwarded as well; while routing there is nothing here.
+@app.api_route(
+    "/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+)
+async def passthrough(request: Request, path: str):
+    config, _ = await load_config()
+
+    if bypass_url(config):
+        return await bypass(request, bypass_url(config))
+
+    return JSONResponse(
+        status_code=404,
+        content={
+            "error": {
+                "type": "not_found",
+                "message": f"Not found: /{path} (only forwarded while the router is bypassed)",
+            }
+        },
+    )

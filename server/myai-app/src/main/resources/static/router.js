@@ -7,7 +7,7 @@
     const status = document.getElementById('router-status');
     const url = document.body.dataset.configUrl;
     const stateUrl = document.body.dataset.stateUrl;
-    const enabled = document.getElementById('router-enabled');
+    const mode = document.getElementById('router-mode');
 
     const field = (panel, name) => panel.querySelector(`[name=${name}]`);
     const rows = () => [...routes.querySelectorAll('.route')];
@@ -97,22 +97,31 @@
 
     endpoint.addEventListener('toggle', showEndpoint);
 
-    // Switched on its own, independently of Save: it does not touch the routes.
-    enabled.addEventListener('change', async () => {
-        const value = enabled.checked;
+    // Saved on its own, independently of Save: it does not touch the routes.
+    let savedMode = new FormData(form).get('mode');
+    let savedServer = form.bypassServer.value;
+
+    mode.addEventListener('change', async event => {
+        event.stopPropagation();
+        const state = { mode: new FormData(form).get('mode'), bypassServer: form.bypassServer.value };
 
         try {
             const response = await fetch(stateUrl, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
-                body: JSON.stringify({ enabled: value })
+                body: JSON.stringify(state)
             });
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
-            form.classList.toggle('router-disabled', !value);
-            status.textContent = value ? 'Router enabled' : 'Router disabled';
+            form.classList.remove(`router-${savedMode}`);
+            form.classList.add(`router-${state.mode}`);
+            savedMode = state.mode;
+            savedServer = state.bypassServer;
+            status.textContent = state.mode === 'bypassed'
+                ? `Router bypassed to ${state.bypassServer}` : `Router ${state.mode}`;
             showEndpoint();
         } catch (e) {
-            enabled.checked = !value;
+            form.querySelector(`[name=mode][value=${savedMode}]`).checked = true;
+            form.bypassServer.value = savedServer;
             status.textContent = `Switching failed: ${e.message}`;
         }
     });

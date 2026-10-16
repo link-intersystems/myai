@@ -133,12 +133,25 @@
         const trash = event.target.closest('.delete-model');
         if (!trash) return;
         const { server, model } = trash.dataset;
-        if (!confirm(`Do you really want to delete ${model}?`)) return;
+        if (!confirm(`Do you really want to remove ${model}?`)) return;
         trash.disabled = true;
         try {
             await send('DELETE', server, model, 'models');
         } catch (e) {
-            alert(`Deleting ${model} failed: ${e.message}`);
+            alert(`Removing ${model} failed: ${e.message}`);
+        }
+        refresh();
+    });
+
+    document.addEventListener('click', async event => {
+        const stop = event.target.closest('.stop-model');
+        if (!stop) return;
+        const { server, model } = stop.dataset;
+        stop.disabled = true;
+        try {
+            await send('POST', server, model, 'stop');
+        } catch (e) {
+            alert(`Stopping ${model} failed: ${e.message}`);
         }
         refresh();
     });
