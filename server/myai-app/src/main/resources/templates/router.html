@@ -7,7 +7,7 @@
     <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
     <script defer th:src="@{/router.js}" src="/router.js"></script>
 </head>
-<body th:attr="data-config-url=@{/api/router-config}">
+<body th:attr="data-config-url=@{/api/router-config},data-state-url=@{/api/router-state}">
 <header>
     <div><span class="eyebrow">LOCAL AI / MODEL ROUTER</span>
         <h1>Router</h1>
@@ -17,7 +17,9 @@
 </header>
 <main>
     <!-- Panels that are not selected are hidden, so validation is done in router.js instead of by the browser. -->
-    <form id="router-form" novalidate>
+    <form id="router-form" novalidate th:classappend="${enabled} ? '' : 'router-disabled'">
+        <label class="router-toggle"><input type="checkbox" id="router-enabled" th:checked="${enabled}">
+            Router enabled <span>(when disabled, every request goes to the default route without classification)</span></label>
         <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
             : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
         <p class="error" th:if="${loadError}">The saved configuration could not be read

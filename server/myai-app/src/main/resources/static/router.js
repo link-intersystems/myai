@@ -6,6 +6,8 @@
     const template = document.getElementById('route-template');
     const status = document.getElementById('router-status');
     const url = document.body.dataset.configUrl;
+    const stateUrl = document.body.dataset.stateUrl;
+    const enabled = document.getElementById('router-enabled');
 
     const field = (panel, name) => panel.querySelector(`[name=${name}]`);
     const rows = () => [...routes.querySelectorAll('.route')];
@@ -20,6 +22,7 @@
         const detail = document.createElement('span');
 
         button.type = 'button';
+        if (panel !== classifier && !isDefault) button.classList.add('inactive-route');
         if (panel === active) button.setAttribute('aria-current', 'true');
         mark.className = 'default-mark';
         mark.textContent = isDefault ? '● default' : '';
@@ -42,6 +45,7 @@
             field(row, 'defaultRoute').checked
         ));
         [classifier, ...rows()].forEach(panel => panel.classList.toggle('active', panel === active));
+        rows().forEach(row => row.classList.toggle('inactive-route', !field(row, 'defaultRoute').checked));
     }
 
     function show(panel) {
@@ -92,6 +96,26 @@
     }
 
     endpoint.addEventListener('toggle', showEndpoint);
+
+    // Switched on its own, independently of Save: it does not touch the routes.
+    enabled.addEventListener('change', async () => {
+        const value = enabled.checked;
+
+        try {
+            const response = await fetch(stateUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+                body: JSON.stringify({ enabled: value })
+            });
+            if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+            form.classList.toggle('router-disabled', !value);
+            status.textContent = value ? 'Router enabled' : 'Router disabled';
+            showEndpoint();
+        } catch (e) {
+            enabled.checked = !value;
+            status.textContent = `Switching failed: ${e.message}`;
+        }
+    });
 
     form.addEventListener('input', render);
     form.addEventListener('change', render);

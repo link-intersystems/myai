@@ -17,10 +17,12 @@ public class RouterConfigStore {
     private static final String DEFAULTS = "/router-config-default.json";
 
     private final Path file;
+    private final Path stateFile;
     private final ObjectMapper mapper;
 
     public RouterConfigStore(@Value("${myai.data-dir:data}") Path dataDir, ObjectMapper mapper) {
         this.file = dataDir.resolve("router-config.json");
+        this.stateFile = dataDir.resolve("router-state.json");
         this.mapper = mapper;
     }
 
@@ -35,18 +37,36 @@ public class RouterConfigStore {
     }
 
     public synchronized void save(RouterConfig config) {
+        write(file, config);
+    }
+
+    /** Whether the router classifies requests; true until it has been switched off. */
+    public synchronized boolean isEnabled() {
+        if (!Files.exists(stateFile)) return true;
         try {
-            Files.createDirectories(file.getParent());
+            return !Boolean.FALSE.equals(mapper.readValue(stateFile.toFile(), RouterState.class).enabled());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read " + stateFile, e);
+        }
+    }
+
+    public synchronized void setEnabled(boolean enabled) {
+        write(stateFile, new RouterState(enabled));
+    }
+
+    private void write(Path target, Object value) {
+        try {
+            Files.createDirectories(target.getParent());
             // Write next to the target and move, so a reader never sees a half-written file.
-            var temp = Files.createTempFile(file.getParent(), "router-config", ".tmp");
+            var temp = Files.createTempFile(target.getParent(), "router", ".tmp");
             try {
-                mapper.writerWithDefaultPrettyPrinter().writeValue(temp.toFile(), config);
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                mapper.writerWithDefaultPrettyPrinter().writeValue(temp.toFile(), value);
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } finally {
                 Files.deleteIfExists(temp);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot write " + file, e);
+            throw new UncheckedIOException("Cannot write " + target, e);
         }
     }
 

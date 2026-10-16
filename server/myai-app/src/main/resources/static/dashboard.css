@@ -345,6 +345,24 @@ footer {
     color: #77d7be
 }
 
+.router-toggle {
+    display: block;
+    margin-bottom: 16px;
+    font-weight: 600
+}
+
+.router-toggle span {
+    font-weight: 400;
+    font-size: 13px;
+    color: #a3afc1
+}
+
+/* Disabled: only the default route is used; the others stay editable but greyed out. */
+.router-disabled .inactive-route {
+    opacity: .45;
+    filter: grayscale(1)
+}
+
 .router-panel {
     display: none
 }

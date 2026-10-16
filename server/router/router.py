@@ -203,7 +203,8 @@ async def choose_model(messages, config):
     routes = {route["name"]: route["model"] for route in config["routes"]}
     routing_text = extract_routing_text(messages)
 
-    if not routing_text.strip():
+    # A single route means the router is disabled in the myai app: nothing to choose.
+    if len(routes) == 1 or not routing_text.strip():
         route = config["defaultRoute"]
         return route, routes[route], {}, None
 

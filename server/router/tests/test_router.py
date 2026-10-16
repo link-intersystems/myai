@@ -122,6 +122,18 @@ def test_default_route_is_used_without_routing_text(client):
 
 
 @respx.mock
+def test_single_route_is_used_without_classification(client):
+    disabled = {**APP_CONFIG, "routes": [APP_CONFIG["routes"][1]]}
+    respx.get(CONFIG_URL).respond(json=disabled)
+    systemone, upstream = mock_models(respx, "small")
+
+    assert client.post("/v1/messages", json=REQUEST).status_code == 200
+
+    assert not systemone.called
+    assert sent(upstream)["model"] == "big-model"
+
+
+@respx.mock
 def test_health_reports_effective_configuration(client):
     respx.get(CONFIG_URL).respond(json=APP_CONFIG)
 

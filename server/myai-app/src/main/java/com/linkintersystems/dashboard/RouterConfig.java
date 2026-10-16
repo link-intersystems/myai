@@ -25,6 +25,12 @@ public record RouterConfig(@NotBlank @Size(max = 200) String routerModel,
                         @NotBlank @Size(max = 2000) String condition) {
     }
 
+    /** What a disabled router is served: the default route alone, so the router needs no classification. */
+    public RouterConfig withOnlyDefaultRoute() {
+        return new RouterConfig(routerModel, instructions, defaultRoute,
+                routes.stream().filter(r -> defaultRoute.equals(r.name())).toList());
+    }
+
     @JsonIgnore
     @AssertTrue(message = "route names must be unique")
     public boolean isRouteNamesUnique() {

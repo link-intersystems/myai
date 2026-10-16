@@ -146,6 +146,48 @@ class RouterConfigControllerTest {
     }
 
     @Test
+    void disabledRouterIsServedOnlyTheDefaultRoute() throws Exception {
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.enabled").value(true));
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": false}"))
+                .andExpect(status().isOk());
+
+        assertTrue(Files.exists(dataDir.resolve("router-state.json")));
+        assertFalse(new RouterConfigStore(dataDir, new ObjectMapper()).isEnabled());
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(get("/api/router-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultRoute").value("coding"))
+                .andExpect(jsonPath("$.routes.length()").value(1))
+                .andExpect(jsonPath("$.routes[0].model").value("big"));
+        // The routes stay saved and editable while disabled.
+        assertEquals(2, store.load().orElseThrow().routes().size());
+
+        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{\"enabled\": true}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.routes.length()").value(2));
+    }
+
+    @Test
+    void disabledRouterWithoutSavedConfigurationIsServedTheDefaultRouteOfTheDefaults() throws Exception {
+        store.setEnabled(false);
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.routes.length()").value(1))
+                .andExpect(jsonPath("$.routes[0].name").value(store.defaults().defaultRoute()));
+    }
+
+    @Test
+    void rejectsStateWithoutEnabledFlag() throws Exception {
+        mvc.perform(put("/api/router-state").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        assertTrue(store.isEnabled());
+    }
+
+    @Test
     void packagedDefaultsAreAValidConfiguration() throws Exception {
         var defaults = new ObjectMapper().writeValueAsString(store.defaults());
 

@@ -40,6 +40,14 @@ public class RouterConfigController {
             model.addAttribute("loadError", e.getMessage());
         }
         var config = saved.orElseGet(store::defaults);
+        boolean enabled;
+        try {
+            enabled = store.isEnabled();
+        } catch (UncheckedIOException e) {
+            enabled = true;
+            model.addAttribute("loadError", e.getMessage());
+        }
+        model.addAttribute("enabled", enabled);
         var installed = models.installed();
         // Show each model under its installed name, so the dropdowns can preselect it.
         model.addAttribute("config", new RouterConfig(
@@ -53,12 +61,30 @@ public class RouterConfigController {
         return "router";
     }
 
-    /** Read by router.py on every request; 404 means "nothing saved, use your own defaults". */
+    /**
+     * Read by router.py on every request; 404 means "nothing saved, use your own defaults".
+     * While the router is disabled it gets the default route alone, so it does not classify.
+     */
     @GetMapping("/api/router-config")
     public ResponseEntity<RouterConfig> get() {
-        return store.load()
+        var saved = store.load();
+        if (!store.isEnabled()) {
+            saved = Optional.of(saved.orElseGet(store::defaults).withOnlyDefaultRoute());
+        }
+        return saved
                 .map(config -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(config))
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/api/router-state")
+    public ResponseEntity<RouterState> state() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new RouterState(store.isEnabled()));
+    }
+
+    @PutMapping("/api/router-state")
+    public ResponseEntity<RouterState> putState(@Valid @RequestBody RouterState state) {
+        store.setEnabled(state.enabled());
+        return ResponseEntity.ok(state);
     }
 
     @PutMapping("/api/router-config")
