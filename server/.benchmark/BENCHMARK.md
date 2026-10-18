@@ -2,7 +2,7 @@
 
 ## Java Coding & Reasoning Benchmark
 
-The prompt is defined in [benchmark.md](../benchmark.md)
+The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 
 # Models and their configurations
 
