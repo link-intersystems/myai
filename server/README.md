@@ -192,6 +192,18 @@ Troubleshooting:
   already holds port 80/443.
 - **Dashboard shows "Unavailable / Connection failed or timed out"**: the host
   prerequisites above are not met (Ollama still on `127.0.0.1`, or ufw blocks the bridge).
+- **IntelliJ IDEA's Claude agent fails on the first prompt of a session with
+  `ACP session failed to apply model preference 'opus': ... Couldn't confirm model "<model>"`**
+  (router bypassed): the model is not loaded yet, and the agent's model check times out while
+  Ollama loads it; a second prompt works. Map the agent's model aliases to the local model in
+  its environment (e.g. `env` in `~/.claude/settings.json`), so `opus` needs no check against the server:
+
+  ```json
+  "ANTHROPIC_MODEL": "qwen3-coder-next-128k:latest",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL": "qwen3-coder-next-128k:latest",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL": "qwen3-coder-next-128k:latest",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL": "qwen3-coder-next-128k:latest"
+  ```
 
 ## Setting up a new server
 
