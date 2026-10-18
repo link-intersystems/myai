@@ -157,6 +157,15 @@ th:first-child, td:first-child {
     color: #a8e8d7
 }
 
+.model a {
+    color: inherit;
+    text-decoration: none
+}
+
+.model a:hover, .model a:focus-visible {
+    text-decoration: underline
+}
+
 small {
     display: block;
     margin-top: 18px;

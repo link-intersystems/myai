@@ -24,15 +24,18 @@ import java.util.stream.Collectors;
 public class OllamaService {
     private final DashboardProperties properties;
     private final ObjectMapper mapper;
+    private final OllamaLibraryLinks links;
     private final Map<DashboardProperties.Server, HttpClient> clients;
     private final Map<String, Map<String, PullStatus>> pulls = new ConcurrentHashMap<>();
     private final Map<String, Map<String, LoadStatus>> loads = new ConcurrentHashMap<>();
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
     private static final Duration FAILED_PULL_RETENTION = Duration.ofMinutes(10);
 
-    public OllamaService(DashboardProperties properties, ObjectMapper mapper, SslBundles sslBundles) {
+    public OllamaService(DashboardProperties properties, ObjectMapper mapper, SslBundles sslBundles,
+                         OllamaLibraryLinks links) {
         this.properties = properties;
         this.mapper = mapper;
+        this.links = links;
         this.clients = properties.servers().stream()
                 .collect(Collectors.toMap(
                         server -> server,
@@ -318,10 +321,12 @@ public class OllamaService {
         List<LoadedModel> models = new ArrayList<>();
         for (JsonNode m : body.path("models")) {
             if (!m.isObject() || !m.path("name").isTextual()) throw new IllegalArgumentException();
-            models.add(new LoadedModel(m.path("name").asText(), m.path("size").asLong(),
+            String name = m.path("name").asText();
+            models.add(new LoadedModel(name, m.path("size").asLong(),
                     m.path("size_vram").asLong(), m.path("context_length").asLong(),
                     m.path("details").path("parameter_size").asText("—"),
-                    m.path("details").path("quantization_level").asText("—"), m.path("expires_at").asText("—")));
+                    m.path("details").path("quantization_level").asText("—"), m.path("expires_at").asText("—"),
+                    links.url(name)));
         }
         return List.copyOf(models);
     }
@@ -340,7 +345,7 @@ public class OllamaService {
                     m.path("details").path("parameter_size").asText("—"),
                     m.path("details").path("quantization_level").asText("—"),
                     m.path("modified_at").asText("—"), loadedNames.contains(name),
-                    load != null && load.error() == null, load != null ? load.error() : null));
+                    load != null && load.error() == null, load != null ? load.error() : null, links.url(name)));
         }
         models.sort(java.util.Comparator.comparing(AvailableModel::name));
         return List.copyOf(models);
@@ -363,7 +368,7 @@ public class OllamaService {
     }
 
     public record LoadedModel(String name, long size, long vram, long context, String parameters, String quantization,
-                              String expiresAt) {
+                              String expiresAt, String libraryUrl) {
         public String getSizeLabel() {
             return gib(size);
         }
@@ -378,7 +383,7 @@ public class OllamaService {
     }
 
     public record AvailableModel(String name, long size, String parameters, String quantization, String modifiedAt,
-                                 boolean loaded, boolean loading, String loadError) {
+                                 boolean loaded, boolean loading, String loadError, String libraryUrl) {
         public String getSizeLabel() {
             return gib(size);
         }

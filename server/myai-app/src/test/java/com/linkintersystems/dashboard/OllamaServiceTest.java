@@ -106,7 +106,8 @@ class OllamaServiceTest {
             var service = new OllamaService(
                     properties,
                     new ObjectMapper(),
-                    mock(SslBundles.class)
+                    mock(SslBundles.class),
+                    mock(OllamaLibraryLinks.class)
             );
 
             var statuses = service.snapshot();
@@ -176,7 +177,7 @@ class OllamaServiceTest {
             var ollama = new DashboardProperties.Server("ollama",
                     URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
-                    new ObjectMapper(), mock(SslBundles.class));
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 
             service.pull("ollama", "big");
             var duplicate = assertThrows(IllegalStateException.class, () -> service.pull("ollama", "big"));
@@ -216,7 +217,7 @@ class OllamaServiceTest {
             var ollama = new DashboardProperties.Server("ollama",
                     URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
-                    new ObjectMapper(), mock(SslBundles.class));
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 
             service.stop("ollama", "qwen:test");
 
@@ -250,7 +251,7 @@ class OllamaServiceTest {
             var ollama = new DashboardProperties.Server("ollama",
                     URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
-                    new ObjectMapper(), mock(SslBundles.class));
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 
             service.load("ollama", "qwen:test");
 

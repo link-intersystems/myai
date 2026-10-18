@@ -75,7 +75,9 @@
                     </thead>
                     <tbody>
                     <tr th:each="m : ${server.models}">
-                        <td class="model" th:text="${m.name}"></td>
+                        <td class="model"><a th:if="${m.libraryUrl != null}" th:href="${m.libraryUrl}" th:text="${m.name}"
+                               target="_blank" rel="noopener noreferrer" title="Open on ollama.com"></a><span
+                                th:unless="${m.libraryUrl != null}" th:text="${m.name}"></span></td>
                         <td th:text="${m.parameters}"></td>
                         <td th:text="${m.quantization}"></td>
                         <td th:text="${m.sizeLabel}"></td>
@@ -125,7 +127,9 @@
                         </thead>
                         <tbody>
                         <tr th:each="a : ${server.available}">
-                            <td class="model" th:text="${a.name}"></td>
+                            <td class="model"><a th:if="${a.libraryUrl != null}" th:href="${a.libraryUrl}" th:text="${a.name}"
+                               target="_blank" rel="noopener noreferrer" title="Open on ollama.com"></a><span
+                                th:unless="${a.libraryUrl != null}" th:text="${a.name}"></span></td>
                             <td th:text="${a.parameters}"></td>
                             <td th:text="${a.quantization}"></td>
                             <td th:text="${a.sizeLabel}"></td>
