@@ -41,6 +41,12 @@ public class DashboardController {
         return ResponseEntity.accepted().build();
     }
 
+    @PostMapping("/dashboard/servers/{server}/load")
+    public ResponseEntity<Void> load(@PathVariable String server, @RequestParam String model) {
+        service.load(server, model);
+        return ResponseEntity.accepted().build();
+    }
+
     @PostMapping("/dashboard/servers/{server}/stop")
     public ResponseEntity<Void> stop(@PathVariable String server, @RequestParam String model) {
         service.stop(server, model);

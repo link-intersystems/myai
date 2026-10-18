@@ -228,4 +228,39 @@ class OllamaServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void loadSendsAGenerateRequestWithOnlyTheModel() throws Exception {
+        var received = new java.util.concurrent.atomic.AtomicReference<String>();
+        var done = new java.util.concurrent.CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/generate", exchange -> {
+            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var body = "{\"model\":\"qwen:test\",\"done\":true,\"done_reason\":\"load\"}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+            done.countDown();
+        });
+        server.start();
+
+        try {
+            var ollama = new DashboardProperties.Server("ollama",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
+                    new ObjectMapper(), mock(SslBundles.class));
+
+            service.load("ollama", "qwen:test");
+
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            var request = new ObjectMapper().readTree(received.get());
+            assertEquals("qwen:test", request.path("model").asText());
+            assertTrue(request.path("keep_alive").isMissingNode());
+            assertThrows(IllegalArgumentException.class, () -> service.load("ollama", "../bad"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

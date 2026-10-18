@@ -156,6 +156,19 @@
         refresh();
     });
 
+    document.addEventListener('click', async event => {
+        const load = event.target.closest('.load-model');
+        if (!load) return;
+        const { server, model } = load.dataset;
+        load.disabled = true;
+        try {
+            await send('POST', server, model, 'load');
+        } catch (e) {
+            alert(`Loading ${model} failed: ${e.message}`);
+        }
+        refresh();
+    });
+
     button.addEventListener('click', refresh);
     autoRefresh.addEventListener('change', schedule);
     secondsInput.addEventListener('input', schedule);

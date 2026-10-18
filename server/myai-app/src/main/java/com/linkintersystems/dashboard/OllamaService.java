@@ -26,6 +26,7 @@ public class OllamaService {
     private final ObjectMapper mapper;
     private final Map<DashboardProperties.Server, HttpClient> clients;
     private final Map<String, Map<String, PullStatus>> pulls = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, LoadStatus>> loads = new ConcurrentHashMap<>();
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
     private static final Duration FAILED_PULL_RETENTION = Duration.ofMinutes(10);
 
@@ -153,6 +154,47 @@ public class OllamaService {
                 .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "keep_alive", 0)))), "Stop");
     }
 
+    /**
+     * Loads a model into memory in the background, like {@code ollama run} without a prompt: a generate request
+     * with only the model. Progress is reported through {@link AvailableModel#loading()}.
+     */
+    public void load(String serverName, String model) {
+        var server = server(serverName);
+        requireModelName(model);
+        var serverLoads = loads.computeIfAbsent(server.name(), name -> new ConcurrentHashMap<>());
+        // Atomic, so that two requests cannot both start the same load; a failed load may be retried.
+        serverLoads.compute(model, (key, load) -> {
+            if (load != null && load.error() == null) {
+                throw new IllegalStateException(model + " is already being loaded");
+            }
+            return LoadStatus.started();
+        });
+
+        // No request timeout: Ollama answers only once the model is in memory, which can take minutes.
+        var request = request(server, "/api/generate")
+                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model))))
+                .header("Content-Type", "application/json")
+                .build();
+        var client = clients.get(server);
+        Thread.ofVirtual().name("load-" + model).start(() -> {
+            String error;
+            try {
+                var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                error = response.statusCode() == 200 ? null : errorMessage(response);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                error = "Load interrupted";
+            } catch (Exception e) {
+                error = "Connection failed";
+            }
+            if (error == null) {
+                serverLoads.remove(model);
+            } else {
+                serverLoads.put(model, LoadStatus.failed(error));
+            }
+        });
+    }
+
     private void send(DashboardProperties.Server server, HttpRequest.Builder builder, String action) {
         var request = builder
                 .timeout(Duration.ofSeconds(properties.timeoutSeconds()))
@@ -226,6 +268,13 @@ public class OllamaService {
                 .toList();
     }
 
+    private Map<String, LoadStatus> loads(DashboardProperties.Server server) {
+        var serverLoads = loads.getOrDefault(server.name(), Map.of());
+        var cutoff = Instant.now().minus(FAILED_PULL_RETENTION);
+        serverLoads.values().removeIf(load -> load.error() != null && load.updatedAt().isBefore(cutoff));
+        return serverLoads;
+    }
+
     private CompletableFuture<ServerStatus> fetch(DashboardProperties.Server server) {
         var loaded = get(server, "/api/ps");
         var available = get(server, "/api/tags");
@@ -243,7 +292,7 @@ public class OllamaService {
                 return status(server, models, null, List.of(), tags.error());
             }
             try {
-                return status(server, models, null, parseAvailable(tags.body(), models), null);
+                return status(server, models, null, parseAvailable(tags.body(), models, loads(server)), null);
             } catch (Exception e) {
                 return status(server, models, null, List.of(), "Invalid Ollama response");
             }
@@ -277,7 +326,8 @@ public class OllamaService {
         return List.copyOf(models);
     }
 
-    private List<AvailableModel> parseAvailable(String json, List<LoadedModel> loaded) throws Exception {
+    private List<AvailableModel> parseAvailable(String json, List<LoadedModel> loaded,
+                                                Map<String, LoadStatus> loads) throws Exception {
         JsonNode body = mapper.readTree(json);
         if (body == null || !body.path("models").isArray()) throw new IllegalArgumentException();
         var loadedNames = loaded.stream().map(LoadedModel::name).collect(Collectors.toSet());
@@ -285,10 +335,12 @@ public class OllamaService {
         for (JsonNode m : body.path("models")) {
             if (!m.isObject() || !m.path("name").isTextual()) throw new IllegalArgumentException();
             String name = m.path("name").asText();
+            var load = loadedNames.contains(name) ? null : loads.get(name);
             models.add(new AvailableModel(name, m.path("size").asLong(),
                     m.path("details").path("parameter_size").asText("—"),
                     m.path("details").path("quantization_level").asText("—"),
-                    m.path("modified_at").asText("—"), loadedNames.contains(name)));
+                    m.path("modified_at").asText("—"), loadedNames.contains(name),
+                    load != null && load.error() == null, load != null ? load.error() : null));
         }
         models.sort(java.util.Comparator.comparing(AvailableModel::name));
         return List.copyOf(models);
@@ -326,7 +378,7 @@ public class OllamaService {
     }
 
     public record AvailableModel(String name, long size, String parameters, String quantization, String modifiedAt,
-                                 boolean loaded) {
+                                 boolean loaded, boolean loading, String loadError) {
         public String getSizeLabel() {
             return gib(size);
         }
@@ -349,6 +401,16 @@ public class OllamaService {
 
         public String getProgressLabel() {
             return total > 0 ? gib(completed) + " / " + gib(total) : "";
+        }
+    }
+
+    private record LoadStatus(String error, Instant updatedAt) {
+        static LoadStatus started() {
+            return new LoadStatus(null, Instant.now());
+        }
+
+        static LoadStatus failed(String error) {
+            return new LoadStatus(error, Instant.now());
         }
     }
 

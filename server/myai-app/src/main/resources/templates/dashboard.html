@@ -132,8 +132,14 @@
                             <td>
                                 <time th:text="${a.modifiedAt}" th:attr="datetime=${a.modifiedAt}"></time>
                             </td>
-                            <td th:text="${a.loaded} ? 'Loaded' : 'Idle'"></td>
+                            <td th:if="${a.loadError != null}" class="load-error"
+                                th:text="'Load failed: ' + ${a.loadError}"></td>
+                            <td th:unless="${a.loadError != null}"
+                                th:text="${a.loaded} ? 'Loaded' : (${a.loading} ? 'Loading…' : 'Idle')"></td>
                             <td>
+                                <button type="button" class="model-action load-model" title="Load model into memory"
+                                        th:unless="${a.loaded}" th:disabled="${a.loading}"
+                                        th:attr="data-server=${server.name},data-model=${a.name},aria-label='Load ' + ${a.name}">Load</button>
                                 <button type="button" class="model-action delete-model" title="Delete model from disk"
                                         th:attr="data-server=${server.name},data-model=${a.name},aria-label='Remove ' + ${a.name}">Remove</button>
                             </td>
