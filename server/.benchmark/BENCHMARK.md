@@ -6,16 +6,16 @@ The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 
 # Models and their configurations
 
-| Model                       | Quantization | TOTAL MEM  | VRAM       | GPU SHARE | CONTEXT |
+| Model                       | Quantization | TOTAL MEM (GiB) | VRAM (GiB) | GPU SHARE | CONTEXT |
 |-----------------------------|--------------|------------|------------|-----------|---------|
-| deepseek-r1-70b-128k:latest | Q4_K_M       | 81.05 GiB  | 60.58 GiB  | 75%       | 131072  |
-| deepseek-r1-70b-64k:latest  | Q4_K_M       | 60.23 GiB  | 60.23 GiB  | 100%      | 65536   |
-| devstral:24b                | Q4_K_M       | 36.18 GiB  | 36.18 GiB  | 100%      | 131072  |
-| gpt-oss:20b                 | Q4_K_M       | 12.67 GiB  | 12.67 GiB  | 100%      | 131072  |
-| qwen3.6:27b                 | Q4_K_M       | 23.14 GiB  | 23.14 GiB  | 100%      | 131072  |
-| qwen3.6:35b                 | Q4_K_M       | 20.86 GiB  | 20.86 GiB  | 100%      | 131072  |
-| qwen3.8:27b                 | Q4_K_M       | 23.26  GiB | 23.26  GiB | 100%      | 131072  |
-| qwen3-coder-next:latest     | Q4_K_M       | 52.41 GiB  | 52.41 GiB  | 100%      | 131072  |
+| deepseek-r1-70b-128k:latest | Q4_K_M | 81.05 | 60.58 | 75% | 131072 |
+| deepseek-r1-70b-64k:latest | Q4_K_M | 60.23 | 60.23 | 100% | 65536 |
+| devstral:24b | Q4_K_M | 36.18 | 36.18 | 100% | 131072 |
+| gpt-oss:20b | Q4_K_M | 12.67 | 12.67 | 100% | 131072 |
+| qwen3.6:27b | Q4_K_M | 23.14 | 23.14 | 100% | 131072 |
+| qwen3.6:35b | Q4_K_M | 20.86 | 20.86 | 100% | 131072 |
+| qwen3.8:27b | Q4_K_M | 23.26 | 23.26 | 100% | 131072 |
+| qwen3-coder-next:latest | Q4_K_M | 52.41 | 52.41 | 100% | 131072 |
 
 # Execution
 
