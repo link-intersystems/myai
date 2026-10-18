@@ -97,7 +97,7 @@ printf -v MODEL_QUOTED '%q' "$MODEL"
 printf -v PROMPT_QUOTED '%q' "$(cat "$BENCHMARK")"
 printf -v THINK_QUOTED '%q' "$THINK"
 
-COMMAND="myai exec ollama-gpu ollama run --verbose --think=$THINK_QUOTED --keepalive 0 $MODEL_QUOTED $PROMPT_QUOTED"
+COMMAND="myai exec ollama-gpu ollama run --verbose --think=$THINK_QUOTED $MODEL_QUOTED $PROMPT_QUOTED"
 
 # Use a PTY to preserve Ollama's interactive signal handling.
 # Terminal: original output.
@@ -135,5 +135,7 @@ echo "Ollama loaded models:"
 echo
 echo "Benchmark finished (exit code: $EXIT_CODE)"
 echo "Output saved to: $OUTPUT"
+
+myai exec -T ollama-gpu ollama stop "$MODEL"
 
 exit "$EXIT_CODE"
