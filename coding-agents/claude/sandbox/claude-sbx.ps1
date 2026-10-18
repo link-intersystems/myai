@@ -28,15 +28,20 @@ param(
 )
 
 # Add new named options to param(); aliases and defaults stay with each option.
-if ($Model -eq "router") {
-    $baseUrl = $RouterBaseUrl
-    $baseUrlSetting = "-RouterBaseUrl or MYAI_ROUTER_BASE_URL"
-} else {
-    $baseUrl = $OllamaBaseUrl
-    $baseUrlSetting = "-OllamaBaseUrl or MYAI_OLLAMA_BASE_URL"
-}
-if ([string]::IsNullOrWhiteSpace($baseUrl)) {
-    throw "Configure $baseUrlSetting."
+$nativeClaude = $Model -eq "native"
+
+if (-not $nativeClaude) {
+    if ($Model -eq "router") {
+        $baseUrl = $RouterBaseUrl
+        $baseUrlSetting = "-RouterBaseUrl or MYAI_ROUTER_BASE_URL"
+    } else {
+        $baseUrl = $OllamaBaseUrl
+        $baseUrlSetting = "-OllamaBaseUrl or MYAI_OLLAMA_BASE_URL"
+    }
+
+    if ([string]::IsNullOrWhiteSpace($baseUrl)) {
+        throw "Configure $baseUrlSetting."
+    }
 }
 
 $resolvedPath = (Resolve-Path -LiteralPath $WorkingDirectory -ErrorAction Stop).ProviderPath
@@ -188,9 +193,22 @@ if (-not $sandboxExists) {
         $sbxArgs += @("--kit", $kit)
     }
 }
+if ($nativeClaude) {
+    if ([string]::IsNullOrWhiteSpace($env:ANTHROPIC_API_KEY)) {
+        throw "Configure ANTHROPIC_API_KEY when using -Model native."
+    }
+
+    $sbxArgs += @(
+        "-e", "ANTHROPIC_API_KEY=$env:ANTHROPIC_API_KEY"
+    )
+} else {
+    $sbxArgs += @(
+        "-e", "ANTHROPIC_BASE_URL=$baseUrl"
+        "-e", "ANTHROPIC_AUTH_TOKEN=$env:API_TOKEN"
+    )
+}
+
 $sbxArgs += @(
-    "-e", "ANTHROPIC_BASE_URL=$baseUrl"
-    "-e", "ANTHROPIC_AUTH_TOKEN=$env:API_TOKEN"
     "-e", "API_TOKEN=$env:API_TOKEN"
     "-e", "ENABLE_TOOL_SEARCH=true"
     "-e", "API_TIMEOUT_MS=3600000"
@@ -202,7 +220,11 @@ $sbxArgs += @(
 if ($DebugLog) {
     $sbxArgs += @("--debug-file", ".claude-debug.log")
 }
-$sbxArgs += @("--model", $Model, "--mcp-config", ".sandbox/config/mcp.json")
+if ($nativeClaude) {
+    $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
+} else {
+    $sbxArgs += @("--model", $Model, "--mcp-config", ".sandbox/config/mcp.json")
+}
 
 Push-Location $resolvedPath
 $previousRootSize = $env:DOCKER_SANDBOXES_ROOT_SIZE
