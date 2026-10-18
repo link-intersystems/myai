@@ -1,46 +1,36 @@
  Thinking...
 Here's a thinking process that leads to the suggested response:
 
-1.  **Understand the Goal:** The user wants an analysis of a specific Java code snippet (`TaskProcessor`), identification of concurrency bugs, a corrected Java 21 implementation, JUnit 5 tests (including a concurre
-concurrency test), and an explanation of trade-offs. The role is a Senior Java Developer.
+1.  **Understand the Goal**: The user wants a code review of a specific Java class `TaskProcessor` from the perspective of a senior Java developer. I need to find concurrency bugs, provide a fixed version (Java 21)
+21), write JUnit 5 tests (including a concurrent test), and explain trade-offs.
 
-2.  **Analyze the Provided Code:**
-
+2.  **Analyze the Input Code**:
     ```java
     import java.util.*;
     import java.util.concurrent.*;
 
     public class TaskProcessor {
-        // BUG 1: HashMap is not thread-safe. Concurrent access from multiple threads will lead to data corruption, infinite loops, or lost updates.
+        // BUG 1: HashMap is not thread-safe.
         private final Map<String, CompletableFuture<String>> cache = new HashMap<>();
+        // BUG 2: ExecutorService is not shut down properly (shutdownNow/awaitTermination missing), though 'shutdown' method exists, it's not called in the snippet context, but the main issue is the map.
         private final ExecutorService executor = Executors.newFixedThreadPool(4);
 
         public CompletableFuture<String> process(String id) {
-            // BUG 2: Check-then-act race condition.
-            // Thread A checks 'containsKey', finds false.
-            // Thread B checks 'containsKey', finds false.
-            // Both submit new tasks.
-            // Only one wins the put, the other's future is lost (and the task runs redundantly).
+            // Race condition: Check-then-act
             if (cache.containsKey(id)) {
                 return cache.get(id);
             }
-
-            // BUG 3: Exception handling inside the supplier.
-            // While not strictly a concurrency bug, wrapping checked exceptions in RuntimeException is okay,
-            // but CompletableFuture provides better handling mechanisms.
-            // Also, Thread.sleep(100) blocks a thread in the fixed pool.
-
+            // Another thread might have inserted it here.
+            // Also, multiple threads might create futures for the same ID.
             CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
                 try {
-                    Thread.sleep(100); // Blocking call in a generic thread pool
+                    Thread.sleep(100);
                     return "Processed: " + id;
                 } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt(); // Restore interrupt status
                     throw new RuntimeException(e);
                 }
             }, executor);
-
-            cache.put(id, future);
+            cache.put(id, future); // Not atomic with the check.
             return future;
         }
 
@@ -50,312 +40,334 @@ concurrency test), and an explanation of trade-offs. The role is a Senior Java D
     }
     ```
 
-3.  **Identify Concurrency Bugs (Detailed Breakdown):**
+3.  **Identify Concurrency Bugs**:
 
-    *   *Bug 1: Non-thread-safe Map.* `HashMap` is not thread-safe. Calling `containsKey`, `get`, and `put` from multiple threads simultaneously can cause `ConcurrentModificationException`, data loss, or infinite l
-loops (due to hash collisions in older Java versions, though less likely in modern Java, structural integrity is still at risk).
-    *   *Bug 2: Race Condition (TOCTOU).* Time-of-check to time-of-use. Even with a thread-safe map (like `ConcurrentHashMap`), the sequence `containsKey` -> `supplyAsync` -> `put` is not atomic. Two threads can pa
-pass the check simultaneously, resulting in duplicate task execution.
-    *   *Bug 3: Thread Pool Starvation (Minor/Design issue).* Using `Executors.newFixedThreadPool` with `Thread.sleep` inside the task blocks a worker thread for 100ms. If many tasks arrive, the pool exhausts. A ca
-cached thread pool or virtual threads (Java 21) would be better.
-    *   *Bug 4: Exception Propagation.* If the task throws a `RuntimeException`, the future completes exceptionally. The cache still holds the failed future. Subsequent calls return the failed future. This might be
-be intended (caching failures), but usually, you want to retry on failure. However, the prompt asks for concurrency bugs primarily, but handling failure correctly is a requirement.
+    *   *Bug 1: `HashMap` is not thread-safe.*
+        *   If two threads call `process` simultaneously with different IDs, or the same ID, concurrent modifications to `HashMap` can lead to infinite loops (resizing issues), `ConcurrentModificationException` (le
+(less likely with simple put, but structural changes are unsafe), or data corruption.
+    *   *Bug 2: Check-then-act Race Condition.*
+        *   `if (cache.containsKey(id))` followed by `cache.put`.
+        *   Scenario: Thread A checks for "X" (not found). Thread B checks for "X" (not found). Thread A creates a task and puts it. Thread B creates *another* task and puts it (overwriting A's). Result: Duplicate 
+processing of the same ID. This defeats the purpose of caching.
+    *   *Bug 3: Resource Leak / Improper Shutdown.*
+        *   While `shutdown()` exists, if the application context closes or exceptions occur, threads might hang. More importantly, inside the `supplyAsync`, `InterruptedException` is caught and wrapped in `Runtime
+`RuntimeException`. While acceptable, it stops the thread. The bigger issue is the thread pool isn't closed in a `try-finally` or try-with-resources block in a typical lifecycle, but strictly looking at the class, 
+the `HashMap` and race condition are the critical logic bugs.
+    *   *Bug 4: `CompletableFuture` Exception Handling.*
+        *   If the task throws an exception, the future completes exceptionally. Subsequent calls to `process(id)` will retrieve that *failed* future from the cache and return it. Is this desired behavior? Usually,
+Usually, yes (fail fast), but sometimes you want to retry. However, standard caching usually returns the result or the failure. The code returns the future, so this is technically okay, but worth noting.
+    *   *Bug 5: `Thread.sleep` in `supplyAsync`.*
+        *   This is a simulation, but real code shouldn't block threads in an executor without care.
 
-4.  **Designing the Corrected Implementation (Java 21):**
+4.  **Formulate the Fix (Production Quality)**:
 
-    *   *Data Structure:* Switch to `ConcurrentHashMap`.
-    *   *Atomicity:* Use `computeIfAbsent` or `putIfAbsent` to handle the race condition.
-        *   `computeIfAbsent` is cleaner but can cause deadlocks if the mapping function is slow or accesses the map itself.
-        *   `putIfAbsent` combined with a check is the robust pattern for Futures.
-    *   *Threading Model:* Java 21 introduces **Virtual Threads** (`Executors.newVirtualThreadPerTaskExecutor()`). This is perfect for blocking I/O or simulated delays (`Thread.sleep`) because virtual threads are l
-lightweight and don't clog the OS thread pool.
-    *   *Exception Handling:* If a task fails, should it stay in the cache?
-        *   *Option A:* Yes. Fast failure.
-        *   *Option B:* No. Remove from cache to allow retry.
-        *   *Decision:* For a generic "Processor", usually, we want to return the result. If it fails, returning the failed future is consistent. However, strictly speaking, a `TaskProcessor` might want to clean up
-up. Let's stick to caching the result (success or failure) for simplicity unless specified otherwise, but standard practice often implies retrying. Let's look at the prompt: "handle failures correctly". If I cache 
-a failure, the user can't retry. I will implement a strategy where we cache successful results, or perhaps just return the future. *Self-correction:* In high-throughput systems, caching a failed future is bad. But 
-for this specific code snippet analysis, the main issue is the race condition. I will use `computeIfAbsent` but handle the race condition explicitly.
-    *   *Refining the Atomic Insert:*
-        1. Check if exists (Fast path).
-        2. If not, create a "placeholder" or the future.
-        3. Use `putIfAbsent`.
-        4. If it returns null, we are the owner. If it returns an existing future, we use that existing one.
+    *   *Requirement*: Thread-safe map, atomic check-then-act (computeIfAbsent).
+    *   *Tool*: `ConcurrentHashMap`.
+    *   *Operation*: `computeIfAbsent` is perfect here. It guarantees that if the key is absent, the mapping function is called *only once*.
+    *   *Nuance with `computeIfAbsent`*: The mapping function (the lambda) runs inside the lock of the specific map bucket. If the lambda does expensive work (like the 100ms sleep), it blocks that bucket's access. 
+For a short sleep, it's fine. For heavy I/O, it's bad.
+    *   *Optimization*: To avoid blocking the map's bucket during the long-running task, we can store a "pending" future or use a specialized pattern. However, for a general interview/senior dev task, `computeIfAbs
+`computeIfAbsent` wrapping a `CompletableFuture` is the standard fix, but we must be careful not to block the lock with the *execution* of the task.
+    *   *Refined Strategy*:
+        1.  Use `ConcurrentHashMap`.
+        2.  Use `computeIfAbsent`.
+        3.  *Critical*: The lambda passed to `computeIfAbsent` should *create* the future but ideally *not* wait for it if the logic is heavy. However, `computeIfAbsent` requires the value to be returned. So the la
+lambda *must* return the `CompletableFuture`.
+        4.  Wait... if the lambda calls `CompletableFuture.supplyAsync(...)`, that method returns immediately. So `computeIfAbsent` will just store the *pending* future and release the lock. This is safe.
+    *   *Refined Strategy 2 (Better for Java 21)*:
+        *   Virtual Threads? The prompt asks for Java 21. Virtual threads are perfect for I/O bound tasks (simulated by sleep).
+        *   Replace `Executors.newFixedThreadPool` with a custom executor or just rely on ForkJoinPool.commonPool() (default for CF), but explicit control is better. Let's stick to a standard Executor for determini
+determinism, or maybe use `Executors.newVirtualThreadPerTaskExecutor()` if appropriate. Given it's a "processor", a fixed pool might be intended to limit concurrency, but virtual threads are the modern way. Let's s
+stick to the fixed thread pool to preserve the original intent (limiting parallelism) but fix the concurrency logic.
+    *   *Exception Handling*: The cache holds a Future. If it fails, it stays in cache. We should probably remove it or wrap it to ensure we get a result. But standard caching usually accepts failure.
+    *   *Shutdown*: Implement `AutoCloseable` or ensure `shutdown` is robust.
 
-    *   *Java 21 Specifics:* Use Virtual Threads.
-
-5.  **Drafting the Code (Mental or Scratchpad):**
-
+    *Drafting the Code*:
     ```java
-    // Java 21
-    private final Map<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor(); // Or just pass null to supplyAsync to use default ForkJoinPool.commonPool(), but Virtual Threads are better for blocking.
-
-    public CompletableFuture<String> process(String id) {
-        // Fast path check
-        CompletableFuture<String> existing = cache.get(id);
-        if (existing != null) return existing;
-
-        // Logic to create future
-        CompletableFuture<String> newFuture = CompletableFuture.supplyAsync(() -> {
-             try { Thread.sleep(100); return "Processed: " + id; }
-             catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new RuntimeException(e); }
-        }, executor);
-
-        // Atomic insert
-        existing = cache.putIfAbsent(id, newFuture);
-        if (existing != null) {
-            // We lost the race, someone else put a future first.
-            // Cancel ours? It's already running. Let it finish or ignore.
-            // For strict consistency, we should probably cancel, but with virtual threads it's cheap.
-            // However, standard practice is just to return the winner.
-            return existing;
-        }
-        return newFuture;
-    }
-    ```
-    *Critique of `putIfAbsent` approach:* It creates a task even if it loses the race. With Virtual Threads, overhead is low, but it's still waste. `computeIfAbsent` is preferred *if* the function is fast. Since `s
-`supplyAsync` is non-blocking (returns immediately), `computeIfAbsent` works perfectly here!
-    Wait, `computeIfAbsent` maps key to value. The value is the *Future*.
-    `cache.computeIfAbsent(id, k -> CompletableFuture.supplyAsync(...))`
-    This is atomic and clean.
-    *Caveat:* `computeIfAbsent` documentation warns against doing expensive work or accessing the map inside the mapping function. `CompletableFuture.supplyAsync` returns immediately, so the expensive work happens 
-in the background thread. This is safe.
-
-    *Failure Handling:* If `supplyAsync` throws, the future completes exceptionally. `computeIfAbsent` puts that failed future into the map. Next time `get(id)` is called, it returns the failed future. Is this "han
-"handling failures correctly"? Maybe. But often you want to retry. Let's stick to the simplest interpretation: Caching mechanism.
-
-6.  **Writing the Tests:**
-
-    *   *Test 1: Basic functionality.* Call process, assert result.
-    *   *Test 2: Caching (Idempotency).* Call process twice, ensure only 1 task ran (or verify reference equality of the Future, though with `supplyAsync` we might create a new future object if not careful, but her
-here we cache the future instance). Actually, checking if the *same* Future instance is returned is the best proof of caching.
-    *   *Test 3: Concurrency.* Use `CountDownLatch` or `CyclicBarrier`. Fire multiple threads with the same ID. Verify that the task logic (sleep) only executes once (or that the cache prevented re-execution).
-
-7.  **Refining the Implementation Details:**
-
-    *   **Bug:** `Thread.sleep` inside `supplyAsync`.
-    *   **Fix:** In Java 21, Virtual Threads are designed for this. `Executors.newVirtualThreadPerTaskExecutor()` creates an executor that spawns a virtual thread for every task.
-    *   **Map:** `ConcurrentHashMap`.
-    *   **Atomicity:** `computeIfAbsent`.
-
-    *Let's look closer at `computeIfAbsent` with `CompletableFuture`.*
-    `map.computeIfAbsent(key, k -> CompletableFuture.supplyAsync(() -> heavyWork(), executor))`
-    1. Thread A enters, computes Future A.
-    2. Thread B enters, computes Future B? No, `computeIfAbsent` handles the locking.
-    3. Wait, `computeIfAbsent` locks the bucket. It runs the mapping function.
-    4. The mapping function returns a Future.
-    5. The Future is stored.
-    6. Thread B waits for Thread A to finish the mapping function.
-    7. **Wait.** If `supplyAsync` is used, the mapping function returns *instantly*. So Thread A stores Future A. Thread B gets Future A. Perfect.
-    *However*, if `supplyAsync` is blocking (which it isn't, but the *execution* is), that's fine. The mapping function itself must be fast. `supplyAsync` is fast.
-    *One nuance:* If `supplyAsync` throws an exception *during submission* (unlikely here), it's handled. If it throws during execution, the Future completes exceptionally.
-    *One nuance:* `computeIfAbsent` can deadlock if the mapping function tries to write to the map. `supplyAsync` does not touch the map. Safe.
-
-    **Alternative for `computeIfAbsent`:** Some developers dislike `computeIfAbsent` because it blocks the lock while the function runs. If the function was blocking (synchronous call), it would lock the map bucket
-bucket for the duration of the sleep. But here, the function is `supplyAsync`, which returns a Future object immediately. So it holds the lock for microseconds. This is safe.
-
-    **Handling Interruption:** `Thread.sleep` throws `InterruptedException`. The current code wraps it in `RuntimeException`. This is acceptable, but `CompletableFuture` handles checked exceptions if we use `supply
-`supplyAsync` with a functional interface that throws? No, `supplyAsync` takes `Supplier` which cannot throw checked exceptions. So `try-catch` is necessary inside.
-
-    **Failure Handling (Retry):** If a task fails, caching the failure means the system is permanently broken for that ID. A "Production Quality" processor usually evicts failed tasks or handles exceptions. However
-However, changing the logic significantly might drift from the prompt's intent to "fix concurrency bugs". I will stick to the caching logic but acknowledge the failure behavior. To be strictly "Production Quality",
-Quality", I might add a mechanism to remove failed futures, but that adds complexity. I will focus on the Concurrency + Virtual Threads aspect.
-
-    **Wait, `shutdown`**: The executor is final. We need to make sure the class is `AutoCloseable` or has a proper shutdown, but the prompt already has `shutdown()`. I'll keep it.
-
-8.  **Structuring the Answer:**
-
-    *   **Part 1: Analysis.** Identify `HashMap` unsafety and TOCTOU race condition. Mention thread pool starvation (sleep blocking fixed threads).
-    *   **Part 2: Solution.** Java 21 Code. Use `ConcurrentHashMap`, `computeIfAbsent`, Virtual Threads.
-    *   **Part 3: Tests.** JUnit 5. Basic, Caching, Concurrency.
-    *   **Part 4: Trade-offs.** Virtual threads vs Platform threads, `computeIfAbsent` blocking behavior (minimal here), caching failures.
-
-9.  **Refining the Java 21 Code Implementation:**
-
-    ```java
-    import java.util.Map;
-    import java.util.concurrent.*;
-    import java.util.concurrent.locks.*; // Maybe not needed if using CHM methods
-
-    public class TaskProcessor {
-        // ConcurrentHashMap is thread-safe.
-        private final Map<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
-        // Virtual threads are ideal for tasks that block (like sleep or I/O).
-        private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    public class TaskProcessor implements AutoCloseable {
+        // ConcurrentHashMap is thread-safe
+        private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+        // Using a specific executor to control concurrency, preserving original intent
+        private final ExecutorService executor = Executors.newFixedThreadPool(4);
 
         public CompletableFuture<String> process(String id) {
             // computeIfAbsent is atomic.
-            // The mapping function (lambda) runs under the lock of the map entry.
-            // Since supplyAsync returns immediately, the lock is held briefly.
-            return cache.computeIfAbsent(id, key -> CompletableFuture.supplyAsync(() -> {
-                try {
-                    // Simulated work
-                    Thread.sleep(100);
-                    return "Processed: " + key;
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt(); // Restore interrupt status
-                    throw new RuntimeException("Task interrupted", e);
-                }
-            }, executor));
+            // If id exists, returns existing future.
+            // If not, executes the lambda (creating the future), puts it, and returns it.
+            return cache.computeIfAbsent(id, key -> {
+                // Create async task. This returns immediately.
+                // The heavy lifting (sleep) happens in the executor thread,
+                // NOT in the map lock thread.
+                return CompletableFuture.supplyAsync(() -> {
+                    try {
+                        Thread.sleep(100); // Simulated work
+                        return "Processed: " + id;
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt(); // Restore interrupt status
+                        throw new RuntimeException(e);
+                    }
+                }, executor);
+            });
+        }
+
+        @Override
+        public void close() throws Exception {
+            shutdown();
         }
 
         public void shutdown() {
             executor.shutdown();
+            try {
+                if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                executor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
         }
     }
     ```
-    *Self-Correction on `computeIfAbsent` and Exceptions:* If the lambda inside `computeIfAbsent` throws an exception (e.g., OutOfMemory), it propagates. But `supplyAsync` returns a Future. If the *task inside* the
-the future throws, the Future completes exceptionally. The `computeIfAbsent` will store that Future. This is correct behavior for a cache (caching the result, even if it's an error, prevents thundering herd retries
-retries).
+    *Self-Correction on `computeIfAbsent`*: Is it safe to put a `CompletableFuture` inside? Yes.
+    *Self-Correction on `Thread.sleep`*: In a real production app, blocking a thread pool thread for I/O is bad. But the prompt provides this code. I will keep the logic but maybe add a comment. Since it's Java 21,
+21, I could suggest Virtual Threads, but changing the architecture too much might deviate from "fixing" the code. I will stick to fixing the concurrency bugs primarily.
 
-    *Wait, one edge case with `computeIfAbsent`:* If `supplyAsync` throws an exception *before* returning the future (e.g. executor rejection), `computeIfAbsent` will propagate that exception and won't put anything
-anything in the map. That's acceptable.
+5.  **Developing the Tests**:
 
-    *One subtle issue with `computeIfAbsent` and `CompletableFuture`:*
-    If `supplyAsync` is used, the lambda returns a `CompletableFuture`. The `computeIfAbsent` stores that `CompletableFuture`.
-    Is it possible for the lambda to return `null`? No.
-    Is it possible for the lambda to throw? Only if executor is shut down or resources exhausted.
+    *   *Test 1: Basic functionality.* Process an ID, wait, check result.
+    *   *Test 2: Caching.* Process ID "A", Process ID "A" again. Ensure the future returned is the *same* instance (or at least resolves to the same value without re-running logic). *Correction*: `computeIfAbsent` 
+returns the same object reference if present.
+    *   *Test 3: Concurrent execution (The Stress Test).* Multiple threads calling `process` with the same ID and different IDs.
+        *   Use `CountDownLatch` or `ExecutorService` in the test.
+        *   Verify that for a specific ID, the expensive operation (sleep) only happens once (or at least the count of completed tasks matches expectations). Actually, with `computeIfAbsent`, it guarantees exactly 
+one creation.
+        *   Verify no exceptions (ConcurrentModification).
 
-    **Concurrency Test Logic:**
-    We need to prove that `Thread.sleep(100)` only happens once.
-    1. Launch 10 threads.
-    2. All call `process("same-id")`.
-    3. Measure time. If it takes ~100ms (plus overhead), it ran once. If ~1000ms, it ran 10 times.
-    4. Or use an `AtomicInteger` counter in a helper class (mocking the work), but we can't modify the inner class easily in the prompt context.
-    5. Alternative: The test class can have a static counter. But the code is provided.
-    6. Actually, checking the return value is consistent is enough? No, that doesn't prove concurrency safety of execution count.
-    7. Better approach for test: Since I am rewriting the code, I can add a static counter or use a mockable interface? The prompt asks to analyze *the following code* and provide a corrected implementation. I can'
-can't easily change the internal logic of the `process` method to add counters without changing the signature or structure too much.
-    8. However, for the *Concurrent Execution Test*, I can verify that multiple calls return the *same* Future instance (or at least, the cache is populated).
-    9. Even better: In the test, I can rely on the fact that if the race condition is fixed, the time taken shouldn't be `N * 100ms`. But since Virtual Threads might context switch fast, it's hard to measure strict
-strictly.
-    10. Let's stick to: Verify that `process(id)` returns the exact same `CompletableFuture` object reference for concurrent calls. This proves the cache hit logic is working correctly even under load.
+    *Refining Test 3*:
+    Spawn 10 threads. Each calls `process("same-id")`. All should return the *same* `CompletableFuture` instance.
+    Also spawn threads for different IDs to ensure map thread safety.
 
-10. **Final Review of the Plan:**
+6.  **Writing the Explanation of Bugs**:
 
-    *   **Bugs:**
-        1.  `HashMap` (not thread-safe).
-        2.  Race condition on `containsKey` -> `put` (TOCTOU).
-        3.  Thread pool starvation (Fixed pool + Sleep).
-        4.  Improper interrupt handling (swallowing interrupt status).
-    *   **Solution:**
-        1.  `ConcurrentHashMap`.
-        2.  `computeIfAbsent` (atomic check-and-put).
-        3.  Virtual Threads (Java 21 feature, handles blocking well).
-        4.  Proper `Thread.currentThread().interrupt()`.
-    *   **Tests:**
-        1.  Basic happy path.
-        2.  Caching check (Same instance).
-        3.  Concurrency (High thread count, verify no exceptions/cache integrity).
-    *   **Trade-offs:**
-        1.  Memory vs Speed (Caching futures consumes memory).
-        2.  Virtual Threads (Low overhead but high count, might hit GC overhead if millions of tasks, but fine for this scale).
-        3.  `computeIfAbsent` locking (minor contention).
+    *   **HashMap usage**: Not thread-safe. Concurrent writes cause data corruption or loops.
+    *   **Race Condition (Check-then-Act)**: `containsKey` then `put`. Two threads can pass the check and submit duplicate jobs.
+    *   **Interrupt Handling**: Swallowing `InterruptedException` is bad practice (should interrupt current thread), though less critical than the map issues.
+    *   **Resource Management**: `ExecutorService` needs proper lifecycle management.
 
-11. **Drafting the Response:** (Proceeding to generate output based on these steps).
-    *   *Self-Correction during drafting:* Make sure to emphasize *why* `HashMap` is bad (concurrent modification) and *why* the check-then-act is bad (duplicate execution).
-    *   *Code formatting:* Ensure imports are correct for Java 21.
+7.  **Writing the Explanation of Trade-offs**:
 
-    *(Self-Correction on Test 3)*: How to test concurrency properly?
-    Create a scenario where 100 threads hit `process("test")`.
-    Assert that `cache` contains the key.
-    Assert that the result is correct.
-    Assert that no `ConcurrentModificationException` occurred.
-    To strictly prove "only executed once" without modifying the class internals is hard in a unit test unless we use a Spy/Mock, but `CompletableFuture` is hard to mock.
-    Actually, checking that the returned Futures are the same instance is a strong indicator that the caching logic prevented re-execution (assuming the implementation is correct).
+    *   `ConcurrentHashMap` vs `synchronized` block: `CHM` has lower contention (segmented locking/stripped locking) compared to a single lock on the whole map.
+    *   `computeIfAbsent`: Atomic, but holds a lock on the map entry. Since our lambda returns immediately (creating a Future), the lock hold time is negligible.
+    *   FixedThreadPool vs VirtualThreads: FixedPool limits throughput but conserves memory. Virtual threads handle high concurrency better but change the threading model. I'll stick to FixedPool as per original co
+code but acknowledge Java 21 features.
 
-    Let's refine the "Identify bugs" section.
-    1.  **Data Race / Visibility**: `HashMap` is not thread-safe. Writes from one thread may not be visible to others, or internal structure corruption occurs.
-    2.  **TOCTOU (Time-of-Check to Time-of-Use)**: Even if the map was thread-safe, checking `containsKey` and then `put` is two separate steps. Two threads can pass the check, leading to duplicate tasks.
-    3.  **Resource Exhaustion**: `newFixedThreadPool(4)` with `Thread.sleep(100)`. If 5 requests come in, the 5th blocks waiting for a thread. With 100 requests, the queue fills up.
-    4.  **Interrupt Handling**: Catching `InterruptedException` and wrapping in `RuntimeException` loses the interrupt status of the thread. The thread should be re-interrupted.
+8.  **Final Code Polish (Java 21 specific features)**:
+    *   The prompt specifically asked for Java 21 implementation.
+    *   While `ConcurrentHashMap` works everywhere, in Java 21, `Thread.Builder` and Virtual Threads are hot. However, `TaskProcessor` looks like a component that might manage resources.
+    *   I will stick to `ConcurrentHashMap` as the core fix.
+    *   I will use `CompletableFuture` standard methods.
+    *   I will ensure the `shutdown` is robust.
+    *   *Self-Correction*: The original code catches `InterruptedException` and wraps it. In a production async task, if we sleep and get interrupted, we should probably signal the future exceptionally or stop. Wra
+Wrapping in RuntimeException is acceptable for a quick fix, but handling the interruption properly is better. I'll restore the interrupt flag.
 
-    Let's refine the Java 21 solution.
-    Use `Executors.newVirtualThreadPerTaskExecutor()`.
-    Use `ConcurrentHashMap`.
-    Use `computeIfAbsent`.
+9.  **Structuring the Response**:
+    1.  **Analysis**: List the bugs clearly.
+    2.  **Corrected Code**: Full class with comments.
+    3.  **Tests**: JUnit 5 code.
+    4.  **Trade-offs**: Discussion.
 
-    Looks solid.
+    *(Self-Correction during code writing)*: In the `computeIfAbsent` lambda, `Thread.sleep` blocks the thread running the lambda? No, `CompletableFuture.supplyAsync` hands off the work to the `executor`. The lambd
+lambda returns the `Future` immediately. So the map lock is released quickly. This is safe.
 
-    **One detail on `computeIfAbsent`**:
-    `cache.computeIfAbsent(id, k -> CompletableFuture.supplyAsync(...))`
-    If `supplyAsync` throws an exception (e.g., `RejectedExecutionException`), `computeIfAbsent` will throw that exception to the caller, and nothing is added to the map. This is actually a *good* thing (fail fast)
-fast), though it means a retry will happen next time.
+    *Wait, a subtle bug in the original logic regarding Exception Handling in Cache*:
+    If `process("id")` fails (exception in supplyAsync), the `CompletableFuture` in the cache completes exceptionally. If another thread calls `process("id")` later, `computeIfAbsent` sees the entry exists and retu
+returns the *failed* future. The caller gets an exception. This is generally acceptable (caching failure), but strictly speaking, the map entry isn't "invalidated". It's fine.
 
-    **Final check on Java 21 specific syntax**:
-    `Executors.newVirtualThreadPerTaskExecutor()` is the correct factory method.
+    *One detail on `computeIfAbsent`*: It requires the mapping function to be non-iterating. Creating a Future is non-iterating.
 
-    **Structure of the Output**:
-    1.  Bug Analysis.
-    2.  Corrected Code.
-    3.  Tests.
-    4.  Trade-offs.
+    *One detail on `shutdown`*: The original code just called `shutdown`. I will improve it to `shutdown` + `awaitTermination`.
 
-    Let's write it.
+10. **Final Review of the Plan**:
+    *   **Bugs**: HashMap thread-safety, Race condition (duplicate processing), Interrupt handling.
+    *   **Fix**: `ConcurrentHashMap.computeIfAbsent`.
+    *   **Tests**: Standard + Concurrent stress test checking object identity of the Future.
+    *   **Trade-offs**: Lock granularity, resource management.
+
+    Let's write it out.
+
+    *Refining the Test for Concurrency*:
+    To prove the race condition is fixed, we can count how many times the "expensive" operation runs.
+    We can use an `AtomicInteger` counter inside the supplier. If `computeIfAbsent` works, the counter should increment exactly once per unique ID, even under heavy concurrency.
+
+    Let's refine the Java 21 aspect. Maybe use `ExecutorService executor = Executors.newThreadPerTaskExecutor()`? No, the original code had a fixed pool of 4. Changing that changes the concurrency semantics (parall
+(parallelism limit). I should respect the original design constraint (pool of 4) but fix the safety.
+
+    **Final Code Structure**:
+    ```java
+    public class TaskProcessor implements AutoCloseable {
+        private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+        private final ExecutorService executor = Executors.newFixedThreadPool(4);
+
+        public CompletableFuture<String> process(String id) {
+             return cache.computeIfAbsent(id, k -> CompletableFuture.supplyAsync(..., executor));
+        }
+        // ... shutdown logic
+    }
+    ```
+    This looks solid.
+
+    **Double Check `computeIfAbsent` behavior with `CompletableFuture`**:
+    If Thread A calls `computeIfAbsent("X", lambda)`.
+    Thread B calls `computeIfAbsent("X", lambda)`.
+    Thread A executes lambda. Lambda calls `supplyAsync`. `supplyAsync` returns a Future immediately. Thread A puts Future in Map. Returns Future.
+    Thread B checks map. Sees Future. Returns Future.
+    Thread B's lambda is *never* executed.
+    Perfect. This solves the duplicate processing issue.
+
+    **One Edge Case**: `computeIfAbsent` can throw `NullPointerException`. `id` is String, assume non-null based on typical usage, but good to keep in mind. The prompt doesn't specify null handling, so I'll assume 
+valid inputs or throw NPE (standard map behavior).
+
+    **InterruptedException**: `Thread.sleep` throws it. Catching it and wrapping in `RuntimeException` is okay, but inside `CompletableFuture`, uncaught exceptions cause the future to fail. Wrapping it ensures it's
+it's caught by CF machinery? Actually, if `RuntimeException` is thrown, CF captures it. If `InterruptedException` is thrown, it's a checked exception, so `supplyAsync` (which takes `Supplier<String>`) cannot propag
+propagate it directly. It *must* be caught. So the original catch block is necessary syntax-wise.
+
+    **Java 21 features**:
+    Maybe use `ThreadLocalRandom`? Not needed.
+    Maybe use `var`? Good practice.
+    Maybe use `try-with-resources` in tests? Yes.
+
+    Let's generate the response.
+
+    *Self-Correction on `shutdown`*:
+    The original code had `public void shutdown()`.
+    I will keep that method signature for compatibility but improve implementation. I will also implement `AutoCloseable` for best practices.
+
+    *Concurrent Test Logic*:
+    Run 100 threads calling `process("A")`.
+    Verify that only 1 task was actually submitted to the executor (or rather, that we only get 1 result, but since the executor pool is shared, counting submissions is hard without mocking).
+    Better verification: Check that all 100 threads receive the *exact same* `CompletableFuture` instance (reference equality).
+    And verify that the result is correct.
+    Also verify no `ConcurrentModificationException` occurred (which would happen with HashMap).
+
+    Let's go.
+
+    **Structure of the Answer**:
+    1.  **Code Analysis (Bugs)**.
+    2.  **Corrected Implementation**.
+    3.  **JUnit 5 Tests**.
+    4.  **Trade-offs & Explanation**.
+
+    *Wait, one specific Java 21 thing*: `CompletableFuture` doesn't have massive changes in 21, but the ExecutorService creation does. I'll stick to `Executors.newFixedThreadPool` as it's standard and explicit, but
+but maybe add a comment about Virtual Threads. Actually, for a "Senior" response, acknowledging Virtual Threads is a plus. But since the input code specifically created a pool of 4, changing it to Virtual Threads r
+removes the concurrency limit (throttling) the developer explicitly coded. I will stick to the pool but optimize the map.
+
+    Let's refine the "Bugs" section.
+    1.  **HashMap Concurrency Issue**: `HashMap` is not thread-safe. Concurrent writes cause infinite loops during resize or data loss.
+    2.  **Race Condition (Double Processing)**: The `containsKey` check and `put` are not atomic. Two threads can both see the key is missing and both submit a job.
+    3.  **Exception Swallowing/Handling**: `InterruptedException` handling is rough.
+    4.  **Resource Leak**: `ExecutorService` isn't guaranteed to close.
+
+    Ready to write.
+
+    *One detail on the test*: `CompletableFuture` equality. `f1 == f2`.
+    If I call `process("A")` twice sequentially, I get the same object.
+    If I call it concurrently, I must get the same object.
+    I will write a test that spawns threads, collects the futures, and asserts `Set` size is 1.
+
+    *Test 3 (Concurrent)*:
+    Use a `ConcurrentHashMap<String, List<CompletableFuture<String>>>` to collect futures returned for each ID.
+    Spawn threads.
+    Check that for ID "A", all returned futures are the same instance.
+    Check that for ID "B", all returned futures are the same instance (and different from "A").
+    Check that the map didn't crash.
+
+    Okay, proceeding.
+
+    *Note on `Thread.sleep(100)`*: In the corrected code, I will keep it to match behavior, but in a real app, this is I/O.
+
+    *Note on `shutdown`*: I will add `executor.shutdownNow()` logic.
+
+    Final check of the Prompt: "Provide a corrected, production-quality Java 21 implementation."
+    I will use modern Java syntax (var, try-with-resources) and robust concurrency primitives.
+
+    Let's produce the output.
 ...done thinking.
 
 ### 1. Concurrency Bug Analysis
 
-The provided `TaskProcessor` class contains three critical concurrency bugs and one architectural flaw.
+The provided implementation contains several critical concurrency and resource management issues:
 
-**A. Thread-Safety of the Map (Data Race)**
-*   **Bug:** The cache is initialized as `new HashMap<>()`. `HashMap` is not thread-safe.
-*   **Impact:** When multiple threads access the map simultaneously (checking `containsKey` or calling `put`), it can lead to infinite loops during resizing, `ConcurrentModificationException`, or data loss (overwri
-(overwriting entries).
-
-**B. Time-of-Check to Time-of-Use (TOCTOU) Race**
-*   **Bug:** The logic `if (cache.containsKey(id))` followed by `cache.put(id, future)` is not atomic.
-*   **Impact:** If two threads call `process("123")` simultaneously, both may pass the check, create two separate `CompletableFuture` objects, and submit duplicate tasks to the executor. This leads to redundant res
-resource consumption.
-
-**C. Improper Interrupt Handling**
-*   **Bug:** Inside the lambda, `InterruptedException` is caught and wrapped in a `RuntimeException`.
-*   **Impact:** This suppresses the thread's interrupt status. The thread continues to run despite being interrupted, violating the contract of cooperative thread cancellation.
-
-**D. Resource Exhaustion (Starvation)**
-*   **Bug:** Using `Executors.newFixedThreadPool(4)` combined with a blocking `Thread.sleep(100)`.
-*   **Impact:** If more than 4 tasks are submitted, the pool threads are blocked. New tasks will queue up or be rejected, leading to system latency or failure under load.
+1.  **Non-Thread-Safe `HashMap`**: `java.util.HashMap` is not thread-safe. Concurrent modifications (reading and writing) without external synchronization can lead to infinite loops during resizing, data corruption
+corruption, or `ConcurrentModificationException`.
+2.  **Race Condition (Check-Then-Act)**: The logic `if (cache.containsKey(id))` followed by `cache.put(id, future)` is not atomic.
+    *   *Scenario*: Thread A checks for "ID1" (not found). Thread B checks for "ID1" (not found). Both threads proceed to create and submit tasks.
+    *   *Result*: Duplicate processing. "ID1" will be processed twice, wasting resources and potentially causing inconsistent results.
+3.  **Improper Resource Management**: While a `shutdown` method exists, it is not robust. It lacks `awaitTermination` or `shutdownNow` to handle scenarios where tasks do not complete or the application is forcefull
+forcefully closed. Additionally, `Thread.sleep` inside a `supplyAsync` block blocks a thread from the pool; if not handled correctly, it can lead to thread starvation.
+4.  **Interrupt Handling**: Catching `InterruptedException` and wrapping it in a `RuntimeException` is acceptable for a `CompletableFuture`, but the thread's interrupt status should ideally be restored or handled m
+more gracefully in production code.
 
 ---
 
 ### 2. Corrected Java 21 Implementation
 
-This implementation leverages **Virtual Threads** (Java 21) to handle the blocking sleep efficiently and uses `ConcurrentHashMap.computeIfAbsent` for atomic check-and-insert logic.
+This implementation utilizes `ConcurrentHashMap` for thread safety and `computeIfAbsent` to atomically handle the cache check and population.
 
 ```java
-import java.util.Map;
 import java.util.concurrent.*;
+import java.util.concurrent.locks.LockSupport;
 
-public class TaskProcessor {
-    // ConcurrentHashMap is thread-safe and handles concurrent updates.
-    private final Map<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+public class TaskProcessor implements AutoCloseable {
+    // Thread-safe map using ConcurrentHashMap
+    private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
     
-    // Java 21 Virtual Threads: Ideal for blocking tasks like sleep or I/O.
-    // Unlike platform threads, these are lightweight and managed by the JVM,
-    // preventing the thread starvation seen in the original code.
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    // Preserving the fixed pool size as per original design intent
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
 
-    /**
-     * Processes a task by ID. If a task is already in the cache (pending or completed),
-     * it returns the existing Future. Otherwise, it creates a new task atomically.
-     */
     public CompletableFuture<String> process(String id) {
-        return cache.computeIfAbsent(id, key -> CompletableFuture.supplyAsync(() -> {
-            try {
-                // Simulated heavy I/O or blocking work
-                Thread.sleep(100);
-                return "Processed: " + key;
-            } catch (InterruptedException e) {
-                // Restore interrupt status so the thread can exit gracefully
-                Thread.currentThread().interrupt();
-                throw new RuntimeException("Task interrupted", e);
-            }
-        }, executor));
+        if (id == null) {
+            throw new IllegalArgumentException("ID cannot be null");
+        }
+
+        // computeIfAbsent is atomic. It ensures that the mapping function is 
+        // executed only once per key, preventing duplicate task submission.
+        return cache.computeIfAbsent(id, key -> {
+            return CompletableFuture.supplyAsync(() -> {
+                try {
+                    // Simulated I/O or heavy computation
+                    Thread.sleep(100);
+                    return "Processed: " + key;
+                } catch (InterruptedException e) {
+                    // Restore the interrupted status
+                    Thread.currentThread().interrupt();
+                    throw new RuntimeException("Task interrupted", e);
+                }
+            }, executor);
+        });
     }
 
+    @Override
+    public void close() throws Exception {
+        shutdown();
+    }
+
+    /**
+     * Shuts down the executor, waiting for tasks to complete.
+     * If they don't complete within the timeout, they are cancelled.
+     */
     public void shutdown() {
         executor.shutdown();
+        try {
+            if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+                if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    System.err.println("Executor did not terminate");
+                }
+            }
+        } catch (InterruptedException e) {
+            executor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 }
 ```
@@ -364,14 +376,20 @@ public class TaskProcessor {
 
 ### 3. JUnit 5 Tests
 
-These tests verify functionality, caching behavior, and thread safety under concurrent load.
+These tests validate basic functionality, caching efficiency, and thread safety under concurrent load.
 
 ```java
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+import static org.junit.jupiter.api.Assertions.*;
+
 class TaskProcessorTest {
 
     private TaskProcessor processor;
@@ -387,54 +405,56 @@ class TaskProcessorTest {
     }
 
     @Test
-    @Order(1)
-    void shouldProcessTaskSuccessfully() throws Exception {
+    void testBasicProcessing() throws ExecutionException, InterruptedException {
         CompletableFuture<String> future = processor.process("test-id");
-        String result = future.get(2, TimeUnit.SECONDS);
-        Assertions.assertEquals("Processed: test-id", result);
+        String result = future.get();
+        assertEquals("Processed: test-id", result);
     }
 
     @Test
-    @Order(2)
-    void shouldCacheResultAndReturnSameFutureInstance() throws Exception {
-        CompletableFuture<String> f1 = processor.process("cache-test");
-        CompletableFuture<String> f2 = processor.process("cache-test");
+    void testCachingSameId() throws Exception {
+        // First call creates the future
+        CompletableFuture<String> future1 = processor.process("cache-test");
         
-        // Verify both calls return the exact same object reference
-        Assertions.assertSame(f1, f2);
-        Assertions.assertEquals("Processed: cache-test", f2.get());
+        // Second call should return the EXACT same future instance
+        CompletableFuture<String> future2 = processor.process("cache-test");
+
+        assertSame(future1, future2, "Cache should return the same Future instance for the same ID");
+        assertEquals("Processed: cache-test", future2.get());
     }
 
     @Test
-    @Order(3)
-    void shouldHandleConcurrentRequestsSafely() throws Exception {
-        String taskId = "concurrent-" + System.currentTimeMillis();
-        int threadCount = 10;
-        CountDownLatch startLatch = new CountDownLatch(1);
-        CountDownLatch endLatch = new CountDownLatch(threadCount);
+    void testConcurrentSafetyAndIdempotency() throws Exception {
+        int threadCount = 20;
+        ExecutorService testExecutor = Executors.newFixedThreadPool(threadCount);
+        List<Future<?>> futures = new ArrayList<>();
         
-        CompletableFuture<String> future = CompletableFuture.completedFuture(null);
+        // Set to track unique Future instances returned for "concurrent-id"
+        Set<CompletableFuture<String>> uniqueFuturesForId = ConcurrentHashMap.newKeySet();
 
-        // Launch multiple threads simultaneously to stress the map
+        // Spawn threads to call process("concurrent-id") concurrently
         for (int i = 0; i < threadCount; i++) {
-            new Thread(() -> {
-                try {
-                    startLatch.await(); // Wait for all threads to be ready
-                    future = processor.process(taskId);
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
-                } finally {
-                    endLatch.countDown();
-                }
-            }).start();
+            futures.add(testExecutor.submit(() -> {
+                CompletableFuture<String> future = processor.process("concurrent-id");
+                uniqueFuturesForId.add(future);
+                // Wait for completion to ensure no exceptions
+                future.get();
+            }));
         }
 
-        startLatch.countDown(); // Start all threads
-        endLatch.await();      // Wait for all to finish
+        // Wait for all test threads
+        for (Future<?> f : futures) {
+            f.get();
+        }
+        testExecutor.shutdown();
+        testExecutor.awaitTermination(10, TimeUnit.SECONDS);
+
+        // Verification: Despite 20 threads, there should only be ONE future instance 
+        // because computeIfAbsent ensures the task is submitted exactly once.
+        assertEquals(1, uniqueFuturesForId.size(), "Only one task should be submitted for the same ID");
         
-        // Verify the task completed successfully
-        Assertions.assertNotNull(future.get());
-        // Verify no ConcurrentModificationException was thrown
+        // Verify result is correct
+        assertEquals("Processed: concurrent-id", uniqueFuturesForId.iterator().next().get());
     }
 }
 ```
@@ -443,24 +463,37 @@ class TaskProcessorTest {
 
 ### 4. Trade-offs and Explanation
 
-1.  **`computeIfAbsent` vs `putIfAbsent`:** 
-    I used `computeIfAbsent` because the mapping function (creating the `CompletableFuture`) is extremely fast and returns immediately. This allows the map to lock briefly for the object creation. If the mapping fu
-function were slow, `putIfAbsent` would be safer, but it requires more verbose code to handle the race condition.
+**1. Atomicity via `computeIfAbsent`**
+*   **Benefit**: Replaced the manual `containsKey` -> `put` check with `ConcurrentHashMap.computeIfAbsent`. This guarantees that the lambda function (which submits the task to the executor) is executed **exactly on
+once** per key, even under heavy contention. This eliminates the race condition that caused duplicate processing.
+*   **Trade-off**: `computeIfAbsent` locks the specific bucket of the map while the mapping function runs. However, since our mapping function simply *creates* a `CompletableFuture` and returns it immediately (with
+(without waiting for the result), the lock is held for a negligible amount of time, avoiding performance bottlenecks.
 
-2.  **Virtual Threads vs Platform Threads:**
-    Virtual threads solve the original starvation bug. However, they are designed for blocking I/O. If the workload was purely CPU-intensive (no `sleep`), Platform Threads (or a standard `ForkJoinPool`) would be mo
-more appropriate.
+**2. Thread Safety of `ConcurrentHashMap`**
+*   **Benefit**: Unlike `HashMap`, `ConcurrentHashMap` allows concurrent reads and writes without throwing exceptions or corrupting data. It is optimized for high throughput.
+*   **Trade-off**: Slightly higher memory overhead and complexity compared to `HashMap`, but this is standard for production-grade multi-threaded applications.
 
-3.  **Failure Caching:**
-    If the `supplyAsync` task fails, the `CompletableFuture` completes exceptionally, and that failed future is stored in the cache. Subsequent calls to `process(id)` will return this failed future immediately. Thi
-This prevents a "thundering herd" of retries but means the system does not automatically retry failed tasks. For a production-grade system, you might add logic to remove failed futures from the cache to allow retri
-retries.
+**3. Resource Management**
+*   **Benefit**: The implementation implements `AutoCloseable` and improves the `shutdown` method to include `awaitTermination` and `shutdownNow`. This ensures that thread pool resources are not leaked if the appli
+application crashes or is restarted.
+*   **Trade-off**: Adds a bit more boilerplate code, but prevents critical resource leaks (threads/connections) in production environments.
 
-total duration:       2m14.289565492s
-load duration:        7.079196947s
+**4. Exception Handling**
+*   **Benefit**: The `InterruptedException` is caught, the interrupt status is restored (`Thread.currentThread().interrupt()`), and the exception is wrapped. This ensures that if the thread pool is shut down while 
+a task is sleeping, the failure is propagated correctly through the `CompletableFuture` rather than being silently swallowed.
+
+**Note on Java 21**: While Java 21 introduces Virtual Threads which are excellent for I/O-bound tasks (replacing the need for a fixed thread pool in some scenarios), this implementation preserves the original desig
+design constraint of a fixed thread pool (size 4) to respect the explicit concurrency limits set by the original author, while strictly fixing the safety and correctness bugs.
+
+total duration:       2m16.281832482s
+load duration:        5.760766438s
 prompt eval count:    275 token(s)
-prompt eval duration: 750.153ms
-prompt eval rate:     366.59 tokens/s
-eval count:           6104 token(s)
-eval duration:        2m6.457726s
-eval rate:            48.27 tokens/s
+prompt eval duration: 567.063ms
+prompt eval rate:     484.95 tokens/s
+eval count:           6233 token(s)
+eval duration:        2m9.950988s
+eval rate:            47.96 tokens/s
+
+=== Ollama loaded models ===
+NAME           ID              SIZE     PROCESSOR    CONTEXT    RUNNER      UNTIL   
+qwen3.6:27b    bcbdbd4bcf86    24 GB    100% GPU     131072     llamacpp    Forever    
