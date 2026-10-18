@@ -30,7 +30,6 @@ Examples:
 EOF
 }
 
-# Parse named arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -m|--model)
@@ -71,7 +70,6 @@ if [[ -z "$MODEL" ]]; then
     exit 1
 fi
 
-# Validate thinking option
 case "$THINK" in
     low|medium|high|true|false) ;;
     *)
@@ -85,11 +83,8 @@ if [[ ! -f "$BENCHMARK" ]]; then
     exit 1
 fi
 
-# Derive output filename from model
 if [[ -z "$OUTPUT" ]]; then
-    MODEL_BASE="${MODEL%%:*}"
-    OUTPUT_NAME="$(echo "$MODEL_BASE" | cut -d- -f1-2).out.txt"
-    OUTPUT="$SCRIPT_DIR/$OUTPUT_NAME"
+    OUTPUT="$SCRIPT_DIR/${MODEL//:/_}.out.txt"
 fi
 
 echo "Model:      $MODEL"
@@ -98,21 +93,44 @@ echo "Prompt:     $BENCHMARK"
 echo "Output:     $OUTPUT"
 echo
 
-# Quote values for shell execution inside script's PTY
 printf -v MODEL_QUOTED '%q' "$MODEL"
 printf -v PROMPT_QUOTED '%q' "$(cat "$BENCHMARK")"
 printf -v THINK_QUOTED '%q' "$THINK"
 
 COMMAND="myai exec ollama-gpu ollama run --verbose --think=$THINK_QUOTED --keepalive 0 $MODEL_QUOTED $PROMPT_QUOTED"
 
-# Execute inside a pseudo-terminal.
-# Preserve ANSI sequences in terminal, remove them from saved file.
+# Use a PTY to preserve Ollama's interactive signal handling.
+# Terminal: original output.
+# File: remove ANSI CSI/OSC sequences, carriage returns and spinners.
+
+ESC=$'\033'
+BEL=$'\007'
+
 script -q -e -c "$COMMAND" /dev/null 2>&1 \
-    | tee >(sed -u -E \
-        's/\x1B\[[0-9;?]*[ -/]*[@-~]//g; s/\r//g' \
-        > "$OUTPUT")
+    | tee >(
+        LC_ALL=C sed -u -E \
+            -e "s/${ESC}\][^${ESC}${BEL}]*(${ESC}\\\\|${BEL})//g" \
+            -e "s/${ESC}\[[^[:alpha:]@]*[[:alpha:]@]//g" \
+            -e "s/${ESC}\[[^[:alpha:]@]*@//g" \
+            -e "s/${ESC}[=>78]//g" \
+            -e "s/${ESC}//g" \
+            -e 's/\r//g' \
+        | sed -u -E \
+            's/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]([[:space:]]+[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏])*//g' \
+        > "$OUTPUT"
+    )
 
 EXIT_CODE=${PIPESTATUS[0]}
+
+echo
+echo "Ollama loaded models:"
+
+# Print to terminal and append to benchmark output file
+{
+    echo
+    echo "=== Ollama loaded models ==="
+    myai exec -T ollama-gpu ollama ps
+} | tee -a "$OUTPUT"
 
 echo
 echo "Benchmark finished (exit code: $EXIT_CODE)"

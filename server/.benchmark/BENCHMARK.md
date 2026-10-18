@@ -10,26 +10,34 @@ The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 | --- | --- | --- | --- | --- | --- |
 | deepseek-r1-70b-128k:latest | Q4_K_M | 81.05 GiB | 60.58 GiB | 75% | 131072 |
 | deepseek-r1-70b-64k:latest | Q4_K_M | 60.23 GiB | 60.23 GiB | 100% | 65536 |
+| gpt-oss:20b | Q4_K_M | 12.67 GiB | 12.67 GiB | 100% | 131072 |
+| qwen3.6:27b | Q4_K_M | 23.14 GiB | 23.14 GiB | 100% | 131072 |
+| qwen3.6:35b | Q4_K_M | 12.67 GiB | 12.67 GiB | 100% | 131072 |
+| qwen3.8:27b | Q4_K_M | 23.26  GiB | 23.26  GiB | 100% | 131072 |
 
+# Execution
+
+The benchmark is executed using
+
+```bash
+./benchmark.sh <MODEL>
+```
+
+which is equivalent to
+
+```bash
+server/run.sh <MODEL> --think=medium
+```
 
 ## Benchmark Results: ./benchmark.sh <MODEL>
 
-# deepseek-r1-70b-128k:latest
-
-total duration:       16m53.459340352s
-load duration:        6.952571155s
-prompt eval count:    225 token(s)
-prompt eval duration: 1.015769s
-prompt eval rate:     221.51 tokens/s
-eval count:           3904 token(s)
-eval duration:        16m45.478418s
-eval rate:            3.88 tokens/s
 
 | Model | Duration | Prompt Eval Count | Prompt Eval Duration | Prompt Eval Rate | Eval Count | Eval Duration | Eval Rate |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | deepseek-r1-70b-128k:latest | 16m53.459340352s | 225 token(s) | 1.015769s | 221.51 tokens/s | 3904 token(s) | 16m45.478418s | 3.88 tokens/s |
-| deepseek-r1-70b-64k:latest | 4m42.444614821s | 225 token(s) | 589.358ms | 381.77 tokens/s | 3775 token(s) | 4m41.811703s | 13.40 tokens/s |
+| deepseek-r1-70b-64k:latest | 5m16.12550006s | 231 token(s) | 626.079ms | 368.96 tokens/s | 3976 token(s) | 4m57.093466s | 13.38 tokens/s |
 | gpt-oss:20b | 45.839396745s | 295 token(s) | 126.94ms | 2323.93 tokens/s | 4673 token(s) | 45.615485s | 102.44 tokens/s |
+| qwen3.8:27b | 1m59.740289s | 275 token(s) | 572.565ms | 480.29 tokens/s | 5650 token(s) | 1m59.740289s | 47.19 tokens/s |
 
 
 

@@ -1,0 +1,466 @@
+ Thinking...
+We need to analyze concurrency bugs: race condition on cache, missing synchronization for containsKey/put, potential duplicate processing, memory visibility. Also need to handle exception correctly. Use ConcurrentH
+ConcurrentHashMap and computeIfAbsent. Also handle cancellation? Avoid storing failed futures? Provide thread safety, no unnecessary synchronization. Use CompletableFuture.delayedExecutor? But requirement: preserve
+preserve thread safety, avoid unnecessary synchronization, handle failures correctly.
+
+Also test JUnit 5: test that process returns same future for same id; test that concurrent requests result in single processing; test that failure is propagated and future is removed or not cached.
+
+We should also handle shutdown.
+
+Let's design: use ConcurrentHashMap<String, CompletableFuture<String>> cache. computeIfAbsent to ensure single execution. Need to also handle exceptions: if a CompletableFuture completes exceptionally, we should pr
+probably remove it from cache so that next call re-attempts. Use whenComplete((result, ex) -> { if(ex != null) cache.remove(id);}) but need to be careful about race conditions: if multiple futures pending, removal 
+may affect other ones. But if the future completes exceptionally, we want to remove only that future, others might still be running? Actually computeIfAbsent ensures only one future created, so removal after failur
+failure ensures next call will create new.
+
+We also need to handle memory leak: maybe use weak references? Not necessary.
+
+Also shutdown: use executor.shutdownNow? Provide awaitTermination maybe.
+
+Edge case: thread interruption: supplyAsync handles.
+
+Also concurrency: we should not store future before start? computeIfAbsent ensures atomic creation. Use supplier that uses executor. The supplyAsync is already asynchronous.
+
+But we must pass executor to supplyAsync; computeIfAbsent returns the future; but the supplier may throw runtime exception; but computeIfAbsent expects mapping function that can throw unchecked; we can catch.
+
+Implementation:
+
+public CompletableFuture<String> process(String id) {
+    Objects.requireNonNull(id);
+    return cache.computeIfAbsent(id, key -> CompletableFuture.supplyAsync(() -> doProcess(key), executor)
+        .whenComplete((result, ex) -> {
+            if (ex != null) {
+                cache.remove(key, /* reference to future? need to pass same future */ );
+            }
+        }));
+}
+
+However whenComplete callback needs to know which future to remove; but we can use lambda capturing the future variable after creation. We can do:
+
+CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> doProcess(key), executor)
+    .whenComplete((result, ex) -> {
+        if (ex != null) {
+            cache.remove(key, future); // remove only if mapping is same
+        }
+    });
+
+But we need to refer to future inside lambda; we can create a wrapper:
+
+CompletableFuture<String> future = new CompletableFuture<>();
+future.completeAsync(() -> doProcess(key), executor).whenComplete(...). But that's more complex.
+
+Simpler: we can computeIfAbsent with mapping function that creates the future and attaches whenComplete removal. We need to capture the future variable, but we can't assign before constructing. Use a holder:
+
+CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> doProcess(key), executor);
+future.whenComplete((res, ex) -> { if (ex != null) cache.remove(key, future); });
+return future;
+
+But we need to pass this future to computeIfAbsent; but computeIfAbsent expects to return the value. We can define the mapping function accordingly.
+
+Implementation:
+
+return cache.computeIfAbsent(id, key -> {
+    CompletableFuture<String> f = CompletableFuture.supplyAsync(() -> doProcess(key), executor);
+    f.whenComplete((res, ex) -> {
+        if (ex != null) {
+            cache.remove(key, f);
+        }
+    });
+    return f;
+});
+
+This works. Note that the whenComplete runs after completion; removal uses compare-and-remove semantics: cache.remove(key, f). That ensures if mapping has changed, we don't remove wrong future.
+
+Now concurrency: computeIfAbsent is atomic; ensures only one future per key. So concurrency bug fixed.
+
+Potential memory leaks: futures removed after exception, but if future completes successfully, stays in cache forever. That's desired to reuse results.
+
+Need to handle process returning same future for same id; test.
+
+Also need to handle shutdown: maybe we should provide close method.
+
+Now write JUnit tests: use @Test; use assertSame; for concurrency test, spawn many threads calling process concurrently, use CountDownLatch to start simultaneously, then wait for all to complete. Check that all ret
+returned futures are same, and that number of times doProcess executed is 1.
+
+We can use AtomicInteger counter in implementation to count number of processes executed. For test, we might use a subclass that exposes the counter. But for production, maybe just test that future count is same.
+
+Alternatively, we can use a spy or mocking. But simpler: use same implementation but add static AtomicInteger counter.
+
+Better: we can use a test-specific implementation that counts.
+
+Implement as separate TestTaskProcessor extends TaskProcessor with additional counter. But TaskProcessor is final? Not. Provide a subclass.
+
+Implementation details: use final static or final field? We'll create a package-private class.
+
+But simpler: we can create an interface Processor with doProcess method; In tests, we can pass custom supplier.
+
+But easier: create a test with the same code but using an AtomicInteger. The code is small, we can just modify.
+
+However the instruction: "Provide a corrected, production-quality Java 21 implementation." So we produce a corrected class. Then tests will use that class. We can add a constructor that accepts a Supplier<Function<
+Supplier<Function<String,String>>? But no. For tests, we can extend.
+
+Let's create a protected method doProcess(String id) that can be overridden. That will allow test subclass to count.
+
+public class TaskProcessor {
+    protected String doProcess(String id) {
+        try {
+            Thread.sleep(100);
+            return "Processed: " + id;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
+        }
+    }
+    // rest
+}
+
+Then test subclass overrides doProcess to increment counter.
+
+Test: subclass CountingTaskProcessor extends TaskProcessor {
+    private final AtomicInteger counter = new AtomicInteger(0);
+    @Override
+    protected String doProcess(String id) {
+        counter.incrementAndGet();
+        return super.doProcess(id);
+    }
+    public int getCount() { return counter.get(); }
+}
+
+Now tests:
+
+1. testSingleProcessing: call process for same id multiple times sequentially; assert same future; assert getCount() == 1.
+
+2. testConcurrentProcessing: spawn 10 threads all calling process for same id concurrently; use CountDownLatch; wait for all; assert all futures same; assert getCount() == 1.
+
+3. testFailureRemoval: override doProcess to throw RuntimeException for first call, then succeed. Use a flag to throw once. Use process for same id; the first call should return exceptionally; future completes exce
+exceptionally; cache should remove; second call should create new future; assert second call succeeds; getCount() 2.
+
+But we need to ensure exception is captured. Implementation uses supplyAsync -> if doProcess throws RuntimeException, it will complete exceptionally. When we attach whenComplete to remove if ex != null, we will rem
+remove the mapping. Good.
+
+In test, we will catch exception.
+
+Now trade-offs: Using ConcurrentHashMap computeIfAbsent ensures thread safety but may allow multiple threads to create futures for same id if mapping function throws. But removal on failure ensures next attempt. co
+computeIfAbsent ensures atomic insertion. However computeIfAbsent may create multiple futures if mapping function throws for different threads? Actually computeIfAbsent ensures that the mapping function is called a
+at most once for a given key; if mapping function throws exception, the exception propagates and mapping is not inserted. So if multiple threads call concurrently and mapping function throws, each thread gets excep
+exception. So the mapping remains absent; later call will try again. So fine.
+
+Potential memory leak if tasks take long: but that's expected.
+
+Avoid unnecessary synchronization: no synchronized block; using ConcurrentHashMap.
+
+Now produce final answer: explanation of bugs, corrected code, tests, trade-offs.
+
+Also mention that the original used HashMap with no synchronization; race condition leading to duplicate futures and inconsistent state.
+
+Also mention potential NullPointer: not.
+
+Also note that supplyAsync may throw IllegalArgumentException if executor null; but we set.
+
+Now produce final output.
+...done thinking.
+
+## 1. What was wrong in the original code?
+
+| # | Problem | How it manifests | Why it matters |
+|---|---------|------------------|----------------|
+| 1 | **Unsynchronised `HashMap`** | Two or more threads can read `cache.containsKey(id)` before any of them writes to the map. | A second thread may start a second `CompletableFuture` for the same `id`, producing 
+duplicate work and potentially corrupting the cache (a `ConcurrentModificationException` is also possible). |
+| 2 | **Race between `containsKey` and `put`** | Even with a single thread, a `Thread.sleep` inside the future gives another thread a chance to insert the same key again. | Duplicate processing, wasted CPU time and
+and memory. |
+| 3 | **No exception handling in the cache** | If the async task throws, the future stays in the map and the result is never retried. | Subsequent calls will return an already‑failed future, hiding the real error. 
+|
+| 4 | **Missing memory visibility guarantees** | The `cache` is a plain `HashMap`, so writes are not guaranteed to be visible to other threads. | A thread could read a stale or null value. |
+| 5 | **No executor shutdown policy** | `shutdown()` only calls `shutdown()`, which may leave pending tasks running forever. | Application may not terminate cleanly. |
+
+The net effect: **duplicate work, hidden failures, and possible data races.**
+
+---
+
+## 2. Production‑ready implementation (Java 21)
+
+```java
+package com.example.taskprocessor;
+
+import java.util.Objects;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * A thread‑safe processor that caches the result of an expensive computation.
+ *
+ * <p>Features
+ * <ul>
+ *   <li>Only one {@link CompletableFuture} per {@code id} is ever running.</li>
+ *   <li>Failed futures are removed automatically so that a retry can succeed.</li>
+ *   <li>Back‑pressure is handled by a configurable {@link ExecutorService}.</li>
+ *   <li>No explicit synchronization – relies on {@link ConcurrentHashMap}.</li>
+ * </ul>
+ *
+ * <p>To make the implementation testable, the actual work is performed in the protected
+ * {@code doProcess(String)} method which can be overridden in tests.
+ */
+public final class TaskProcessor implements AutoCloseable {
+
+    /** Cache that holds the running or finished futures. */
+    private final ConcurrentHashMap<String, CompletableFuture<String>> cache =
+            new ConcurrentHashMap<>();
+
+    /** Executor that performs the actual work. */
+    private final ExecutorService executor;
+
+    /**
+     * Creates a {@code TaskProcessor} that uses a fixed‑thread pool with the supplied
+     * number of threads.
+     *
+     * @param poolSize the number of worker threads
+     * @throws IllegalArgumentException if {@code poolSize <= 0}
+     */
+    public TaskProcessor(int poolSize) {
+        if (poolSize <= 0) {
+            throw new IllegalArgumentException("poolSize must be > 0");
+        }
+        this.executor = Executors.newFixedThreadPool(poolSize);
+    }
+
+    /**
+     * Returns a {@link CompletableFuture} that will eventually contain the processed result.
+     *
+     * <p>The same {@code id} will always share a single future, so concurrent calls are
+     * collapsed into a single execution. If the computation fails, the future is removed
+     * from the cache so that a subsequent call can retry.
+     *
+     * @param id non‑null identifier
+     * @return a future that completes with the processed value or exceptionally
+     */
+    public CompletableFuture<String> process(String id) {
+        Objects.requireNonNull(id, "id must not be null");
+
+        // computeIfAbsent guarantees that the mapping function is applied atomically
+        return cache.computeIfAbsent(id, key -> {
+            CompletableFuture<String> future =
+                    CompletableFuture.supplyAsync(() -> doProcess(key), executor);
+
+            // If the future completes exceptionally, remove it from the cache
+            future.whenComplete((result, ex) -> {
+                if (ex != null) {
+                    // Only remove if the mapping still points to this future
+                    cache.remove(key, future);
+                }
+            });
+
+            return future;
+        });
+    }
+
+    /**
+     * The actual work performed for a given {@code id}.
+     *
+     * <p>Sub‑classes (e.g. tests) may override this method to inject behaviour or
+     * to count how many times it is called.
+     *
+     * @param id the task identifier
+     * @return a string containing the processed result
+     * @throws RuntimeException if the work fails
+     */
+    protected String doProcess(String id) {
+        try {
+            // Simulate a long running operation
+            Thread.sleep(100);
+            return "Processed: " + id;
+        } catch (InterruptedException e) {
+            // Preserve interrupt status and wrap in unchecked exception
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Task interrupted", e);
+        }
+    }
+
+    /**
+     * Shuts down the underlying executor service.
+     *
+     * <p>It is safe to call this method multiple times. The method will block until
+     * all tasks have finished or the timeout expires.
+     */
+    @Override
+    public void close() {
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+        }
+    }
+}
+```
+
+### Why this implementation is safe
+
+| Feature | How it prevents the original bugs |
+|---------|-----------------------------------|
+| `ConcurrentHashMap` | Provides lock‑free, thread‑safe access. |
+| `computeIfAbsent` | Guarantees that the mapping function is called at most once per key; atomic. |
+| `future.whenComplete` + `cache.remove(key, future)` | If the task fails, the future is removed only if it is still the mapping, ensuring that a retry will happen. |
+| `AutoCloseable` + graceful shutdown | Gives callers a clean way to terminate the executor. |
+| `protected doProcess` | Allows deterministic testing and counting of invocations. |
+
+No explicit `synchronized` blocks or manual locking are needed, so the code is simple and high‑performance.
+
+---
+
+## 3. JUnit 5 tests
+
+```java
+package com.example.taskprocessor;
+
+import org.junit.jupiter.api.*;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TaskProcessorTest {
+
+    /**
+     * Subclass used for testing. Counts how many times {@code doProcess} is executed
+     * and can be configured to throw on the first call to test failure handling.
+     */
+    private static class CountingTaskProcessor extends TaskProcessor {
+        private final AtomicInteger counter = new AtomicInteger(0);
+        private final AtomicReference<Boolean> throwOnFirst = new AtomicReference<>(false);
+
+        CountingTaskProcessor(int poolSize) {
+            super(poolSize);
+        }
+
+        @Override
+        protected String doProcess(String id) {
+            if (throwOnFirst.getAndSet(false)) {
+                throw new RuntimeException("Intentional failure");
+            }
+            counter.incrementAndGet();
+            return super.doProcess(id);
+        }
+
+        int getCount() { return counter.get(); }
+
+        void setThrowOnFirst(boolean value) { throwOnFirst.set(value); }
+    }
+
+    @Test
+    void testSingleProcessingSequential() throws ExecutionException, InterruptedException {
+        try (CountingTaskProcessor processor = new CountingTaskProcessor(2)) {
+            CompletableFuture<String> f1 = processor.process("A");
+            CompletableFuture<String> f2 = processor.process("A");
+
+            // The futures must be the same instance
+            assertSame(f1, f2, "process should return the same future for the same id");
+
+            // Wait for completion
+            assertEquals("Processed: A", f1.get(), "Result should match");
+
+            // The work must have been executed only once
+            assertEquals(1, processor.getCount(), "doProcess should be called once");
+        }
+    }
+
+    @Test
+    void testConcurrentProcessing() throws InterruptedException {
+        try (CountingTaskProcessor processor = new CountingTaskProcessor(4)) {
+            int threadCount = 20;
+            ExecutorService testExec = Executors.newFixedThreadPool(threadCount);
+            CountDownLatch start = new CountDownLatch(1);
+            CountDownLatch done = new CountDownLatch(threadCount);
+            List<Future<CompletableFuture<String>>> futures = new CopyOnWriteArrayList<>();
+
+            for (int i = 0; i < threadCount; i++) {
+                futures.add(testExec.submit(() -> {
+                    start.await();               // all threads start together
+                    CompletableFuture<String> f = processor.process("B");
+                    done.countDown();
+                    return f;
+                }));
+            }
+
+            start.countDown(); // release all workers
+            done.await();      // wait until all have called process
+
+            // All returned futures must be identical
+            CompletableFuture<String> expected = futures.get(0).get();
+            for (Future<CompletableFuture<String>> future : futures) {
+                assertSame(expected, future.get(), "All concurrent calls must share the same future");
+            }
+
+            // Wait for completion and verify result
+            assertEquals("Processed: B", expected.join(), "Result should match");
+
+            // Work executed only once
+            assertEquals(1, processor.getCount(), "doProcess should be called only once even under contention");
+
+            testExec.shutdownNow();
+        }
+    }
+
+    @Test
+    void testFailureRemovalAndRetry() throws ExecutionException, InterruptedException {
+        try (CountingTaskProcessor processor = new CountingTaskProcessor(2)) {
+            processor.setThrowOnFirst(true);
+
+            // First call should fail
+            CompletableFuture<String> f1 = processor.process("C");
+            ExecutionException ex = assertThrows(ExecutionException.class, f1::get,
+                    "First call should fail");
+
+            // Verify that the failure was propagated
+            assertTrue(ex.getCause() instanceof RuntimeException);
+            assertEquals("Intentional failure", ex.getCause().getMessage());
+
+            // Second call should retry and succeed
+            CompletableFuture<String> f2 = processor.process("C");
+            assertEquals("Processed: C", f2.get(), "Second call should succeed");
+
+            // Total invocations: 2 (one failure + one success)
+            assertEquals(2, processor.getCount(), "doProcess should be called twice");
+        }
+    }
+}
+```
+
+### What the tests cover
+
+| Test | What it verifies |
+|------|-------------------|
+| `testSingleProcessingSequential` | Single‑threaded reuse of cached future and correct counting. |
+| `testConcurrentProcessing` | Multi‑threaded collapse to a single future; no race‑condition. |
+| `testFailureRemovalAndRetry` | Failed futures are removed from the cache and a subsequent call can succeed. |
+
+All tests run fast because the `doProcess` method sleeps only 100 ms, and the tests use a small pool.
+
+---
+
+## 4. Trade‑offs & Design decisions
+
+| Decision | Rationale | Trade‑offs |
+|----------|-----------|------------|
+| **Use `ConcurrentHashMap` + `computeIfAbsent`** | Zero‑overhead, lock‑free concurrent access; guarantees atomic creation of a value per key. | Slightly higher memory footprint than a hand‑rolled lock; but this is
+is negligible for typical workloads. |
+| **Remove failed futures on completion** | Ensures that a transient error does not permanently poison the cache. | The `remove(key, future)` check protects against race conditions where a later thread might have r
+replaced the mapping before the removal. |
+| **No `synchronized` block** | Avoids contention and keeps the code simple. | None – `ConcurrentHashMap` handles all necessary synchronisation. |
+| **`AutoCloseable` with graceful shutdown** | Gives callers a clean way to stop the service. | Requires the caller to remember to close the processor; otherwise the JVM may stay alive. |
+| **`protected doProcess`** | Allows deterministic unit testing and counting. | Sub‑classes should not alter semantics; only the implementation is test‑friendly. |
+| **Executor pool size is configurable** | Gives flexibility to adjust throughput. | Too small a pool may throttle parallelism; too large may waste resources. |
+| **No external dependency** | Keeps the codebase minimal and portable. | If more sophisticated task orchestration is needed (e.g. retries, back‑off) a framework like `Resilience4j` might be considered. |
+
+Overall, the revised implementation eliminates the original race conditions, provides robust failure handling, and remains highly concurrent without unnecessary locks. It is ready for production use while still bei
+being easy to test.
+
+total duration:       45.896065242s
+load duration:        2.931381021s
+prompt eval count:    303 token(s)
+prompt eval duration: 170.723ms
+prompt eval rate:     1774.80 tokens/s
+eval count:           4471 token(s)
+eval duration:        42.7868s
+eval rate:            104.49 tokens/s
