@@ -1,4 +1,4 @@
-# Benchmark prompt
+# Benchmark
 
 ## Java Coding & Reasoning Benchmark
 
@@ -12,7 +12,7 @@ The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 | deepseek-r1-70b-64k:latest | Q4_K_M | 60.23 GiB | 60.23 GiB | 100% | 65536 |
 
 
-## Benchmark Results: ollama run <MODEL> --think=medium
+## Benchmark Results: ./benchmark.sh <MODEL>
 
 # deepseek-r1-70b-128k:latest
 
