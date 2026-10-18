@@ -1,0 +1,177 @@
+ Let's analyze the code and identify potential concurrency bugs, then I'll provide a corrected implementation along with JUnit 5 tests.
+
+### Analysis of Concurrency Bugs
+
+1. **Race Condition in `cache.put(id, future)`**:
+   - Multiple threads might be checking for the presence of a key in the cache and finding it missing, then all trying to put the same key-value pair into the cache. This can lead to redundant task execution and ca
+cache inconsistencies.
+
+2. **Lack of Proper Shutdown Handling**:
+   - The `shutdown()` method only calls `executor.shutdown()` but doesn't wait for tasks to complete or handle any pending tasks. If `shutdown()` is called during a time when tasks are still running, it might not c
+clean up properly.
+
+3. **Uncontrolled Exception Propagation**:
+   - The `InterruptedException` is caught and wrapped in a `RuntimeException`, which is then thrown. This can mask the real cause of interruptions and make debugging harder.
+
+4. **Improper Cache Management**:
+   - The cache grows indefinitely. There's no mechanism to clean up completed tasks from the cache.
+
+### Corrected Implementation
+
+Here's a production-quality implementation that addresses these issues:
+
+```java
+import java.util.*;
+import java.util.concurrent.*;
+
+public class TaskProcessor {
+    private final Map<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
+    private final ScheduledExecutorService cleanupExecutor = Executors.newScheduledThreadPool(1);
+
+    public TaskProcessor() {
+        // Schedule cache cleanup every 5 minutes
+        cleanupExecutor.scheduleAtFixedRate(this::cleanupCache, 5, 5, TimeUnit.MINUTES);
+    }
+
+    public CompletableFuture<String> process(String id) {
+        CompletableFuture<String> future = cache.get(id);
+
+        if (future == null) {
+            CompletableFuture<String> newFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    Thread.sleep(100);
+                    return "Processed: " + id;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt(); // Restore interrupted status
+                    throw new RuntimeException("Thread was interrupted", e);
+                }
+            }, executor);
+
+            future = cache.putIfAbsent(id, newFuture);
+            if (future == null) {
+                future = newFuture;
+            }
+        }
+
+        return future;
+    }
+
+    private void cleanupCache() {
+        List<String> keysToRemove = new ArrayList<>();
+        for (Map.Entry<String, CompletableFuture<String>> entry : cache.entrySet()) {
+            if (entry.getValue().isDone() && !entry.getValue().isCompletedExceptionally()) {
+                keysToRemove.add(entry.getKey());
+            }
+        }
+        keysToRemove.forEach(cache::remove);
+    }
+
+    public void shutdown() {
+        executor.shutdown();
+        cleanupExecutor.shutdown();
+        try {
+            if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
+            }
+            if (!cleanupExecutor.awaitTermination(60, TimeUnit.SECONDS)) {
+                cleanupExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+            cleanupExecutor.shutdownNow();
+        }
+    }
+}
+```
+
+### JUnit 5 Tests
+
+```java
+import org.junit.jupiter.api.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+public class TaskProcessorTest {
+
+    private TaskProcessor taskProcessor;
+
+    @BeforeEach
+    public void setUp() {
+        taskProcessor = new TaskProcessor();
+    }
+
+    @AfterEach
+    public void tearDown() {
+        taskProcessor.shutdown();
+    }
+
+    @Test
+    public void testSingleTask() throws Exception {
+        CompletableFuture<String> future = taskProcessor.process("testId");
+        assertEquals("Processed: testId", future.get());
+    }
+
+    @Test
+    public void testConcurrentTask() throws Exception {
+        CompletableFuture<String> future1 = taskProcessor.process("testId");
+        CompletableFuture<String> future2 = taskProcessor.process("testId");
+
+        assertSame(future1, future2); // Both should return the same future
+
+        assertEquals("Processed: testId", future1.get());
+        assertEquals("Processed: testId", future2.get());
+    }
+
+    @Test
+    public void testConcurrentExecution() throws Exception {
+        CountDownLatch latch = new CountDownLatch(10);
+
+        for (int i = 0; i < 10; i++) {
+            CompletableFuture<String> future = taskProcessor.process("testId" + i);
+            future.thenRun(latch::countDown);
+        }
+
+        latch.await(10, TimeUnit.SECONDS);
+
+        for (int i = 0; i < 10; i++) {
+            CompletableFuture<String> future = taskProcessor.process("testId" + i);
+            assertEquals("Processed: testId" + i, future.get());
+        }
+    }
+}
+```
+
+### Explanation of Trade-offs
+
+1. **ConcurrentHashMap for Cache**:
+   - Using `ConcurrentHashMap` ensures thread-safe operations on the cache without explicit synchronization.
+   - Trade-off: Slightly higher memory overhead and more complex operations compared to `HashMap`.
+
+2. **Scheduled Cleanup**:
+   - Periodically cleaning up completed tasks from the cache prevents memory leaks.
+   - Trade-off: Additional CPU usage for the cleanup task and potential race conditions if tasks complete during cleanup.
+
+3. **Proper Shutdown Handling**:
+   - Using `awaitTermination` ensures graceful shutdown of executor services.
+   - Trade-off: Slightly more complex shutdown logic, but ensures resources are properly released.
+
+4. **Preserving Interrupted Status**:
+   - When catching `InterruptedException`, we restore the interrupted status of the current thread.
+   - Trade-off: Slightly more boilerplate code, but it helps in proper thread interruption handling.
+
+This implementation balances thread safety, performance, and resource management for a production-quality concurrent task processor.
+
+total duration:       40.58786864s
+load duration:        5.013926766s
+prompt eval count:    1476 token(s)
+prompt eval duration: 984.21ms
+prompt eval rate:     1499.68 tokens/s
+eval count:           1298 token(s)
+eval duration:        34.574323s
+eval rate:            37.54 tokens/s
+
+=== Ollama loaded models ===
+NAME            ID              SIZE     PROCESSOR    CONTEXT    RUNNER      UNTIL   
+devstral:24b    9bd74193e939    38 GB    100% GPU     131072     llamacpp    Forever    
