@@ -13,7 +13,7 @@ The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 | deepseek-r1-70b-64k:latest | Q4_K_M | 60.23 GiB | 60.23 GiB | 100% | 65536 |
 | gpt-oss:20b | Q4_K_M | 12.67 GiB | 12.67 GiB | 100% | 131072 |
 | qwen3.6:27b | Q4_K_M | 23.14 GiB | 23.14 GiB | 100% | 131072 |
-| qwen3.6:35b | Q4_K_M | 12.67 GiB | 12.67 GiB | 100% | 131072 |
+| qwen3.6:35b | Q4_K_M | 20.86 GiB | 20.86 GiB | 100% | 131072 |
 | qwen3.8:27b | Q4_K_M | 23.26  GiB | 23.26  GiB | 100% | 131072 |
 
 
@@ -38,9 +38,10 @@ server/run.sh <MODEL> --think=medium
 | Model | Duration | Prompt Eval Count | Prompt Eval Duration | Prompt Eval Rate | Eval Count | Eval Duration | Eval Rate |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | deepseek-r1-70b-128k:latest | 16m53.459340352s | 225 token(s) | 1.015769s | 221.51 tokens/s | 3904 token(s) | 16m45.478418s | 3.88 tokens/s |
-| deepseek-r1-70b-64k:latest | 5m16.12550006s | 231 token(s) | 626.079ms | 368.96 tokens/s | 3976 token(s) | 4m57.093466s | 13.38 tokens/s |
+| deepseek-r1-70b-64k:latest | 7m22.792052094s | 231 token(s) | 611.303ms | 377.88 tokens/s | 5742 token(s) | 7m10.271581s | 13.35 tokens/s |
 | gpt-oss:20b | 33.763413135s | 303 token(s) | 186.566ms | 1624.09 tokens/s | 2971 token(s) | 28.382178s | 104.68 tokens/s |
 | qwen3.8:27b | 1m50.620637216s | 275 token(s) | 759.593ms | 362.04 tokens/s | 4914 token(s) | 1m43.605094s | 47.43 tokens/s |
+| qwen3.6:35b | 48.436140827s | 275 token(s) | 193.757ms | 1419.30 tokens/s | 5185 token(s) | 41.366607s | 125.34 tokens/s |
 
 
 

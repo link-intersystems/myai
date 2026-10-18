@@ -1,83 +1,59 @@
  Thinking...
-Okay, so I need to analyze this Java code for concurrency bugs. Let me read through it carefully.
+Okay, so I'm looking at this Java code for a TaskProcessor class, and I need to analyze it for concurrency bugs. Let me try to understand what this code is doing.
 
-The class is called TaskProcessor. It has a cache which is a Map of String to CompletableFuture<String>, and an executor service with a fixed thread pool of 4. The process method checks if the id is already in the 
-cache; if so, returns it. Otherwise, it creates a new CompletableFuture, submits it to the executor, stores it in the cache, and returns it.
+The TaskProcessor has a cache which is a HashMap that maps Strings to CompletableFutures. It also has an ExecutorService with a fixed thread pool of 4 threads. The process method is supposed to take an id, check if
+if it's in the cache, and if not, create a new CompletableFuture, execute it asynchronously, and store it in the cache.
 
-Hmm, looking for concurrency issues. So, the process method is not synchronized. If two threads call process with the same id at the same time, they might both pass the containsKey check and create two futures for 
-the same id. That's bad because it could lead to multiple computations for the same task, which is inefficient. Plus, the cache might end up with multiple entries for the same id, but wait, no, because both would p
-put into the map. But since the key is the same, the second put would overwrite the first, but both futures are in progress. So when both are done, which one stays in the cache?
+Hmm, let's think about thread safety here. The cache is a regular HashMap, which is not thread-safe. So if multiple threads call process with the same id at the same time, what happens?
 
-Another thing: when the first thread does cache.put(id, future), and the second thread also does the same, but the future might not be the same. So the second future might overwrite the first, leading to a situatio
-situation where the second future is the one in the cache, but both have been executing. So when you retrieve from the cache, you might not get the same result as expected.
+Suppose two threads call process simultaneously with the same id. Both check if the cache contains the id, and since it's not there, both create a new CompletableFuture. So both will add their future to the cache. 
+Wait, but in a HashMap, the second put might overwrite the first one. But more importantly, this could lead to both futures being executed, which is not efficient. But wait, no, because each thread creates its own 
+future and puts it in the cache, but only the first one would actually complete, and the second might be added but not used? Or maybe the second future is added, but the first one was already added. Wait, actually,
+actually, the code as written allows multiple threads to create futures for the same id, leading to race conditions.
 
-Wait, more importantly, the check if (cache.containsKey(id)) is not atomic with the put operation. So in a multi-threaded scenario, two threads can both pass the if condition and proceed to create their own futures
-futures. So the cache will have the last one put, but both futures are executing. This is a race condition.
+Wait, no. Let me think again. When the first thread checks if the cache contains the id, it's not there, so it creates the future and puts it in the cache. But before the put happens, the second thread might also c
+check, since the first thread hasn't put it yet. So both threads create a future, and both put into the cache. But since HashMap is not thread-safe, this could cause a race condition where one thread's put might ov
+overwrite the other's, but more importantly, both futures would be created and perhaps both executed, which is unnecessary and could cause the same task to run multiple times.
 
-So the main issue is that the process method is not thread-safe. Multiple threads could create multiple futures for the same id, leading to redundant processing and possible cache inconsistency.
+So the first concurrency bug is that the cache is not thread-safe, leading to multiple futures being created for the same id when multiple threads call process simultaneously.
 
-How to fix this? Well, we need to make sure that only one future is created per id, even if multiple threads call process simultaneously.
+Another issue is that when a task completes exceptionally, the future in the cache might not be removed. So if a future fails, subsequent calls for the same id would still return the failed future, leading to error
+errors each time. That might be intended behavior, but maybe it's not desirable. Alternatively, perhaps the cache should be cleared if a future completes with an exception.
 
-One approach is to make the process method synchronized, but that could be too coarse-grained. Alternatively, use a thread-safe way to check and put the future in the cache.
+Wait, but the question is about concurrency bugs. So the main issues are around thread-safety of the cache.
 
-Perhaps using computeIfAbsent or similar methods, but since the cache is a HashMap, which isn't thread-safe, but in the code, it's wrapped as a regular HashMap without any synchronization. So we need to synchronize
-synchronize access around the cache.
+Also, when shutdown is called, the executor is shut down, but what about tasks that are already in progress? They should be allowed to complete, but no new tasks are accepted. However, the cache isn't being cleared
+cleared, so any pending futures would still be in the cache.
 
-Wait, in the current code, the cache is a regular HashMap, which is not thread-safe. So when multiple threads access and modify it, it could lead to race conditions and possible map corruption. So the first problem
-problem is that the cache is not thread-safe. So the map itself needs to be thread-safe, or we need to synchronize the access.
+But perhaps that's not a bug, just a design choice.
 
-Wait, let's think again. The cache is a HashMap, so it's not synchronized. So even the containsKey and get operations are not thread-safe. So two threads could interfere with each other when accessing the map. So p
-perhaps we should use a ConcurrentHashMap instead, which is designed for concurrent access.
+So the main problem is the use of HashMap in a concurrent environment without proper synchronization. To fix this, we should make the cache thread-safe. One way is to use a ConcurrentHashMap instead of a regular Ha
+HashMap. But wait, because even with a ConcurrentHashMap, the process of checking and putting is not atomic. So if two threads perform containsKey and then put, both can end up creating a future and putting it, but
+but one will overwrite the other.
 
-But even with a ConcurrentHashMap, the check and put operation in process() is not atomic. So two threads could both check if the key is absent, and both proceed to create futures and put them into the map. So the 
-problem is that the containsKey and put are not done atomically.
+To prevent that, we need to make sure that the check and the put are done atomically. So perhaps we should use the computeIfAbsent method of ConcurrentHashMap, which is atomic. That way, if the key isn't present, t
+the function computes the value, and the put happens atomically. So this would prevent multiple threads from creating the same future multiple times.
 
-So to prevent multiple threads from creating futures for the same id, we need to make the check and the put atomic. One way is to use the putIfAbsent method of ConcurrentHashMap, but since the value is a Completabl
-CompletableFuture, which is not a simple object, perhaps we can structure it differently.
+So the steps to fix:
 
-Wait, the code as written first checks if the id is present. If not, it creates a future, then puts it into the cache. So the correct way is to ensure that only one thread creates the future and puts it into the ca
-cache.
+1. Replace HashMap with ConcurrentHashMap to ensure thread safety on the map operations.
 
-So maybe the process method should be modified to use a synchronized block around the cache operations. Alternatively, use a lock around the check and put.
+2. In the process method, instead of using containsKey and get, use computeIfAbsent to atomically check if the key exists and compute the future if not.
 
-But using a synchronized method or block might have performance implications, but perhaps it's manageable.
+Wait, but computeIfAbsent would compute the value only if it's not present. So in the process method, instead of the current code, perhaps rewrite it as:
 
-Another approach is to make the process method return a CompletableFuture that is computed only once per id, regardless of concurrent calls. So we can use a thread-safe way to ensure that.
+cache.computeIfAbsent(id, k -> createFuture()). But how to structure this.
 
-Let me outline the steps for the process method:
+Wait, the current code does:
 
-1. Check if the id is in the cache. If yes, return it.
-2. If not, create a new CompletableFuture.
-3. Put it into the cache.
-4. Return the future.
+if (cache.containsKey(id)) return cache.get(id);
+else create future, put into cache, return future.
 
-The issue is that steps 1 and 3 are not atomic. So two threads can both pass step 1, create their own futures, and both put into the cache, overwriting each other.
+This is not thread-safe because another thread could have added the future after the first check.
 
-So to fix this, perhaps we can wrap steps 1 and 3 in a synchronized block, or use a Lock.
+With computeIfAbsent, we can ensure that only one future is created per id, even in the presence of concurrent calls.
 
-Another idea is to use the computeIfAbsent method of ConcurrentHashMap. Wait, but that would require that the function passed to computeIfAbsent creates the future. But the function would need to return a Completab
-CompletableFuture, and when it's called, it would create the future, but also schedule it.
-
-Wait, let's see: If we have a ConcurrentHashMap, and we do cache.computeIfAbsent(id, k -> createFuture()). But computeIfAbsent would compute the value only once, but in this case, the function passed would create a
-a new CompletableFuture each time it's called. Wait, no. computeIfAbsent is called only if the key is not present, and it's done atomically. So perhaps we can use this method.
-
-But in our case, the function to create the future would be called once per id, even if multiple threads call process simultaneously. That would solve the problem.
-
-So, perhaps changing the process method to use a ConcurrentHashMap and computeIfAbsent.
-
-Wait, but the function passed to computeIfAbsent would return a new CompletableFuture. So when computeIfAbsent is called, it would create the future and put it into the map. Then, any subsequent calls would get the
-the same future.
-
-But in our current code, the future is created and then executed (using supplyAsync). So the function inside computeIfAbsent needs to not just create the future but also trigger its computation.
-
-Wait, no. The function inside computeIfAbsent would return a CompletableFuture that is already submitted. Because in the current code, the future is created via supplyAsync, which submits it to the executor and ret
-returns a future that is pending.
-
-So, the computeIfAbsent approach would require that when the key is not present, we create the future and submit it, then put it in the map. Then, when other threads call process, they'll get the same future.
-
-But in this case, the function passed to computeIfAbsent would have to return a CompletableFuture that's already been submitted. So that would work.
-
-So perhaps we can rewrite the process method as:
+So modifying the process method:
 
 public CompletableFuture<String> process(String id) {
     return cache.computeIfAbsent(id, k -> {
@@ -93,60 +69,238 @@ public CompletableFuture<String> process(String id) {
     });
 }
 
-Wait, but computeIfAbsent takes a function that returns the value. In this case, the function returns a CompletableFuture, which is what we need.
+Wait, but wait. When computeIfAbsent is called, the function passed to it will be called only if the key is not present. It will compute the value and put it into the map. So in this case, each id will have only on
+one future, even if multiple threads call process with the same id.
 
-But wait, the function inside computeIfAbsent is called only once per id, and the returned future is stored in the cache. So any subsequent calls to process with the same id will get the same future. That would pre
-prevent multiple futures being created for the same id.
+But there's another issue: when the future completes exceptionally, it's stored in the cache, and subsequent calls will get the same failed future. So, for example, if processing id "1" fails, then any future call 
+to process("1") will return a failed future. Depending on the requirements, this might be correct behavior, but perhaps it's better to allow a retry or remove the failed future from the cache.
 
-But the problem here is that computeIfAbsent would evaluate the function and store the result only once. So the first time process is called for id "1", it creates the future, submits it, and stores it. Subsequent 
-calls return the same future.
+But since the original code does not handle this, maybe that's beyond the scope of the current task, which is to fix concurrency bugs. So perhaps that's a separate concern.
 
-This would solve the race condition because computeIfAbsent is thread-safe and ensures that only one future is created per id.
+So, the main concurrency bugs are:
 
-But wait, does this handle all cases correctly? Let's see: when two threads call process for the same id at the same time. The first thread will call computeIfAbsent, which sees that the key is not present, and exe
-executes the function, creating the future and submitting it. The second thread, which is also calling computeIfAbsent for the same key, will block until the first thread's function completes, then return the same 
-future. So both threads get the same future.
+1. The use of a non-thread-safe HashMap in a concurrent environment. Multiple threads could cause the map to be in an inconsistent state, leading to possible ConcurrentModificationExceptions or other race condition
+conditions.
 
-Yes, that should prevent multiple submissions of the same task.
+2. The check-then-act operation when checking if the id is in the cache and then adding it. This is not atomic, so multiple threads could end up creating and adding multiple futures for the same id.
 
-So using computeIfAbsent with a ConcurrentHashMap would fix the concurrency issue.
+So the corrected code should use a ConcurrentHashMap and use computeIfAbsent to atomically handle the check and add.
 
-But wait, the initial code uses a regular HashMap, which is not thread-safe. So even if we add synchronized blocks, if multiple threads are modifying it, it could cause issues. So first, the cache should be a Concu
-ConcurrentHashMap.
+Another point: when the future completes, should it be removed from the cache? Perhaps, but that's not specified here. The current code doesn't do that, so maybe that's a different issue.
 
-So, the plan is:
+Now, moving on to the shutdown method. Currently, it just calls executor.shutdown(). But according to Java best practices, after shutdown, it's better to wait for the tasks to complete, perhaps with a timeout, and 
+handle any interruptions. Also, after shutdown, the executor won't accept new tasks, so any process calls after shutdown will throw RejectedExecutionException when trying to submit to the executor.
 
-1. Change the cache to a ConcurrentHashMap.
-2. Modify the process method to use computeIfAbsent to ensure that the future is created only once per id, in a thread-safe manner.
+But in the current process method, when the executor is shut down, any new process calls will result in the CompletableFuture being completed exceptionally with a RejectedExecutionException, which is correct. Howev
+However, perhaps in the shutdown method, we should also clear the cache or handle pending futures. But maybe that's beyond the current problem.
 
-This would prevent multiple threads from creating multiple futures for the same id.
+Now, considering the JUnit 5 tests. I need to write three tests, including a concurrent execution test.
 
-Another thing to check: exception handling. In the original code, if an InterruptedException is thrown, it's wrapped in a RuntimeException. That's fine, but perhaps it's better to handle it more gracefully, but tha
-that's beyond the scope of the current problem.
+First test: basic functionality. Submit a task, wait for it to complete, check the result.
 
-Wait, but in the computeIfAbsent approach, what happens if the function passed to computeIfAbsent throws an exception? For example, if the executor is shut down, then supplyAsync might throw an exception. In that c
-case, the computeIfAbsent would throw the exception to the caller, and the cache would not have the future stored. So if a subsequent call is made for the same id, it would attempt to create the future again, which
-which is the desired behavior.
+Second test: concurrent submission. Submit the same task from multiple threads, ensure that only one future is created and all get the same result.
 
-But in our current setup, the executor is managed, and once shutdown, no more tasks are accepted. So if the process method is called after shutdown, it would throw RejectedExecutionException, which would be thrown 
-from the supplyAsync call. So the computeIfAbsent function would throw, and the cache wouldn't store the future, so the next call would try again, which would again fail. That's okay, as it's consistent with the or
-original behavior.
+Third test: error handling. Perhaps simulate an exception in the future and check that the cache correctly holds the failed future.
 
-So, the corrected code would have a ConcurrentHashMap and use computeIfAbsent.
+But let me think about how to structure these tests.
 
-So, let's outline the corrected code:
+Wait, also, when using CompletableFuture, any exceptions in the supplyAsync are wrapped into the future, which will be completed exceptionally.
 
-- Change the cache to ConcurrentHashMap.
-- In process(), return cache.computeIfAbsent(id, k -> { ... }).
+So, in the first test:
 
-Wait, but the function inside computeIfAbsent is called when the key is absent. So the code inside the function creates the future, submits it, and returns it. So when the key is present, it returns the existing fu
-future.
+@Test
+void testProcessCompletesSuccessfully() {
+    TaskProcessor processor = new TaskProcessor();
+    String id = "test";
+    CompletableFuture<String> future = processor.process(id);
+    String result = future.get();
+    assertEquals("Processed: " + id, result);
+}
 
-But wait, the function passed to computeIfAbsent returns a CompletableFuture<String>. So in the process method, it returns that.
+But this is a blocking test; using .get() is not ideal, but in test environments, it's acceptable.
 
-Another thing: in the original code, the future is stored in the cache after creation. But with computeIfAbsent, the function returns the future, which is stored in the cache. So that's correct.
+Second test: concurrent execution.
 
-So, the corrected code would be:
+We can have multiple threads calling process with the same id and check that all of them get the same future.
+
+But in terms of testing, perhaps use a CountDownLatch to wait for multiple threads to call process, then assert that the cache size is 1 for that id.
+
+Alternatively, in a concurrent test, have several threads call process with the same id, and then check that the same future is returned each time.
+
+But since computeIfAbsent ensures that only one future is created, the test should pass.
+
+Another approach: use assertSame to check that all futures are the same instance.
+
+So, the concurrent test could be:
+
+@Test
+void testConcurrentExecution() throws InterruptedException {
+    TaskProcessor processor = new TaskProcessor();
+    String id = "test";
+    int numThreads = 10;
+    CountDownLatch latch = new CountDownLatch(numThreads);
+    CompletableFuture<String>[] futures = new CompletableFuture[numThreads];
+
+    for (int i = 0; i < numThreads; i++) {
+        int finalI = i;
+        new Thread(() -> {
+            try {
+                futures[finalI] = processor.process(id);
+                latch.countDown();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }).start();
+    }
+
+    latch.await();
+
+    for (int i = 0; i < numThreads; i++) {
+        assertSame(futures[0], futures[i]);
+    }
+}
+
+Wait, but all the threads are accessing the same processor instance. Since computeIfAbsent is used, all should get the same future.
+
+Alternatively, the test can be written using JUnit's parallel execution features, but perhaps using threads manually is clearer.
+
+Third test: error handling. For example, if the future throws an exception, the cache should hold the failed future.
+
+But in the code, when a future completes exceptionally, it remains in the cache. So if process is called again, it would return the same failed future.
+
+So the test would be:
+
+@Test
+void testProcessHandlesException() {
+    TaskProcessor processor = new TaskProcessor();
+    String id = "test";
+    // Modify the future to throw an exception
+    // Wait, no, in the original code, the future is created by supplyAsync which does the sleep and returns the string.
+    So perhaps to test this, we can change the future to throw an exception.
+
+Alternatively, in a test version of the code, but perhaps in this case, it's better to modify the code under test for testing purposes, but that's not ideal. Alternatively, we can wait for the future to complete an
+and check if it's completed exceptionally.
+
+But perhaps in the original code, the future might not throw exceptions except for InterruptedException, which is wrapped into a RuntimeException. So in the test, we can cause an InterruptedException, but that's a 
+bit tricky.
+
+Alternatively, perhaps we can have a test where the task processing is set to throw an exception. Let me think.
+
+Alternatively, in the test, perhaps mock the executor to throw a RejectedExecutionException, but that may not directly test the error handling of the processing.
+
+Alternatively, perhaps in the test, process a task that throws an exception, and then check that the cache holds the failed future.
+
+Wait, in the code, the future is created as:
+
+CompletableFuture.supplyAsync(() -> {
+    try {
+        Thread.sleep(100);
+        return "Processed: " + id;
+    } catch (InterruptedException e) {
+        throw new RuntimeException(e);
+    }
+}, executor);
+
+So if during sleep, the thread is interrupted, it will throw a RuntimeException.
+
+So perhaps in the test, we can interrupt the thread, causing the future to fail.
+
+But this is a bit involved.
+
+Alternatively, perhaps in a test, after starting the future, we can immediately call shutdown on the executor, which would cause any further tasks to be rejected. Wait, but the executor is a fixed thread pool, so w
+when we shutdown, it won't execute new tasks. But in the process method, when we submit to the executor, if it's already shut down, it will throw a RejectedExecutionException, which is caught and wrapped into a Run
+RuntimeException. But wait, in the supplyAsync method, the exception is thrown when the task is submitted, which is in the process method.
+
+Wait, no. The supplyAsync is called in process, which is called by the user thread. So if the executor is shut down, the supplyAsync will immediately throw a RejectedExecutionException, which is caught by the Compl
+CompletableFuture's default exception handler, and the future will be completed exceptionally.
+
+So, in the test, if we call shutdown() on the processor, then call process, the future should be completed exceptionally.
+
+So the test can be written as:
+
+@Test
+void testShutdownCausesRejection() {
+    TaskProcessor processor = new TaskProcessor();
+    processor.shutdown();
+    String id = "test";
+    CompletableFuture<String> future = processor.process(id);
+    assertThrows(RuntimeException.class, () -> future.get());
+}
+
+Wait, but when the executor is shut down, the supplyAsync method will throw a RejectedExecutionException, which is wrapped into a RuntimeException by the code in the supplier. So the future will complete with that 
+exception.
+
+So when future.get() is called, it should throw an ExecutionException wrapping the RuntimeException.
+
+Wait, no: in the code, the supplier throws a RuntimeException when InterruptedException is caught. So when the thread is interrupted, the future is completed with that exception.
+
+But if the executor is shut down, then the supplyAsync will throw a RejectedExecutionException when trying to submit the task. However, in the CompletableFuture.supplyAsync method, the supplier is executed asynchro
+asynchronously. So if the executor is shut down, the task cannot be submitted, so the CompletableFuture will be completed with a CompletionException wrapping the RejectedExecutionException.
+
+Wait, I'm a bit confused here. Let me clarify.
+
+When you call CompletableFuture.supplyAsync(supplier, executor), and the executor is shut down, the submission to the executor will throw a RejectedExecutionException. However, the supplyAsync method catches this e
+exception and completes the future exceptionally.
+
+So in the process method, when the executor is shut down, the future returned by supplyAsync will be completed with a CompletionException due to the RejectedExecutionException.
+
+So in the test, when the processor is shut down, calling process will return a future that is already completed exceptionally.
+
+Wait, but no, because the process method is creating a new CompletableFuture each time (before the fix, but after the fix with computeIfAbsent, it's stored in the cache). So perhaps the test should call process aft
+after shutdown and expect the future to be completed with an exception.
+
+So in the testShutdownCausesRejection, the code would be:
+
+processor.shutdown();
+CompletableFuture<String> future = processor.process(id);
+assertThrows(ExecutionException.class, () -> future.get());
+
+But the exact exception type might be a CompletionException wrapping a RejectedExecutionException.
+
+Wait, the future's get() method throws ExecutionException if the computation threw an exception. The cause of that would be the CompletionException, which in turn wraps the RejectedExecutionException.
+
+So the test can assert that the future completes exceptionally with the correct cause.
+
+But perhaps for the purposes of this test, just asserting that the future completes with an exception is sufficient.
+
+So, to recap, the corrected code should:
+
+- Use a ConcurrentHashMap for the cache.
+- Use computeIfAbsent to ensure that only one future is created per id, even under concurrent access.
+- Potentially handle shutdown correctly, but that's beyond the current analysis.
+
+So now, writing the corrected code.
+
+Original code:
+
+public class TaskProcessor {
+    private final Map<String, CompletableFuture<String>> cache = new HashMap<>();
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
+
+    public CompletableFuture<String> process(String id) {
+        if (cache.containsKey(id)) {
+            return cache.get(id);
+        }
+        CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
+            try {
+                Thread.sleep(100);
+                return "Processed: " + id;
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }, executor);
+        cache.put(id, future);
+        return future;
+    }
+
+    public void shutdown() {
+        executor.shutdown();
+    }
+}
+
+Corrected code:
+
+Use ConcurrentHashMap and computeIfAbsent.
 
 public class TaskProcessor {
     private final Map<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
@@ -168,57 +322,157 @@ public class TaskProcessor {
     }
 }
 
-Wait, but wait. When computeIfAbsent calls the function, it creates the future and submits it to the executor. So the function is called, and the future is immediately submitted. So any subsequent calls to process 
-with the same id will get the same future, which is correct.
+Wait, but wait. The computeIfAbsent method in ConcurrentHashMap is thread-safe and ensures that the function is called only once per key. So if two threads call process with the same id, only one will execute the s
+supplier function, and the other will get the same future.
 
-But wait, the function inside computeIfAbsent returns a CompletableFuture. That's fine because the future is already submitted. So when the future is returned, it's already in progress.
+This should fix the concurrency issue where multiple futures are created for the same id.
 
-But in the original code, the future is stored in the cache right after creation. With computeIfAbsent, it's stored when the function returns. So that's okay.
+Additionally, the shutdown method just shuts down the executor. However, when the executor is shut down, any new tasks submitted to it will be rejected. So in the process method, any subsequent calls to process wil
+will create new futures that immediately complete with a RejectedExecutionException.
 
-So, the main correction is to use ConcurrentHashMap and computeIfAbsent.
+But perhaps in the shutdown method, we should also clear the cache, so that any further process calls would recreate the futures. However, that's a design decision. The current code doesn't do that, so perhaps it's
+it's beyond the scope of this fix.
 
-Wait, but in the original code, the future is stored in the cache before returning. So in the corrected version, the future is stored in the cache via computeIfAbsent. So both are similar.
+Another consideration: when a future completes, whether successfully or exceptionally, it's kept in the cache. So if a future fails, it remains in the cache, and subsequent calls will return the same failed future.
+future. Depending on the requirements, this might not be desirable. For example, perhaps the processor should retry failed tasks or remove them from the cache to allow reprocessing.
 
-Another point: what if the function passed to computeIfAbsent throws an exception? Then the cache won't have the key, and subsequent calls will retry. Is that acceptable? For example, if the executor is shut down, 
-then the function will throw RejectedExecutionException, which will cause computeIfAbsent to throw it, and the key won't be added to the cache. So the next call for the same id will try again, which may fail again.
-again. That's consistent with the original code, which would also throw when the executor is shut down.
+But in the context of the original code, it doesn't handle this, so perhaps that's a separate issue.
 
-So the corrected code should handle the concurrency issues.
+Now, writing the JUnit tests:
 
-Now, about tests: need to write three JUnit 5 tests, including a concurrent execution test.
+First test: basic functionality.
 
-So for tests, we can do:
+@Test
+void testProcessCompletesSuccessfully() throws InterruptedException, ExecutionException {
+    TaskProcessor processor = new TaskProcessor();
+    String id = "test";
+    CompletableFuture<String> future = processor.process(id);
+    String result = future.get();
+    assertEquals("Processed: test", result);
+}
 
-1. Single-threaded test: process an id, ensure it returns the correct value.
+Second test: concurrent execution.
 
-2. Concurrent test: have multiple threads call process with the same id, ensure all get the same future and only one task is executed.
+@Test
+void testConcurrentExecution() throws InterruptedException {
+    TaskProcessor processor = new TaskProcessor();
+    String id = "test";
+    int numThreads = 10;
+    CountDownLatch latch = new CountDownLatch(numThreads);
+    List<CompletableFuture<String>> futures = new ArrayList<>();
 
-3. Error handling test: shutdown the executor, then call process, expect exception.
+    for (int i = 0; i < numThreads; i++) {
+        int finalI = i;
+        new Thread(() -> {
+            try {
+                CompletableFuture<String> future = processor.process(id);
+                futures.add(future);
+                latch.countDown();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }).start();
+    }
 
-Now, the trade-offs: using computeIfAbsent with ConcurrentHashMap is efficient because it avoids unnecessary synchronization and ensures thread safety without locking the entire method. However, the function passed
-passed to computeIfAbsent is called each time the key is not present, which in this case is only once, so it's efficient.
+    latch.await();
 
-Another consideration: if the function passed to computeIfAbsent is computationally expensive, but in this case, it's not, as it's just creating a future and submitting it.
+    // All futures should be the same instance
+    CompletableFuture<String> first = futures.get(0);
+    for (int i = 1; i < futures.size(); i++) {
+        assertSame(first, futures.get(i));
+    }
 
-So, the main trade-off is using a more efficient thread-safe data structure (ConcurrentHashMap) and atomic operations (computeIfAbsent) to avoid the need for explicit locking, which can be more error-prone and less
-less performant.
+    // Also, check that the result is correct
+    String result = first.get();
+    assertEquals("Processed: test", result);
+}
 
-Another point: the original code does not handle the case where the future is completed exceptionally. For example, if the task throws an exception, the future is stored in the cache, and any subsequent calls will 
-get the same failed future. Depending on the requirements, this might be correct or not. If the task is idempotent and should be retried on failure, then perhaps the cache should be cleared when a future completes 
-exceptionally. But in the current problem, it's not specified, so we can leave it as is.
+Third test: error handling when executor is shut down.
 
-But perhaps for a production-quality code, we should consider handling such cases. For example, if a task fails, should we retry it when process is called again? Or should we leave it as failed. The current code re
-returns the same failed future each time, which might be correct or not depending on the use case.
+@Test
+void testShutdownCausesRejection() {
+    TaskProcessor processor = new TaskProcessor();
+    processor.shutdown();
+    String id = "test";
+    CompletableFuture<String> future = processor.process(id);
 
-But since the problem statement doesn't specify, perhaps we can leave it as is, but it's something to note.
+    assertThrows(ExecutionException.class, () -> future.get());
+    // Alternatively, check for the specific exception
+    try {
+        future.get();
+        fail("Expected an exception");
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+    } catch (ExecutionException e) {
+        // The cause should be a CompletionException wrapping RejectedExecutionException
+        assertCause(RejectedExecutionException.class, e.getCause());
+    }
+}
 
-So, in summary, the corrected code uses a ConcurrentHashMap and computeIfAbsent to ensure thread safety without unnecessary synchronization, preventing multiple futures from being created for the same id.
+But the exact exception type depends on the implementation. So perhaps in the test, it's better to check for a specific cause.
+
+Wait, the process method, when the executor is shut down, calls supplyAsync, which uses the executor. If the executor is shut down, the task can't be submitted, so the CompletableFuture will be completed with a Com
+CompletionException due to RejectedExecutionException.
+
+So in the test, future.get() should throw an ExecutionException, whose cause is a CompletionException, whose cause is RejectedExecutionException.
+
+So the test can assert that the root cause is a RejectedExecutionException.
+
+But to do that, we can use a utility method to unwrap the exceptions.
+
+Alternatively, in the test:
+
+@Test
+void testShutdownCausesRejection() {
+    TaskProcessor processor = new TaskProcessor();
+    processor.shutdown();
+    String id = "test";
+    CompletableFuture<String> future = processor.process(id);
+
+    try {
+        future.get();
+        fail("Expected an exception");
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+    } catch (ExecutionException e) {
+        Throwable cause = e.getCause();
+        assertTrue(cause instanceof CompletionException);
+        cause = cause.getCause();
+        assertTrue(cause instanceof RejectedExecutionException);
+    }
+}
+
+This way, we verify that the exception chain is correct.
+
+So, putting it all together.
+
+Now, trade-offs of the implementation:
+
+1. Using ConcurrentHashMap ensures thread safety without the overhead of full synchronization, which is more efficient.
+
+2. Using computeIfAbsent ensures that each id is processed only once, which avoids redundant processing and improves efficiency.
+
+3. By not removing completed or failed futures from the cache, the implementation is simpler but may cause memory leaks if the same ids are not reused. However, depending on the use case, this could be acceptable.
+
+4. Handling shutdown correctly by rejecting new tasks ensures that the system behaves predictably after shutdown, but the cache isn't cleared, which may or may not be desired.
+
+5. The current implementation does not handle failures by retrying or evicting failed futures from the cache. This could be a trade-off between simplicity and robustness.
+
+So, the main trade-offs are:
+
+- Efficiency and thread safety with minimal synchronization.
+- Possible memory retention of completed or failed futures.
+- Shutdown behavior that prevents new tasks but retains existing ones.
+
+Overall, the implementation is efficient and thread-safe but may require additional features for error recovery or memory management depending on the requirements.
 ...done thinking.
 
-To address the concurrency issues in the original code, we identified that the primary issue was the lack of thread safety when accessing and modifying the cache. By using a `ConcurrentHashMap` and the `computeIfAb
-`computeIfAbsent` method, we ensure that each task is processed only once, even when multiple threads request the same task simultaneously.
+To address the concurrency issues in the provided `TaskProcessor` class, we identified that the primary problems were the use of a non-thread-safe map and the lack of atomicity when checking and adding new futures.
+futures. By switching to `ConcurrentHashMap` and using `computeIfAbsent`, we ensure thread safety and atomic operations, preventing multiple futures from being created for the same task ID. 
 
-### Corrected Implementation
+Here is the corrected implementation along with the JUnit tests:
+
+### Corrected Code
 
 ```java
 import java.util.*;
@@ -234,7 +488,7 @@ public class TaskProcessor {
                 Thread.sleep(100);
                 return "Processed: " + id;
             } catch (InterruptedException e) {
-                throw new RuntimeException("Interrupted while processing " + id, e);
+                throw new RuntimeException(e);
             }
         }, executor));
     }
@@ -245,88 +499,115 @@ public class TaskProcessor {
 }
 ```
 
-### Explanation
-
-- **ConcurrentHashMap**: Replaces the original `HashMap` to provide thread-safe operations without needing external synchronization.
-- **computeIfAbsent**: Ensures that the task corresponding to each `id` is executed exactly once. This method atomically checks for the presence of the key and, if absent, computes and stores the value, preventing 
-race conditions.
-- **Exception Handling**: The exception message is enhanced to include the `id` for better debugging. If the task is interrupted, a `RuntimeException` is thrown, which propagates through the `CompletableFuture`.
-
-### JUnit 5 Tests
+### JUnit Tests
 
 ```java
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Execution;
-import org.junit.jupiter.api.parallel.Executions;
 
-@Execution(Executions.PARALLEL)
 class TaskProcessorTest {
 
-    private TaskProcessor processor;
-
-    @BeforeEach
-    void setUp() {
-        processor = new TaskProcessor();
-    }
-
-    @AfterEach
-    void tearDown() {
-        processor.shutdown();
-    }
-
     @Test
-    void processSingleTask() throws InterruptedException, ExecutionException {
+    void testProcessCompletesSuccessfully() throws InterruptedException, ExecutionException {
+        TaskProcessor processor = new TaskProcessor();
         String id = "test";
         CompletableFuture<String> future = processor.process(id);
         String result = future.get();
-        assertEquals("Processed: " + id, result);
+        assertEquals("Processed: test", result);
     }
 
     @Test
-    void processConcurrentTasks() throws InterruptedException, ExecutionException {
+    void testConcurrentExecution() throws InterruptedException {
+        TaskProcessor processor = new TaskProcessor();
         String id = "test";
         int numThreads = 10;
-        CompletableFuture<?>[] futures = new CompletableFuture[numThreads];
+        CountDownLatch latch = new CountDownLatch(numThreads);
+        CompletableFuture<String>[] futures = new CompletableFuture[numThreads];
+
         for (int i = 0; i < numThreads; i++) {
-            futures[i] = processor.process(id);
+            final int threadId = i;
+            new Thread(() -> {
+                try {
+                    futures[threadId] = processor.process(id);
+                    latch.countDown();
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }).start();
         }
-        for (Future<?> future : futures) {
-            String result = (String) future.get();
-            assertEquals("Processed: " + id, result);
+
+        latch.await();
+
+        for (int i = 0; i < numThreads; i++) {
+            assertSame(futures[0], futures[i], "All futures must be the same instance");
         }
+
+        String result = futures[0].get();
+        assertEquals("Processed: test", result);
     }
 
     @Test
-    void processAfterShutdown() {
+    void testShutdownCausesRejection() {
+        TaskProcessor processor = new TaskProcessor();
         processor.shutdown();
-        assertThrows(RejectedExecutionException.class, () -> processor.process("test"));
+        String id = "test";
+        CompletableFuture<String> future = processor.process(id);
+
+        assertThrows(ExecutionException.class, () -> {
+            try {
+                future.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        try {
+            future.get();
+            fail("Expected an exception");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            assertTrue(cause instanceof CompletionException);
+            cause = cause.getCause();
+            assertTrue(cause instanceof RejectedExecutionException);
+        }
     }
 }
 ```
 
-### Trade-offs
+### Trade-offs Explained
 
-- **Efficiency**: Using `ConcurrentHashMap` and `computeIfAbsent` minimizes synchronization overhead, making the implementation efficient under concurrent access.
-- **Code Simplicity**: The solution avoids explicit locking, making the code cleaner and less error-prone.
-- **Functionality**: Each task is guaranteed to execute once, and all concurrent requests for the same task share the same future, ensuring consistent results.
+1. **Thread Safety and Efficiency**: Using `ConcurrentHashMap` and `computeIfAbsent` ensures that the cache operations are thread-safe and efficient, avoiding unnecessary synchronization overhead.
 
-This implementation effectively balances thread safety, efficiency, and code clarity, making it suitable for production use.
+2. **Atomic Operations**: The use of `computeIfAbsent` ensures that the check for the presence of a task and the creation of a new future are atomic, preventing race conditions where multiple futures could be creat
+created for the same task ID.
 
-total duration:       5m16.12550006s
-load duration:        18.402081416s
+3. **Memory Management**: The implementation retains all created futures in the cache, which can be a memory consideration if many unique task IDs are processed. This is a trade-off between simplicity and memory us
+usage.
+
+4. **Shutdown Handling**: After shutdown, new tasks are rejected, ensuring that the system doesn't process further requests. However, existing tasks in the cache are not cleared, which may be a design choice depend
+depending on requirements.
+
+5. **Error Handling**: The implementation does not automatically retry failed tasks or remove them from the cache, which may be a consideration for systems requiring higher fault tolerance.
+
+This approach ensures thread safety and efficiency, with well-defined behavior under concurrency and shutdown scenarios, making it suitable for production environments where predictable task processing is critical.
+
+total duration:       7m22.792052094s
+load duration:        11.906272751s
 prompt eval count:    231 token(s)
-prompt eval duration: 626.079ms
-prompt eval rate:     368.96 tokens/s
-eval count:           3976 token(s)
-eval duration:        4m57.093466s
-eval rate:            13.38 tokens/s
+prompt eval duration: 611.303ms
+prompt eval rate:     377.88 tokens/s
+eval count:           5742 token(s)
+eval duration:        7m10.271581s
+eval rate:            13.35 tokens/s
+
+=== Ollama loaded models ===
+NAME                          ID              SIZE     PROCESSOR    CONTEXT    RUNNER      UNTIL   
+deepseek-r1-70b-64k:latest    9ca0343319f1    64 GB    100% GPU     65536      llamacpp    Forever    
