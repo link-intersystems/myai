@@ -1,6 +1,7 @@
 build/
 .gradle/
 .idea/
+**/*.iml
 
 # Generated at container start from settings.yml.template (has the real secret_key baked in).
 server/searxng/core-config/settings.yml
