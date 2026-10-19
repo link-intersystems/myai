@@ -33,14 +33,25 @@ server/run.sh <MODEL> --think=medium
 
 ## Benchmark Results: ./benchmark.sh <MODEL>
 
-| Model                       | Duration (HH:mm:ss,sss) | Prompt Eval Count (tokens) | Prompt Eval Duration (ms) | Prompt Eval Rate (tokens/s) | Eval Count (tokens) | Eval Duration (HH:mm:ss,sss) | Eval Rate (tokens/s) |
-|-----------------------------|------------------------:|----------------------------:|---------------------------:|-----------------------------:|---------------------:|-------------------------------:|----------------------:|
-| deepseek-r1-70b-128k:latest | 00:16:53,459 | 225 | 1015.769 | 221.51 | 3904 | 00:16:45,478 | 3.88 |
-| deepseek-r1-70b-64k:latest | 00:07:22,792 | 231 | 611.303 | 377.88 | 5742 | 00:07:10,271 | 13.35 |
-| devstral:24b | 00:00:40,588 | 1476 | 984.210 | 1499.68 | 1298 | 00:00,34,574 | 37.54 |
-| gpt-oss:20b | 00:00:33,763 | 303 | 186.566 | 1624.09 | 2971 | 00:00,28,382 | 104.68 |
-| qwen3.6:27b | 00:02:16,282 | 275 | 567.063 | 484.95 | 6233 | 00:02,09,951 | 47.96 |
-| qwen3.6:35b | 00:00:48,436 | 275 | 193.757 | 1419.30 | 5185 | 00:00,41,367 | 125.34 |
-| qwen3.8:27b | 00:01:50,621 | 275 | 759.593 | 362.04 | 4914 | 00:01,43,605 | 47.43 |
-| qwen3-coder-next:latest | 00:00:58,814 | 239 | 209.088 | 1143.06 | 2524 | 00:00,36,561 | 69.03 |
+The benchmark results are consolidated with the model comparison table in
+[myai_ollama_models.md](../myai_ollama_models.md), which also carries the
+Thinking and context information per model.
+
+The local benchmark tags map to the consolidated table as follows:
+
+| Model | Thinking | GPUs | Benchmark context | Duration (HH:mm:ss,sss) | Prompt eval (tokens) | Prompt eval duration (ms) | Prompt eval rate (tokens/s) | Eval (tokens) | Eval duration (HH:mm:ss,sss) | Eval rate (tokens/s) |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [`qwen3.6:35b`](https://ollama.com/library/qwen3.6:35b) | Yes | 1 | 128K | 00:00:48,436 | 275 | 193.757 | 1419.30 | 5185 | 00:00:41,367 | 125.34 |
+| [`qwen3.6:27b`](https://ollama.com/library/qwen3.6:27b) | Yes | 1 | 128K | 00:02:16,282 | 275 | 567.063 | 484.95 | 6233 | 00:02:09,951 | 47.96 |
+| [`qwen3.8:27b`](https://ollama.com/library/qwen3.8:27b) | Yes | 1 | 128K | 00:01:50,621 | 275 | 759.593 | 362.04 | 4914 | 00:01:43,605 | 47.43 |
+| [`qwen3-coder-next`](https://ollama.com/library/qwen3-coder-next) | No | 2 | 128K | 00:00:58,814 | 239 | 209.088 | 1143.06 | 2524 | 00:00:36,561 | 69.03 |
+| [`deepseek-r1:70b`](https://ollama.com/library/deepseek-r1:70b) | Yes | 2 | 128K | 00:16:53,459 | 225 | 1015.769 | 221.51 | 3904 | 00:16:45,478 | 3.88 |
+| [`deepseek-r1:70b`](https://ollama.com/library/deepseek-r1:70b) | Yes | 2 | 64K | 00:07:22,792 | 231 | 611.303 | 377.88 | 5742 | 00:07:10,271 | 13.35 |
+| [`gpt-oss:20b`](https://ollama.com/library/gpt-oss:20b) | Yes | 1 | 128K | 00:00:33,763 | 303 | 186.566 | 1624.09 | 2971 | 00:00:28,382 | 104.68 |
+| [`gpt-oss:120b`](https://ollama.com/library/gpt-oss:120b) | Yes | 2 + CPU | — | — | — | — | — | — | — | — |
+| [`qwen3-coder:30b`](https://ollama.com/library/qwen3-coder:30b) | No | 1 | — | — | — | — | — | — | — | — |
+| [`devstral:24b`](https://ollama.com/library/devstral:24b) | No | 1 | 128K | 00:00:40,588 | 1476 | 984.210 | 1499.68 | 1298 | 00:00:34,574 | 37.54 |
+| [`qwen2.5-coder:32b`](https://ollama.com/library/qwen2.5-coder:32b) | No | 1 | — | — | — | — | — | — | — | — |
+| [`codestral:22b`](https://ollama.com/library/codestral:22b) | No | 1 | — | — | — | — | — | — | — | — |
+
 
