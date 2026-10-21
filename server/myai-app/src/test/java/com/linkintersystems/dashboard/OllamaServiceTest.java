@@ -267,6 +267,64 @@ class OllamaServiceTest {
     }
 
     @Test
+    void openAiServersReportStrataTelemetry() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            var body = """
+                    {"object": "list", "data": [{"id": "qwen3.8-flash-next-iq3_xxs", "object": "model"}]}
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.createContext("/v1/telemetry", exchange -> {
+            var body = """
+                    {"schema_version": 1, "instance": {"state": "ready"},
+                     "model": {"id": "qwen3.8-flash-next-iq3_xxs", "loaded": true, "context": 131072},
+                     "work": {"slots_effective": 4, "active": 1, "queued": 2},
+                     "rates": {"answer_tok_s": null, "prefill_tok_s": null},
+                     "devices": [{"index": 0, "name": "AMD Radeon", "mem_used": 34060738560,
+                                  "mem_total": 34208743424, "util": 3, "temp": 39.0, "power": 17.0}],
+                     "ram": {"used": 57481687040, "total": 63850950656},
+                     "recent": [{"output_tokens": 108, "decode_ms": 1379.8}],
+                     "totals": {"requests": 2, "output_tokens": 109}}
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            var strata = new DashboardProperties.Server("strata",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null,
+                    DashboardProperties.Api.OPENAI);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(strata)),
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
+
+            var status = service.snapshot().getFirst();
+
+            assertEquals(131072, status.models().getFirst().context());
+            var telemetry = status.telemetry();
+            assertEquals("ready", telemetry.state());
+            assertEquals(1, telemetry.active());
+            assertEquals(4, telemetry.slots());
+            assertEquals(2, telemetry.queued());
+            assertEquals("78.3 tok/s", telemetry.getLastSpeedLabel());
+            assertEquals("53.53 GiB / 59.47 GiB", telemetry.getRamLabel());
+            var gpu = telemetry.devices().getFirst();
+            assertEquals("AMD Radeon", gpu.name());
+            assertEquals("31.72 GiB / 31.86 GiB", gpu.getMemoryLabel());
+            assertEquals(3, gpu.util());
+            assertEquals("31.72 GiB", status.getVram());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void openAiServersListTheirModelsFromV1ModelsWithTheToken() throws Exception {
         var authorization = new java.util.concurrent.atomic.AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -300,6 +358,7 @@ class OllamaServiceTest {
             var available = status.available().getFirst();
             assertEquals("qwen3.8-flash-next", available.name());
             assertTrue(available.loaded());
+            assertNull(status.telemetry());
             var refused = assertThrows(IllegalArgumentException.class, () -> service.pull("strata", "other"));
             assertEquals("strata is not an Ollama server", refused.getMessage());
         } finally {

@@ -314,9 +314,14 @@ public class OllamaService {
         });
     }
 
-    /** An OpenAI-compatible server serves the models it lists, so they count as installed and loaded. */
+    /**
+     * An OpenAI-compatible server serves the models it lists, so they count as installed and loaded. Strata also
+     * reports {@code /v1/telemetry}; servers without it just have no telemetry.
+     */
     private CompletableFuture<ServerStatus> fetchOpenAi(DashboardProperties.Server server) {
-        return get(server, "/v1/models").thenApply(response -> {
+        var listed = get(server, "/v1/models");
+        var reported = get(server, "/v1/telemetry");
+        return listed.thenCombine(reported, (response, telemetryResponse) -> {
             if (response.error() != null) {
                 return status(server, List.of(), response.error(), List.of(), null);
             }
@@ -326,14 +331,44 @@ public class OllamaService {
             } catch (Exception e) {
                 return status(server, List.of(), "Invalid server response", List.of(), null);
             }
+            var telemetry = telemetryResponse.error() == null ? parseTelemetry(telemetryResponse.body()) : null;
+            // The telemetry's context belongs to its model; with a single model the names may still differ.
             var models = names.stream()
-                    .map(name -> new LoadedModel(name, 0, 0, 0, "—", "—", "—", null))
+                    .map(name -> new LoadedModel(name, 0, 0, telemetry != null
+                            && (names.size() == 1 || name.equals(telemetry.model())) ? telemetry.context() : 0,
+                            "—", "—", "—", null))
                     .toList();
             var available = names.stream()
                     .map(name -> new AvailableModel(name, 0, "—", "—", "—", true, false, null, null))
                     .toList();
-            return status(server, models, null, available, null);
+            return status(server, models, null, available, null, telemetry);
         });
+    }
+
+    /** Strata's {@code /v1/telemetry}, or null when it is not valid telemetry. Missing numbers are 0. */
+    private Telemetry parseTelemetry(String json) {
+        try {
+            JsonNode body = mapper.readTree(json);
+            if (body == null || !body.isObject() || !body.path("model").isObject()) return null;
+            List<Device> devices = new ArrayList<>();
+            for (JsonNode d : body.path("devices")) {
+                devices.add(new Device(d.path("name").asText("GPU " + d.path("index").asInt(devices.size())),
+                        d.path("mem_used").asLong(), d.path("mem_total").asLong(), d.path("util").asInt(),
+                        d.path("temp").asDouble(), d.path("power").asDouble()));
+            }
+            var work = body.path("work");
+            var last = body.path("recent").path(0);
+            double decodeMs = last.path("decode_ms").asDouble();
+            double lastTokS = decodeMs > 0 ? last.path("output_tokens").asLong() * 1000.0 / decodeMs : 0;
+            return new Telemetry(body.path("instance").path("state").asText("—"),
+                    body.path("model").path("id").asText(null), body.path("model").path("context").asLong(),
+                    work.path("active").asInt(), work.path("slots_effective").asInt(), work.path("queued").asInt(),
+                    lastTokS, body.path("ram").path("used").asLong(), body.path("ram").path("total").asLong(),
+                    body.path("totals").path("requests").asLong(), body.path("totals").path("output_tokens").asLong(),
+                    List.copyOf(devices));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private List<String> parseOpenAiModels(String json) throws Exception {
@@ -403,8 +438,13 @@ public class OllamaService {
 
     private ServerStatus status(DashboardProperties.Server server, List<LoadedModel> models, String error,
                                 List<AvailableModel> available, String availableError) {
+        return status(server, models, error, available, availableError, null);
+    }
+
+    private ServerStatus status(DashboardProperties.Server server, List<LoadedModel> models, String error,
+                                List<AvailableModel> available, String availableError, Telemetry telemetry) {
         return new ServerStatus(server.name(), server.url().toString(), server.api(), models, error,
-                Instant.now().toString(), available, availableError, pulls(server));
+                Instant.now().toString(), available, availableError, pulls(server), telemetry);
     }
 
     private record Response(String body, String error) {
@@ -412,13 +452,21 @@ public class OllamaService {
 
     public record ServerStatus(String name, String url, DashboardProperties.Api api, List<LoadedModel> models,
                                String error, String checkedAt, List<AvailableModel> available, String availableError,
-                               List<PullStatus> pulls) {
-        /** Only Ollama servers report memory use and can pull, load, stop and delete models. */
+                               List<PullStatus> pulls, Telemetry telemetry) {
+        /** Only Ollama servers can pull, load, stop and delete models. */
         public boolean isOllama() {
             return api == DashboardProperties.Api.OLLAMA;
         }
 
+        /** Whether a VRAM figure is known: Ollama reports it per model, Strata per GPU in its telemetry. */
+        public boolean isVramReported() {
+            return isOllama() || telemetry != null;
+        }
+
         public String getVram() {
+            if (telemetry != null) {
+                return gib(telemetry.devices().stream().mapToLong(Device::memUsed).sum());
+            }
             return gib(models.stream().mapToLong(LoadedModel::vram).sum());
         }
     }
@@ -442,6 +490,33 @@ public class OllamaService {
                                  boolean loaded, boolean loading, String loadError, String libraryUrl) {
         public String getSizeLabel() {
             return size > 0 ? gib(size) : "—";
+        }
+    }
+
+    /** What Strata reports about its engine; {@code lastTokS} is the answer speed of the latest request. */
+    public record Telemetry(String state, String model, long context, int active, int slots, int queued,
+                            double lastTokS, long ramUsed, long ramTotal, long requests, long outputTokens,
+                            List<Device> devices) {
+        public String getLastSpeedLabel() {
+            return lastTokS > 0 ? String.format(Locale.ROOT, "%.1f tok/s", lastTokS) : "—";
+        }
+
+        public String getRamLabel() {
+            return ramTotal > 0 ? gib(ramUsed) + " / " + gib(ramTotal) : "—";
+        }
+    }
+
+    public record Device(String name, long memUsed, long memTotal, int util, double temp, double power) {
+        public String getMemoryLabel() {
+            return memTotal > 0 ? gib(memUsed) + " / " + gib(memTotal) : "—";
+        }
+
+        public String getTempLabel() {
+            return temp > 0 ? String.format(Locale.ROOT, "%.0f °C", temp) : "—";
+        }
+
+        public String getPowerLabel() {
+            return power > 0 ? String.format(Locale.ROOT, "%.0f W", power) : "—";
         }
     }
 

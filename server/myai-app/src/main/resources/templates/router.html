@@ -6,6 +6,8 @@
     <title>Ollama · Router</title>
     <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
     <script defer th:src="@{/router.js}" src="/router.js"></script>
+    <!-- Installed models per server (null: unknown), for the model dropdown of a route whose server changes. -->
+    <script id="models-by-server" type="application/json" th:inline="javascript">/*[[${modelsByServer}]]*/ {}</script>
 </head>
 <body th:attr="data-config-url=@{/api/router-config},data-state-url=@{/api/router-state}">
 <header>
@@ -30,14 +32,26 @@
                     <option th:each="name : ${serverNames}" th:value="${name}" th:text="${name}"
                             th:selected="${name == state.bypassServer}"></option>
                 </select>
-                <span>; clients see and choose its models</span></label>
+                <span>with model</span>
+                <th:block th:with="bypassModels=${modelsByServer[state.bypassServer != null ? state.bypassServer : serverNames[0]]}">
+                    <select name="bypassModel" th:if="${bypassModels != null}">
+                        <option value="" th:selected="${state.bypassModel == null}">CLIENT</option>
+                        <option th:if="${state.bypassModel != null and !#lists.contains(bypassModels, state.bypassModel)}"
+                                th:value="${state.bypassModel}" th:text="${state.bypassModel + ' (not installed)'}" selected></option>
+                        <option th:each="m : ${bypassModels}" th:value="${m}" th:text="${m}"
+                                th:selected="${m == state.bypassModel}"></option>
+                    </select>
+                    <input name="bypassModel" th:if="${bypassModels == null}" maxlength="200" placeholder="CLIENT"
+                           th:value="${state.bypassModel}" aria-label="Model (empty: CLIENT)">
+                </th:block>
+                <span>; with CLIENT, clients see and choose its models</span></label>
         </fieldset>
         <p id="router-source" th:text="${saved} ? 'Saved configuration, used by the router.'
             : 'Nothing saved yet: the router uses its built-in defaults. These are suggested starting values.'"></p>
         <p class="error" th:if="${loadError}">The saved configuration could not be read
             (<span th:text="${loadError}"></span>). Showing the defaults instead; saving replaces the file.</p>
-        <p class="error" th:if="${routeModels == null or classifierModels == null}">The installed models could not be
-            read from the Ollama server, so model names are free text and are not checked.</p>
+        <p class="error" th:if="${modelsByServer[modelServer] == null or classifierModels == null}">The installed
+            models could not be read from a server, so its model names are free text and are not checked.</p>
 
         <div class="router-split">
             <div>
@@ -88,8 +102,14 @@
         <label class="field">Route name
             <input name="name" required pattern="[A-Za-z0-9_\-]{1,40}" th:value="${route?.name}">
         </label>
+        <label class="field">Server
+            <select name="server" required>
+                <option th:each="name : ${modelsByServer.keySet()}" th:value="${name}" th:text="${name}"
+                        th:selected="${name == (route?.server ?: modelServer)}"></option>
+            </select>
+        </label>
         <label class="field">Model
-            <select th:replace="~{:: modelField('model', ${route?.model}, ${routeModels})}"></select>
+            <select th:replace="~{:: modelField('model', ${route?.model}, ${modelsByServer[route?.server ?: modelServer]})}"></select>
         </label>
         <label class="field">Condition: when should the classifier pick this route?
             <textarea name="condition" required maxlength="2000" th:text="${route?.condition}"></textarea>

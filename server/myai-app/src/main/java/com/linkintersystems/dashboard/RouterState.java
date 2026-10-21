@@ -4,13 +4,19 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /**
  * How the router treats requests. Enabled: the classifier picks a route. Disabled: every request goes to the
- * default route. Bypassed: every request is forwarded unchanged to {@code bypassServer}, a {@code dashboard.servers} entry.
+ * default route. Bypassed: every request is forwarded unchanged to {@code bypassServer}, a {@code dashboard.servers}
+ * entry, except that a {@code bypassModel} replaces the request's model; without one (CLIENT) the client chooses.
  */
-public record RouterState(@NotNull Mode mode, String bypassServer) {
-    public static final RouterState ENABLED = new RouterState(Mode.ENABLED, null);
+public record RouterState(@NotNull Mode mode, String bypassServer, @Size(max = 200) String bypassModel) {
+    public static final RouterState ENABLED = new RouterState(Mode.ENABLED, null, null);
+
+    public RouterState {
+        bypassModel = bypassModel == null || bypassModel.isBlank() ? null : bypassModel;
+    }
 
     public enum Mode {
         @JsonProperty("enabled") ENABLED,

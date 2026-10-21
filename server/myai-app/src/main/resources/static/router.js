@@ -10,6 +10,7 @@
     const mode = document.getElementById('router-mode');
 
     const field = (panel, name) => panel.querySelector(`[name=${name}]`);
+    const modelsByServer = JSON.parse(document.getElementById('models-by-server').textContent);
     const rows = () => [...routes.querySelectorAll('.route')];
 
     // The panel shown on the right; the list on the left mirrors the panels.
@@ -41,7 +42,7 @@
         rows().forEach(row => entry(
             row,
             field(row, 'name').value.trim() || '(new route)',
-            `→ ${field(row, 'model').value || 'no model'}`,
+            `→ ${field(row, 'model').value || 'no model'} @ ${field(row, 'server').value}`,
             field(row, 'defaultRoute').checked
         ));
         [classifier, ...rows()].forEach(panel => panel.classList.toggle('active', panel === active));
@@ -63,7 +64,8 @@
             routes: rows().map(row => ({
                 name: field(row, 'name').value.trim(),
                 model: field(row, 'model').value.trim(),
-                condition: field(row, 'condition').value.trim()
+                condition: field(row, 'condition').value.trim(),
+                server: field(row, 'server').value
             }))
         };
     }
@@ -100,10 +102,34 @@
     // Saved on its own, independently of Save: it does not touch the routes.
     let savedMode = new FormData(form).get('mode');
     let savedServer = form.bypassServer.value;
+    let savedModel = form.bypassModel.value;
+
+    // The bypass model: CLIENT (empty, the client's choice) or one of the target server's models.
+    function bypassModelField(installed) {
+        if (!installed) {
+            const input = document.createElement('input');
+            Object.assign(input, { name: 'bypassModel', maxLength: 200, placeholder: 'CLIENT' });
+            input.setAttribute('aria-label', 'Model (empty: CLIENT)');
+            return input;
+        }
+        const select = document.createElement('select');
+        select.name = 'bypassModel';
+        select.append(new Option('CLIENT', '', true, true));
+        installed.forEach(m => select.append(new Option(m, m)));
+        return select;
+    }
 
     mode.addEventListener('change', async event => {
         event.stopPropagation();
-        const state = { mode: new FormData(form).get('mode'), bypassServer: form.bypassServer.value };
+        // Another server has other models: start over with CLIENT.
+        if (event.target.name === 'bypassServer') {
+            form.bypassModel.replaceWith(bypassModelField(modelsByServer[form.bypassServer.value]));
+        }
+        const state = {
+            mode: new FormData(form).get('mode'),
+            bypassServer: form.bypassServer.value,
+            bypassModel: form.bypassModel.value.trim() || null
+        };
 
         try {
             const response = await fetch(stateUrl, {
@@ -116,14 +142,41 @@
             form.classList.add(`router-${state.mode}`);
             savedMode = state.mode;
             savedServer = state.bypassServer;
+            savedModel = form.bypassModel.value;
             status.textContent = state.mode === 'bypassed'
-                ? `Router bypassed to ${state.bypassServer}` : `Router ${state.mode}`;
+                ? `Router bypassed to ${state.bypassServer}, model ${state.bypassModel || 'CLIENT'}`
+                : `Router ${state.mode}`;
             showEndpoint();
         } catch (e) {
             form.querySelector(`[name=mode][value=${savedMode}]`).checked = true;
-            form.bypassServer.value = savedServer;
+            if (form.bypassServer.value !== savedServer) {
+                form.bypassServer.value = savedServer;
+                form.bypassModel.replaceWith(bypassModelField(modelsByServer[savedServer]));
+            }
+            form.bypassModel.value = savedModel;
             status.textContent = `Switching failed: ${e.message}`;
         }
+    });
+
+    // Like the page's modelField fragment: a dropdown of the server's models, free text when they are unknown.
+    function modelField(value, installed) {
+        if (!installed) {
+            const input = document.createElement('input');
+            Object.assign(input, { name: 'model', required: true, maxLength: 200, value: value || '' });
+            return input;
+        }
+        const select = document.createElement('select');
+        Object.assign(select, { name: 'model', required: true });
+        const keep = installed.includes(value) ? value : '';
+        select.append(new Option('Choose a model…', '', !keep, !keep));
+        installed.forEach(m => select.append(new Option(m, m, m === keep, m === keep)));
+        return select;
+    }
+
+    routes.addEventListener('change', event => {
+        if (event.target.name !== 'server') return;
+        const model = field(event.target.closest('.route'), 'model');
+        model.replaceWith(modelField(model.value, modelsByServer[event.target.value]));
     });
 
     form.addEventListener('input', render);

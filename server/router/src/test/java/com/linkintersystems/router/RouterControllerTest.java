@@ -301,4 +301,77 @@ class RouterControllerTest {
 
         assertEquals("default", json(send("GET", "/health", null).body()).path("config_source").asText());
     }
+
+    @Test
+    void routesToTheRoutesOwnServerWithItsToken() throws Exception {
+        fake.stub("GET", CONFIG, APP_CONFIG.replace("\"model\": \"big-model\",",
+                "\"model\": \"big-model\", \"server\": \"Strata\", \"url\": \"" + fake.url("/strata") + "/\", \"token\": \"secret\","));
+        stubModels("big");
+        fake.stub("POST", "/strata/v1/messages", "{\"ok\": true}");
+        fake.stub("POST", "/strata/v1/chat/completions", "{\"ok\": true}");
+
+        assertEquals(200, send("POST", "/v1/messages", REQUEST).statusCode());
+        assertEquals(200, send("POST", "/v1/chat/completions", REQUEST).statusCode());
+
+        assertTrue(fake.calls("POST", MESSAGES).isEmpty());
+        assertEquals("big-model", sent("/strata/v1/messages").path("model").asText());
+        var call = fake.last("POST", "/strata/v1/messages");
+        assertEquals("Bearer secret", call.header("authorization"));
+        assertEquals("secret", call.header("x-api-key"));
+        assertEquals("Bearer secret", fake.last("POST", "/strata/v1/chat/completions").header("authorization"));
+    }
+
+    @Test
+    void routesWithoutAServerGoToTheMainOllama() throws Exception {
+        fake.stub("GET", CONFIG, APP_CONFIG.replace("\"model\": \"big-model\",",
+                "\"model\": \"big-model\", \"server\": \"Strata\", \"url\": \"" + fake.url("/strata") + "\","));
+        stubModels("small");
+
+        assertEquals(200, send("POST", "/v1/messages", REQUEST).statusCode());
+
+        assertEquals("small-model", sent(MESSAGES).path("model").asText());
+        assertEquals("ollama", fake.last("POST", MESSAGES).header("x-api-key"));
+    }
+
+    @Test
+    void routeWithAnInvalidUrlFallsBackToDefaults() throws Exception {
+        fake.stub("GET", CONFIG, APP_CONFIG.replace("\"model\": \"big-model\",",
+                "\"model\": \"big-model\", \"url\": \"ftp://x\","));
+
+        assertEquals("default", json(send("GET", "/health", null).body()).path("config_source").asText());
+    }
+
+    @Test
+    void bypassWithATokenReplacesTheClientsKey() throws Exception {
+        fake.stub("GET", CONFIG, "{\"bypass\": {\"server\": \"Strata\", \"url\": \"" + fake.url("/bypass")
+                + "\", \"token\": \"secret\"}}");
+        fake.stub("POST", "/bypass/v1/messages", "{\"ok\": true}");
+
+        send("POST", "/v1/messages", REQUEST, "x-api-key", "client-key", "Authorization", "Bearer client");
+
+        var call = fake.last("POST", "/bypass/v1/messages");
+        assertEquals("Bearer secret", call.header("authorization"));
+        assertEquals("secret", call.header("x-api-key"));
+    }
+
+    @Test
+    void bypassWithAModelReplacesTheClientsModel() throws Exception {
+        fake.stub("GET", CONFIG, "{\"bypass\": {\"server\": \"Strata\", \"url\": \"" + fake.url("/bypass")
+                + "\", \"model\": \"qwen3.8\"}}");
+        fake.stub("POST", "/bypass/v1/messages", "{\"ok\": true}");
+        fake.stub("POST", "/bypass/api/show", "{\"ok\": true}");
+        fake.stub("GET", "/bypass/api/tags", "{\"models\": []}");
+
+        send("POST", "/v1/messages", REQUEST);
+        send("POST", "/api/show", "{\"name\": \"x\"}");
+        send("GET", "/api/tags", null);
+
+        var forwarded = sent("/bypass/v1/messages");
+        assertEquals("qwen3.8", forwarded.path("model").asText());
+        assertEquals("Fix the bug", forwarded.at("/messages/0/content").asText());
+        // Bodies without a model are passed on as they are.
+        assertEquals(json("{\"name\": \"x\"}"), sent("/bypass/api/show"));
+        assertEquals("", fake.last("GET", "/bypass/api/tags").body());
+        assertEquals("qwen3.8", json(send("GET", "/health", null).body()).at("/bypass/model").asText());
+    }
 }

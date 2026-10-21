@@ -49,7 +49,7 @@
         <p class="error" th:if="${server.error != null}" th:text="${server.error}"></p>
         <div th:if="${server.error == null}"><p class="summary"><strong
                 th:text="${#lists.size(server.models)}"></strong> loaded · <strong
-                th:text="${#lists.size(server.available)}"></strong> available<th:block th:if="${server.ollama}"> · <strong
+                th:text="${#lists.size(server.available)}"></strong> available<th:block th:if="${server.vramReported}"> · <strong
                 th:text="${server.vram}"></strong> reported VRAM</th:block></p>
             <form class="pull-form" th:if="${server.ollama}" th:attr="data-server=${server.name}">
                 <input name="model" required aria-label="Model to pull" placeholder="e.g. qwen3-coder:30b"
@@ -94,6 +94,37 @@
                     </tr>
                     </tbody>
                 </table>
+            </div>
+            <div class="telemetry" th:if="${server.telemetry != null}" th:with="t=${server.telemetry}">
+                <h3>Telemetry</h3>
+                <p class="summary">Engine <strong th:text="${t.state}"></strong> · <strong
+                        th:text="${t.active + ' / ' + t.slots}"></strong> slots busy · <strong
+                        th:text="${t.queued}"></strong> queued · last answer <strong
+                        th:text="${t.lastSpeedLabel}"></strong> · RAM <strong th:text="${t.ramLabel}"></strong> · <strong
+                        th:text="${t.requests}"></strong> requests, <strong th:text="${t.outputTokens}"></strong>
+                    tokens since start</p>
+                <div class="table-scroll" th:unless="${#lists.isEmpty(t.devices)}">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>GPU</th>
+                            <th>VRAM</th>
+                            <th>Utilization</th>
+                            <th>Temperature</th>
+                            <th>Power</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="d : ${t.devices}">
+                            <td th:text="${d.name}"></td>
+                            <td th:text="${d.memoryLabel}"></td>
+                            <td th:text="${d.util + '%'}"></td>
+                            <td th:text="${d.tempLabel}"></td>
+                            <td th:text="${d.powerLabel}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
             <ul class="pulls" th:unless="${#lists.isEmpty(server.pulls)}">
                 <li th:each="p : ${server.pulls}" th:classappend="${p.error != null} ? ' error'">

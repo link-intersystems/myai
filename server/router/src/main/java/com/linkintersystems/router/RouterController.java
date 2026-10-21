@@ -20,9 +20,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Anthropic- and OpenAI-compatible entry points: each request is classified to a route and forwarded to the
- * main Ollama with that route's model. While the myai app has the router bypassed, every request, on any path,
- * is forwarded unchanged to the bypass server instead.
+ * Anthropic- and OpenAI-compatible entry points: each request is classified to a route and forwarded with that
+ * route's model to its server, or to the main Ollama when the route has none. While the myai app has the router
+ * bypassed, every request, on any path, is forwarded unchanged to the bypass server instead.
  */
 @RestController
 public class RouterController {
@@ -59,7 +59,11 @@ public class RouterController {
             health.put("myai_app_url", properties.myaiAppUrl());
             health.put("config_source", loaded.source());
             health.put("mode", "bypassed");
-            health.put("bypass", config.bypass());
+            var bypass = new LinkedHashMap<String, String>();
+            bypass.put("server", config.bypass().server());
+            bypass.put("url", config.bypass().url());
+            bypass.put("model", config.bypass().model() != null ? config.bypass().model() : "CLIENT");
+            health.put("bypass", bypass);
             return health;
         }
 
@@ -71,6 +75,10 @@ public class RouterController {
         health.put("router_model", config.routerModel());
         health.put("default_route", config.defaultRoute());
         health.put("routes", config.models());
+        var servers = new LinkedHashMap<String, String>();
+        config.routes().stream().filter(route -> route.url() != null)
+                .forEach(route -> servers.put(route.name(), route.server() != null ? route.server() : route.url()));
+        health.put("route_servers", servers);
         return health;
     }
 
@@ -104,7 +112,7 @@ public class RouterController {
         var config = configSource.load().config();
 
         if (config.bypassed()) {
-            bypass(request, response, config.bypassUrl());
+            bypass(request, response, config);
             return;
         }
 
@@ -123,7 +131,7 @@ public class RouterController {
         var config = configSource.load().config();
 
         if (config.bypassed()) {
-            bypass(request, response, config.bypassUrl());
+            bypass(request, response, config);
             return;
         }
 
@@ -138,7 +146,7 @@ public class RouterController {
         var config = loaded.config();
 
         if (config.bypassed()) {
-            bypass(request, response, config.bypassUrl());
+            bypass(request, response, config);
             return;
         }
 
@@ -165,17 +173,36 @@ public class RouterController {
             return;
         }
 
-        log.info("route={} config={} requested_model={} selected_model={} confidence={} probabilities={}",
-                choice.route(), loaded.source(), requestedModel, choice.model(),
+        var route = config.route(choice.route());
+        var baseUrl = route.url() != null ? RouterProperties.stripTrailingSlashes(route.url()) : properties.ollamaUrl();
+        log.info("route={} config={} requested_model={} selected_model={} server={} confidence={} probabilities={}",
+                choice.route(), loaded.source(), requestedModel, choice.model(), baseUrl,
                 choice.confidence(), choice.probabilities());
 
         body.put("model", choice.model());
-        upstream.forward("POST", properties.ollamaUrl() + path, headers, mapper.writeValueAsBytes(body), response);
+        upstream.forward("POST", baseUrl + path, withToken(headers, route.token()), mapper.writeValueAsBytes(body),
+                response);
     }
 
-    /** Forwards the request as it is, so clients see and choose the server's own models. */
-    private void bypass(HttpServletRequest request, HttpServletResponse response, String baseUrl)
+    /** With a server token, it replaces any key: as a Bearer token and, for Anthropic clients, as x-api-key. */
+    private static Map<String, String> withToken(Map<String, String> headers, String token) {
+        if (token == null || token.isBlank()) {
+            return headers;
+        }
+        var replaced = new LinkedHashMap<String, String>(headers);
+        replaced.keySet().removeIf(name -> name.equalsIgnoreCase("authorization") || name.equalsIgnoreCase("x-api-key"));
+        replaced.put("authorization", "Bearer " + token);
+        replaced.put("x-api-key", token);
+        return replaced;
+    }
+
+    /**
+     * Forwards the request as it is, so clients see and choose the server's own models; with a bypass model,
+     * that model replaces the one in a JSON body that names one.
+     */
+    private void bypass(HttpServletRequest request, HttpServletResponse response, RouterConfig config)
             throws IOException {
+        var baseUrl = config.bypassUrl();
         var headers = new LinkedHashMap<String, String>();
         for (var name : Collections.list(request.getHeaderNames())) {
             if (!HOP_BY_HOP_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
@@ -191,8 +218,28 @@ public class RouterController {
             url += "?" + request.getQueryString();
         }
 
-        log.info("bypass {} {} -> {}", request.getMethod(), request.getRequestURI(), baseUrl);
-        upstream.forward(request.getMethod(), url, headers, request.getInputStream().readAllBytes(), response);
+        var body = request.getInputStream().readAllBytes();
+        var model = config.bypass().model();
+        if (model != null && body.length > 0) {
+            body = withModel(body, model);
+        }
+
+        log.info("bypass {} {} -> {} model={}", request.getMethod(), request.getRequestURI(), baseUrl,
+                model != null ? model : "CLIENT");
+        upstream.forward(request.getMethod(), url, withToken(headers, config.bypass().token()), body, response);
+    }
+
+    /** The body with its "model" replaced, or unchanged unless it is a JSON object that has one. */
+    private byte[] withModel(byte[] body, String model) {
+        try {
+            if (mapper.readTree(body) instanceof ObjectNode object && object.has("model")) {
+                object.put("model", model);
+                return mapper.writeValueAsBytes(object);
+            }
+        } catch (IOException e) {
+            // Not JSON: nothing to replace.
+        }
+        return body;
     }
 
     private void writeJson(HttpServletResponse response, int status, Object body) throws IOException {

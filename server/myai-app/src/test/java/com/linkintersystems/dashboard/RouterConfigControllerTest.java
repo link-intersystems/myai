@@ -13,6 +13,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,12 +53,15 @@ class RouterConfigControllerTest {
     void setUp() {
         store = new RouterConfigStore(dataDir, new ObjectMapper());
         // By default the servers do not answer, so any model name is accepted.
-        when(models.installed()).thenReturn(new RouterModels.Installed(null, null));
+        when(models.installed()).thenReturn(new RouterModels.Installed(null, null, Map.of()));
         // The view resolver only keeps "router" from dispatching back to /router; templates are not rendered.
         var dashboard = new DashboardProperties(5, 3, List.of(
                 new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null, null),
-                new DashboardProperties.Server("AI Router", URI.create("http://router:11435"), null, null, null)));
-        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models, dashboard))
+                new DashboardProperties.Server("AI Router", URI.create("http://router:11435"), null, null, null),
+                new DashboardProperties.Server("Strata", URI.create("http://strata:8080"), "secret", null,
+                        DashboardProperties.Api.OPENAI)));
+        mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models, dashboard,
+                        new RouterProperties("AI Main", "AI Router")))
                 .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))
                 .build();
     }
@@ -112,7 +116,7 @@ class RouterConfigControllerTest {
 
     @Test
     void rejectsModelsThatAreNotInstalledOnTheServer() throws Exception {
-        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest"), List.of("tev1:4b")));
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest"), List.of("tev1:4b"), Map.of()));
 
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
                 .andExpect(status().isBadRequest())
@@ -120,14 +124,88 @@ class RouterConfigControllerTest {
         mvc.perform(get("/api/router-config")).andExpect(status().isNotFound());
 
         // "small" is accepted as the installed "small:latest".
-        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest", "big"), List.of("tev1:4b")));
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest", "big"), List.of("tev1:4b"), Map.of()));
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
                 .andExpect(status().isOk());
 
-        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest", "big"), List.of("other")));
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small:latest", "big"), List.of("other"), Map.of()));
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string("Not installed on the server: tev1:4b"));
+    }
+
+    @Test
+    void servesEachRouteWithItsServersUrlAndTokenToTheRouterOnly() throws Exception {
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON)
+                        .content(CONFIG.replace("\"model\": \"big\"", "\"model\": \"big\", \"server\": \"Strata\"")))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(jsonPath("$.routes[0].server").doesNotExist())
+                .andExpect(jsonPath("$.routes[0].url").doesNotExist())
+                .andExpect(jsonPath("$.routes[1].server").value("Strata"))
+                .andExpect(jsonPath("$.routes[1].url").value("http://strata:8080"))
+                .andExpect(jsonPath("$.routes[1].token").value("secret"));
+        // Through nginx (the page, anyone on the LAN) the token is left out.
+        mvc.perform(get("/api/router-config").header("X-Real-IP", "192.168.1.10"))
+                .andExpect(jsonPath("$.routes[1].url").value("http://strata:8080"))
+                .andExpect(jsonPath("$.routes[1].token").doesNotExist());
+        assertEquals("Strata", store.load().orElseThrow().routes().get(1).server());
+    }
+
+    @Test
+    void checksEachRoutesModelAgainstItsOwnServer() throws Exception {
+        var withStrata = CONFIG.replace("\"model\": \"big\"", "\"model\": \"big\", \"server\": \"Strata\"");
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("small", "big"), List.of("tev1:4b"),
+                Map.of("Strata", List.of("qwen3.8-flash-next"))));
+
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(withStrata))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Not installed on the server: big"));
+
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON)
+                        .content(withStrata.replace("\"model\": \"big\"", "\"model\": \"qwen3.8-flash-next\"")))
+                .andExpect(status().isOk());
+
+        mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON)
+                        .content(withStrata.replace("Strata", "Nope")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Unknown server: Nope"));
+    }
+
+    @Test
+    void bypassToAServerWithATokenPassesItToTheRouter() throws Exception {
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"Strata\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(jsonPath("$.bypass.url").value("http://strata:8080"))
+                .andExpect(jsonPath("$.bypass.token").value("secret"));
+        mvc.perform(get("/api/router-config").header("X-Real-IP", "192.168.1.10"))
+                .andExpect(jsonPath("$.bypass.token").doesNotExist());
+    }
+
+    @Test
+    void bypassPassesTheTargetModelOrLeavesItToTheClient() throws Exception {
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"Strata\"}").andExpect(status().isOk());
+        mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.bypass.model").doesNotExist());
+
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"Strata\", \"bypassModel\": \"qwen3.8\"}")
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.bypass.model").value("qwen3.8"));
+        mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.bypassModel").value("qwen3.8"));
+        assertEquals("qwen3.8", new RouterConfigStore(dataDir, new ObjectMapper()).state().bypassModel());
+    }
+
+    @Test
+    void rejectsABypassModelThatIsNotInstalledOnTheTargetServer() throws Exception {
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("big"), List.of("tev1:4b"),
+                Map.of("Strata", List.of("qwen3.8"))));
+
+        putState("{\"mode\": \"bypassed\", \"bypassServer\": \"Strata\", \"bypassModel\": \"big\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Not installed on Strata: big"));
+        assertEquals(RouterState.ENABLED, store.state());
     }
 
     @Test
@@ -146,7 +224,7 @@ class RouterConfigControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(model().attribute("saved", false))
                 .andExpect(model().attribute("loadError", containsString("router-config.json")))
-                .andExpect(model().attribute("config", store.defaults()));
+                .andExpect(model().attribute("config", withServer(store.defaults(), "AI Main")));
     }
 
     @Test
@@ -174,7 +252,7 @@ class RouterConfigControllerTest {
 
     @Test
     void disabledRouterWithoutSavedConfigurationIsServedTheDefaultRouteOfTheDefaults() throws Exception {
-        store.saveState(new RouterState(RouterState.Mode.DISABLED, null));
+        store.saveState(new RouterState(RouterState.Mode.DISABLED, null, null));
 
         mvc.perform(get("/api/router-config"))
                 .andExpect(status().isOk())
@@ -200,7 +278,7 @@ class RouterConfigControllerTest {
 
     @Test
     void bypassToAServerNoLongerConfiguredRoutesAsEnabled() throws Exception {
-        store.saveState(new RouterState(RouterState.Mode.BYPASSED, "Gone"));
+        store.saveState(new RouterState(RouterState.Mode.BYPASSED, "Gone", null));
         store.save(new ObjectMapper().readValue(CONFIG, RouterConfig.class));
 
         mvc.perform(get("/api/router-config")).andExpect(jsonPath("$.routes.length()").value(2));
@@ -221,6 +299,13 @@ class RouterConfigControllerTest {
         Files.writeString(dataDir.resolve("router-state.json"), "{\"enabled\": false}");
 
         assertEquals(RouterState.Mode.DISABLED, store.state().mode());
+    }
+
+    /** The editor shows routes without a server with router.model-server. */
+    private static RouterConfig withServer(RouterConfig config, String server) {
+        return new RouterConfig(config.routerModel(), config.instructions(), config.defaultRoute(),
+                config.routes().stream().map(r -> new RouterConfig.Route(r.name(), r.model(), r.condition(), server))
+                        .toList());
     }
 
     private org.springframework.test.web.servlet.ResultActions putState(String json) throws Exception {

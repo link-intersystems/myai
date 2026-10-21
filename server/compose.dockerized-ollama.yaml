@@ -188,6 +188,7 @@ services:
       MODEL: ${STRATA_MODEL:-IQ3_XXS}
       API_KEY: ${STRATA_API_KEY:?Set STRATA_API_KEY in .env (openssl rand -hex 24)}
       GPUS: ${STRATA_GPUS:-}
+      CONTEXT: ${STRATA_CONTEXT:-32768}
     volumes:
       - strata-data:/data
     ulimits:

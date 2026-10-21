@@ -48,7 +48,7 @@ public class RouterConfigStore {
             // Files written before the bypass mode only know enabled true/false.
             if (node.has("enabled")) {
                 return node.get("enabled").asBoolean(true) ? RouterState.ENABLED
-                        : new RouterState(RouterState.Mode.DISABLED, null);
+                        : new RouterState(RouterState.Mode.DISABLED, null, null);
             }
             var state = mapper.treeToValue(node, RouterState.class);
             return state.mode() == null ? RouterState.ENABLED : state;
