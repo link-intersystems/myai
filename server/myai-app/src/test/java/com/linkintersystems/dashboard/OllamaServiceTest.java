@@ -98,7 +98,8 @@ class OllamaServiceTest {
                             name,
                             URI.create(base + "/" + name + "/"),
                             null, // token
-                            null  // SSL bundle
+                            null, // SSL bundle
+                            null  // API (Ollama)
                     ))
                     .toList();
 
@@ -175,7 +176,7 @@ class OllamaServiceTest {
 
         try {
             var ollama = new DashboardProperties.Server("ollama",
-                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
                     new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 
@@ -215,7 +216,7 @@ class OllamaServiceTest {
 
         try {
             var ollama = new DashboardProperties.Server("ollama",
-                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
                     new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 
@@ -249,7 +250,7 @@ class OllamaServiceTest {
 
         try {
             var ollama = new DashboardProperties.Server("ollama",
-                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null);
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null, null);
             var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
                     new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
 

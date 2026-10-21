@@ -32,10 +32,6 @@ public record DashboardProperties(@Min(1) @Max(3600) int refreshSeconds,
             api = api != null ? api : Api.OLLAMA;
         }
 
-        public Server(String name, URI url, String token, String sslBundle) {
-            this(name, url, token, sslBundle, Api.OLLAMA);
-        }
-
         @AssertTrue(message = "server URL must be HTTP(S), with a host and without query, fragment or credentials")
         public boolean isValidUrl() {
             return url != null && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))
