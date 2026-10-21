@@ -128,6 +128,32 @@ http {
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
         }
+
+        location = /strata {
+            return 301 /strata/;
+        }
+
+        location /strata/ {
+            # Resolved at request time so nginx can start before strata is up.
+            # Strata serves at /, so strip the prefix.
+            set $strata http://strata:8080;
+            rewrite ^/strata/(.*)$ /$1 break;
+            proxy_pass $strata;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Prefix /strata;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+
+            # Answers are streamed token by token.
+            proxy_buffering off;
+            proxy_request_buffering off;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
+        }
     }
 }
-

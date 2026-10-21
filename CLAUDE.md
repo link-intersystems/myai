@@ -20,7 +20,7 @@ OLLAMA_URL=https://ai.fritz.box/ollama ./gradlew bootRun   # against a reverse-p
 java -jar build/libs/myai-app-1.0.0.jar
 ```
 
-Multi-server config lives in `server/myai-app/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
+Multi-server config lives in `server/myai-app/src/main/resources/application.yml` (packaged defaults) or an external `application.yml` next to the JAR, under `dashboard.servers[]` (`name`, `url`, optional `token`, optional `ssl-bundle`, optional `api: ollama|openai` — `openai` servers such as Strata are listed from `/v1/models`, with no VRAM figures or pull/load/stop/delete). All servers are queried concurrently; a failed server gets its own error card instead of failing the whole page. Front-end polling (`GET /dashboard/servers`, fragment `dashboard :: servers`) self-paces so refreshes never overlap.
 
 Architecture (`server/myai-app/src/main/java/com/linkintersystems/dashboard/`):
 - `DashboardController` — serves `/` (full page) and `/dashboard/servers` (HTMX-style fragment refresh, `Cache-Control: no-store`).

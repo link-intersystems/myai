@@ -10,6 +10,11 @@ dashboard:
       url: ${OLLAMA_MAIN_URL:http://host.docker.internal:11434}
     - name: AI Router
       url: ${OLLAMA_ROUTER_URL:http://host.docker.internal:11435}
+    - name: Strata
+      url: ${STRATA_URL:http://strata:8080}
+      token: ${STRATA_API_KEY:}
+      # Speaks only the OpenAI/Anthropic API: models from /v1/models, nothing to pull or unload.
+      api: openai
 router:
   model-server: AI Main
   classifier-server: AI Router

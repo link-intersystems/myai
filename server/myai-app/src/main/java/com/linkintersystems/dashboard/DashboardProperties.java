@@ -24,7 +24,18 @@ public record DashboardProperties(@Min(1) @Max(3600) int refreshSeconds,
                 == servers.stream().filter(s -> s != null).count();
     }
 
-    public record Server(@NotBlank String name, @NotNull URI url, String token, String sslBundle) {
+    /** The API a server speaks: Ollama's own, or only the OpenAI one (models from /v1/models, no management). */
+    public enum Api {OLLAMA, OPENAI}
+
+    public record Server(@NotBlank String name, @NotNull URI url, String token, String sslBundle, Api api) {
+        public Server {
+            api = api != null ? api : Api.OLLAMA;
+        }
+
+        public Server(String name, URI url, String token, String sslBundle) {
+            this(name, url, token, sslBundle, Api.OLLAMA);
+        }
+
         @AssertTrue(message = "server URL must be HTTP(S), with a host and without query, fragment or credentials")
         public boolean isValidUrl() {
             return url != null && ("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))

@@ -264,4 +264,45 @@ class OllamaServiceTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void openAiServersListTheirModelsFromV1ModelsWithTheToken() throws Exception {
+        var authorization = new java.util.concurrent.atomic.AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            var body = """
+                    {"object": "list", "data": [{"id": "qwen3.8-flash-next", "object": "model"}]}
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.start();
+
+        try {
+            var strata = new DashboardProperties.Server("strata",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "secret", null,
+                    DashboardProperties.Api.OPENAI);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(strata)),
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
+
+            var status = service.snapshot().getFirst();
+
+            assertNull(status.error());
+            assertNull(status.availableError());
+            assertFalse(status.isOllama());
+            assertEquals("Bearer secret", authorization.get());
+            assertEquals(List.of("qwen3.8-flash-next"), status.models().stream().map(OllamaService.LoadedModel::name).toList());
+            assertEquals("—", status.models().getFirst().getSizeLabel());
+            var available = status.available().getFirst();
+            assertEquals("qwen3.8-flash-next", available.name());
+            assertTrue(available.loaded());
+            var refused = assertThrows(IllegalArgumentException.class, () -> service.pull("strata", "other"));
+            assertEquals("strata is not an Ollama server", refused.getMessage());
+        } finally {
+            server.stop(0);
+        }
+    }
 }

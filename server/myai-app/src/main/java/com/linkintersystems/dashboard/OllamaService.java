@@ -67,7 +67,7 @@ public class OllamaService {
      * Starts pulling a model in the background; progress is reported through {@link ServerStatus#pulls()}.
      */
     public void pull(String serverName, String model) {
-        var server = server(serverName);
+        var server = ollamaServer(serverName);
         requireModelName(model);
         var serverPulls = pulls.computeIfAbsent(server.name(), name -> new ConcurrentHashMap<>());
         // Atomic, so that two requests cannot both start the same pull; a failed pull may be retried.
@@ -141,7 +141,7 @@ public class OllamaService {
     }
 
     public void delete(String serverName, String model) {
-        var server = server(serverName);
+        var server = ollamaServer(serverName);
         requireModelName(model);
         send(server, request(server, "/api/delete")
                 .method("DELETE", HttpRequest.BodyPublishers.ofString(json(Map.of("model", model)))), "Delete");
@@ -151,7 +151,7 @@ public class OllamaService {
      * Unloads a model from memory, like {@code ollama stop}: a generate request with {@code keep_alive: 0}.
      */
     public void stop(String serverName, String model) {
-        var server = server(serverName);
+        var server = ollamaServer(serverName);
         requireModelName(model);
         send(server, request(server, "/api/generate")
                 .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "keep_alive", 0)))), "Stop");
@@ -162,7 +162,7 @@ public class OllamaService {
      * with only the model. Progress is reported through {@link AvailableModel#loading()}.
      */
     public void load(String serverName, String model) {
-        var server = server(serverName);
+        var server = ollamaServer(serverName);
         requireModelName(model);
         var serverLoads = loads.computeIfAbsent(server.name(), name -> new ConcurrentHashMap<>());
         // Atomic, so that two requests cannot both start the same load; a failed load may be retried.
@@ -224,6 +224,15 @@ public class OllamaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unknown server: " + name));
     }
 
+    /** Pulls, loads, stops and deletes exist only in Ollama's API. */
+    private DashboardProperties.Server ollamaServer(String name) {
+        var server = server(name);
+        if (server.api() != DashboardProperties.Api.OLLAMA) {
+            throw new IllegalArgumentException(name + " is not an Ollama server");
+        }
+        return server;
+    }
+
     private static void requireModelName(String model) {
         if (model == null || !MODEL_NAME.matcher(model).matches()) {
             throw new IllegalArgumentException("Invalid model name");
@@ -279,6 +288,9 @@ public class OllamaService {
     }
 
     private CompletableFuture<ServerStatus> fetch(DashboardProperties.Server server) {
+        if (server.api() == DashboardProperties.Api.OPENAI) {
+            return fetchOpenAi(server);
+        }
         var loaded = get(server, "/api/ps");
         var available = get(server, "/api/tags");
         return loaded.thenCombine(available, (ps, tags) -> {
@@ -302,6 +314,40 @@ public class OllamaService {
         });
     }
 
+    /** An OpenAI-compatible server serves the models it lists, so they count as installed and loaded. */
+    private CompletableFuture<ServerStatus> fetchOpenAi(DashboardProperties.Server server) {
+        return get(server, "/v1/models").thenApply(response -> {
+            if (response.error() != null) {
+                return status(server, List.of(), response.error(), List.of(), null);
+            }
+            List<String> names;
+            try {
+                names = parseOpenAiModels(response.body());
+            } catch (Exception e) {
+                return status(server, List.of(), "Invalid server response", List.of(), null);
+            }
+            var models = names.stream()
+                    .map(name -> new LoadedModel(name, 0, 0, 0, "—", "—", "—", null))
+                    .toList();
+            var available = names.stream()
+                    .map(name -> new AvailableModel(name, 0, "—", "—", "—", true, false, null, null))
+                    .toList();
+            return status(server, models, null, available, null);
+        });
+    }
+
+    private List<String> parseOpenAiModels(String json) throws Exception {
+        JsonNode body = mapper.readTree(json);
+        if (body == null || !body.path("data").isArray()) throw new IllegalArgumentException();
+        List<String> names = new ArrayList<>();
+        for (JsonNode m : body.path("data")) {
+            if (!m.isObject() || !m.path("id").isTextual()) throw new IllegalArgumentException();
+            names.add(m.path("id").asText());
+        }
+        names.sort(null);
+        return List.copyOf(names);
+    }
+
     private CompletableFuture<Response> get(DashboardProperties.Server server, String path) {
         var request = request(server, path).timeout(Duration.ofSeconds(properties.timeoutSeconds())).GET().build();
         HttpClient client = clients.get(server);
@@ -310,9 +356,13 @@ public class OllamaService {
                 .handle((response, failure) -> {
                     if (failure != null) return new Response(null, "Connection failed or timed out");
                     if (response.statusCode() != 200)
-                        return new Response(null, "Ollama returned HTTP " + response.statusCode());
+                        return new Response(null, serverKind(server) + " returned HTTP " + response.statusCode());
                     return new Response(response.body(), null);
                 });
+    }
+
+    private static String serverKind(DashboardProperties.Server server) {
+        return server.api() == DashboardProperties.Api.OLLAMA ? "Ollama" : "Server";
     }
 
     private List<LoadedModel> parseLoaded(String json) throws Exception {
@@ -353,15 +403,21 @@ public class OllamaService {
 
     private ServerStatus status(DashboardProperties.Server server, List<LoadedModel> models, String error,
                                 List<AvailableModel> available, String availableError) {
-        return new ServerStatus(server.name(), server.url().toString(), models, error, Instant.now().toString(),
-                available, availableError, pulls(server));
+        return new ServerStatus(server.name(), server.url().toString(), server.api(), models, error,
+                Instant.now().toString(), available, availableError, pulls(server));
     }
 
     private record Response(String body, String error) {
     }
 
-    public record ServerStatus(String name, String url, List<LoadedModel> models, String error, String checkedAt,
-                               List<AvailableModel> available, String availableError, List<PullStatus> pulls) {
+    public record ServerStatus(String name, String url, DashboardProperties.Api api, List<LoadedModel> models,
+                               String error, String checkedAt, List<AvailableModel> available, String availableError,
+                               List<PullStatus> pulls) {
+        /** Only Ollama servers report memory use and can pull, load, stop and delete models. */
+        public boolean isOllama() {
+            return api == DashboardProperties.Api.OLLAMA;
+        }
+
         public String getVram() {
             return gib(models.stream().mapToLong(LoadedModel::vram).sum());
         }
@@ -370,11 +426,11 @@ public class OllamaService {
     public record LoadedModel(String name, long size, long vram, long context, String parameters, String quantization,
                               String expiresAt, String libraryUrl) {
         public String getSizeLabel() {
-            return gib(size);
+            return size > 0 ? gib(size) : "—";
         }
 
         public String getVramLabel() {
-            return gib(vram);
+            return size > 0 ? gib(vram) : "—";
         }
 
         public String getGpuShare() {
@@ -385,7 +441,7 @@ public class OllamaService {
     public record AvailableModel(String name, long size, String parameters, String quantization, String modifiedAt,
                                  boolean loaded, boolean loading, String loadError, String libraryUrl) {
         public String getSizeLabel() {
-            return gib(size);
+            return size > 0 ? gib(size) : "—";
         }
     }
 

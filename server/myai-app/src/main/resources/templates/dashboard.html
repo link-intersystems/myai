@@ -49,9 +49,9 @@
         <p class="error" th:if="${server.error != null}" th:text="${server.error}"></p>
         <div th:if="${server.error == null}"><p class="summary"><strong
                 th:text="${#lists.size(server.models)}"></strong> loaded · <strong
-                th:text="${#lists.size(server.available)}"></strong> available · <strong th:text="${server.vram}"></strong>
-            reported VRAM</p>
-            <form class="pull-form" th:attr="data-server=${server.name}">
+                th:text="${#lists.size(server.available)}"></strong> available<th:block th:if="${server.ollama}"> · <strong
+                th:text="${server.vram}"></strong> reported VRAM</th:block></p>
+            <form class="pull-form" th:if="${server.ollama}" th:attr="data-server=${server.name}">
                 <input name="model" required aria-label="Model to pull" placeholder="e.g. qwen3-coder:30b"
                        pattern="[A-Za-z0-9][A-Za-z0-9._:/\-]{0,199}">
                 <button type="submit">Pull</button>
@@ -89,7 +89,7 @@
                         </td>
                         <td>
                             <button type="button" class="model-action stop-model" title="Unload model from memory"
-                                    th:attr="data-server=${server.name},data-model=${m.name},aria-label='Stop ' + ${m.name}">Stop</button>
+                                    th:if="${server.ollama}" th:attr="data-server=${server.name},data-model=${m.name},aria-label='Stop ' + ${m.name}">Stop</button>
                         </td>
                     </tr>
                     </tbody>
@@ -142,10 +142,10 @@
                                 th:text="${a.loaded} ? 'Loaded' : (${a.loading} ? 'Loading…' : 'Idle')"></td>
                             <td>
                                 <button type="button" class="model-action load-model" title="Load model into memory"
-                                        th:unless="${a.loaded}" th:disabled="${a.loading}"
+                                        th:if="${server.ollama and !a.loaded}" th:disabled="${a.loading}"
                                         th:attr="data-server=${server.name},data-model=${a.name},aria-label='Load ' + ${a.name}">Load</button>
                                 <button type="button" class="model-action delete-model" title="Delete model from disk"
-                                        th:attr="data-server=${server.name},data-model=${a.name},aria-label='Remove ' + ${a.name}">Remove</button>
+                                        th:if="${server.ollama}" th:attr="data-server=${server.name},data-model=${a.name},aria-label='Remove ' + ${a.name}">Remove</button>
                             </td>
                         </tr>
                         </tbody>

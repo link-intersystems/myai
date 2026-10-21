@@ -55,6 +55,8 @@ services:
     environment:
       OLLAMA_MAIN_URL: ${HOST_OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_ROUTER_URL: ${HOST_OLLAMA_ROUTER_URL:-http://host.docker.internal:11435}
+      STRATA_URL: http://strata:8080
+      STRATA_API_KEY: ${STRATA_API_KEY:-}
       # Where the app keeps what is edited in its UI (the router configuration).
       MYAI_DATA_DIR: /data
     volumes:
@@ -104,6 +106,35 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Strata inference engine (OpenAI/Anthropic API on 8080) on the host's GPUs.
+  # Not published; reached by the myai app and the bypassed router as http://strata:8080.
+  # It shares the GPUs with the host's Ollama, so keep VRAM for both in mind.
+  strata:
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x}
+    restart: unless-stopped
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-992}"
+      - "${VIDEO_GID:-44}"
+    environment:
+      # FAMILY picks the model line (qwen = Qwen3.8-Flash-Next), MODEL its size.
+      FAMILY: ${STRATA_FAMILY:-qwen}
+      MODEL: ${STRATA_MODEL:-IQ3_XXS}
+      API_KEY: ${STRATA_API_KEY:?Set STRATA_API_KEY in .env (openssl rand -hex 24)}
+      GPUS: ${STRATA_GPUS:-}
+    volumes:
+      - strata-data:/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    shm_size: 2g
+    stop_grace_period: 2m
+    security_opt:
+      - no-new-privileges:true
+
   # LAN-facing reverse proxy. Publishes the host's 80/443, so no nginx may run on
   # the host itself. Keep firewall rules restricting port 80/443 to your LAN.
   nginx:
@@ -129,6 +160,8 @@ services:
 
 volumes:
   myai-app-data:
+  # Strata's downloaded model and settings.
+  strata-data:
   # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
   # carried over so cached results / limiter state survive the migration.
   searxng-core-data:
