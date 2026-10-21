@@ -3,7 +3,8 @@ WORKDIR /workspace
 COPY gradlew build.gradle.kts settings.gradle.kts ./
 COPY gradle ./gradle
 COPY src ./src
-RUN chmod +x gradlew && ./gradlew bootJar --no-daemon
+# Gradle itself and the dependencies are kept in a build cache, so they are downloaded only once.
+RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew && ./gradlew bootJar --no-daemon
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app

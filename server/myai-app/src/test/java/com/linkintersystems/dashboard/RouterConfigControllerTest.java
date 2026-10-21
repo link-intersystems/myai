@@ -56,10 +56,10 @@ class RouterConfigControllerTest {
         when(models.installed()).thenReturn(new RouterModels.Installed(null, null, Map.of()));
         // The view resolver only keeps "router" from dispatching back to /router; templates are not rendered.
         var dashboard = new DashboardProperties(5, 3, List.of(
-                new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null, null),
-                new DashboardProperties.Server("AI Router", URI.create("http://router:11435"), null, null, null),
+                new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null, null, null),
+                new DashboardProperties.Server("AI Router", URI.create("http://router:11435"), null, null, null, null),
                 new DashboardProperties.Server("Strata", URI.create("http://strata:8080"), "secret", null,
-                        DashboardProperties.Api.OPENAI)));
+                        DashboardProperties.Api.OPENAI, null)));
         mvc = MockMvcBuilders.standaloneSetup(new RouterConfigController(store, models, dashboard,
                         new RouterProperties("AI Main", "AI Router")))
                 .setViewResolvers(new InternalResourceViewResolver("/templates/", ".html"))

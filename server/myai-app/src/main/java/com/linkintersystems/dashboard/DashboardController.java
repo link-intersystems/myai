@@ -11,13 +11,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.concurrent.CompletableFuture;
+
 @Controller
 public class DashboardController {
     private final OllamaService service;
+    private final ContainerService containers;
     private final DashboardProperties properties;
 
-    public DashboardController(OllamaService service, DashboardProperties properties) {
+    public DashboardController(OllamaService service, ContainerService containers, DashboardProperties properties) {
         this.service = service;
+        this.containers = containers;
         this.properties = properties;
     }
 
@@ -53,6 +57,19 @@ public class DashboardController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/dashboard/servers/{server}/container/start")
+    public ResponseEntity<Void> startContainer(@PathVariable String server) {
+        containers.start(server);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Returns at once; the container's status shows the stop until it is done. */
+    @PostMapping("/dashboard/servers/{server}/container/stop")
+    public ResponseEntity<Void> stopContainer(@PathVariable String server) {
+        containers.stop(server);
+        return ResponseEntity.accepted().build();
+    }
+
     @DeleteMapping("/dashboard/servers/{server}/models")
     public ResponseEntity<Void> delete(@PathVariable String server, @RequestParam String model) {
         service.delete(server, model);
@@ -70,6 +87,8 @@ public class DashboardController {
     }
 
     private void populate(Model model) {
+        var statuses = CompletableFuture.supplyAsync(containers::statuses);
         model.addAttribute("servers", service.snapshot());
+        model.addAttribute("containers", statuses.join());
     }
 }

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -27,9 +28,13 @@ public record DashboardProperties(@Min(1) @Max(3600) int refreshSeconds,
     /** The API a server speaks: Ollama's own, or only the OpenAI one (models from /v1/models, no management). */
     public enum Api {OLLAMA, OPENAI}
 
-    public record Server(@NotBlank String name, @NotNull URI url, String token, String sslBundle, Api api) {
+    /** {@code container}: the Docker container running the server, which the app can then start and stop. */
+    public record Server(@NotBlank String name, @NotNull URI url, String token, String sslBundle, Api api,
+                         @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", message = "invalid container name")
+                         String container) {
         public Server {
             api = api != null ? api : Api.OLLAMA;
+            container = container == null || container.isBlank() ? null : container;
         }
 
         @AssertTrue(message = "server URL must be HTTP(S), with a host and without query, fragment or credentials")

@@ -15,6 +15,8 @@ dashboard:
       token: ${STRATA_API_KEY:}
       # Speaks only the OpenAI/Anthropic API: models from /v1/models, nothing to pull or unload.
       api: openai
+      # Its Docker container, which the dashboard can then start and stop (needs MYAI_DOCKER_URL).
+      container: ${STRATA_CONTAINER:}
 router:
   model-server: AI Main
   classifier-server: AI Router

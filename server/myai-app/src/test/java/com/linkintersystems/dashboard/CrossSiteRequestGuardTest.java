@@ -18,7 +18,8 @@ class CrossSiteRequestGuardTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new DashboardController(service, mock(DashboardProperties.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new DashboardController(service, mock(ContainerService.class),
+                        mock(DashboardProperties.class)))
                 .addInterceptors(new CrossSiteRequestGuard())
                 .build();
     }

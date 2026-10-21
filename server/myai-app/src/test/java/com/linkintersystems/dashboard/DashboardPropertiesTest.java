@@ -16,7 +16,7 @@ class DashboardPropertiesTest {
     private final jakarta.validation.Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     private static DashboardProperties.Server server(String name, String url) {
-        return new DashboardProperties.Server(name, URI.create(url), null, null, null);
+        return new DashboardProperties.Server(name, URI.create(url), null, null, null, null);
     }
 
     @Test

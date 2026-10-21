@@ -169,6 +169,23 @@
         refresh();
     });
 
+    document.addEventListener('click', async event => {
+        const action = event.target.closest('.container-action');
+        if (!action) return;
+        const { server, container } = action.dataset;
+        const verb = action.dataset.action;
+        if (verb === 'stop' && !confirm(`Stop ${container}? ${server} is unavailable until it is started again.`)) return;
+        action.disabled = true;
+        try {
+            const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/container/${verb}`;
+            const response = await fetch(url, { method: 'POST', headers: { 'X-Requested-With': 'fetch' } });
+            if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+        } catch (e) {
+            alert(`${verb === 'stop' ? 'Stopping' : 'Starting'} ${container} failed: ${e.message}`);
+        }
+        refresh();
+    });
+
     button.addEventListener('click', refresh);
     autoRefresh.addEventListener('change', schedule);
     secondsInput.addEventListener('input', schedule);

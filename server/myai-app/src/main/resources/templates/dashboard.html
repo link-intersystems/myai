@@ -46,6 +46,17 @@
             <div><h2 th:text="${server.name}"></h2><code th:text="${server.url}"></code></div>
             <span class="badge" th:classappend="${server.error != null} ? ' offline' : ' online'"
                   th:text="${server.error != null} ? 'Unavailable' : 'Online'"></span></div>
+        <!-- Shown while the server is down too: that is when it is needed to start it. -->
+        <p class="summary container-controls" th:if="${containers[server.name] != null}"
+           th:with="c=${containers[server.name]}">Container <code th:text="${c.name}"></code> · <strong
+                th:text="${c.busy} ? 'stopping…' : ${c.state}"></strong>
+            <button type="button" class="model-action container-action" th:if="${c.running}" th:disabled="${c.busy}"
+                    title="Stop the container (frees its memory)"
+                    th:attr="data-server=${server.name},data-action='stop',data-container=${c.name}">Stop</button>
+            <button type="button" class="model-action container-action" th:unless="${c.running}"
+                    title="Start the container"
+                    th:attr="data-server=${server.name},data-action='start',data-container=${c.name}">Start</button>
+            <span class="error" th:if="${c.error != null}" th:text="${c.error}"></span></p>
         <p class="error" th:if="${server.error != null}" th:text="${server.error}"></p>
         <div th:if="${server.error == null}"><p class="summary"><strong
                 th:text="${#lists.size(server.models)}"></strong> loaded · <strong
