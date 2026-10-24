@@ -40,6 +40,12 @@
         dest: "{{ myai_home }}/bin/myai"
         state: link
 
+    - name: Link ~/bin/sbx-claude to the checkout
+      ansible.builtin.file:
+        src: "{{ myai_dir }}/coding-agents/claude/sandbox/sbx-claude"
+        dest: "{{ myai_home }}/bin/sbx-claude"
+        state: link
+
     - name: Put ~/bin on the PATH and enable myai tab completion in ~/.bashrc
       ansible.builtin.blockinfile:
         path: "{{ myai_home }}/.bashrc"

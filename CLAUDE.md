@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Record conventions, preferences and other durable guidance in this file (version-controlled), not in Claude's per-user memory under `~/.claude/projects/`.
+
 Keep answers shorter. If a step by step guide is the answer, provide one step at a time and do not list all steps at once.
 
 ## Repository Layout
@@ -56,6 +58,14 @@ Services defined in `server/compose.native-ollama.yaml`:
 `server/ansible/` — playbook (`site.yml`, roles `common`, `docker`, `myai`) that sets up a plain Ubuntu server: installs Docker, checks the repo out to `/ai/myai`, and installs `myai.service`, which starts `compose.dockerized-ollama.yaml` at boot. See `server/ansible/README.md`.
 
 The fallback routing model names (`MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT`, `ROUTER_MODEL`) are overridable via `server/.env`.
+
+## Coding-agent scripts (`coding-agents/`)
+
+Every script under `coding-agents/` exists twice, with the same behaviour and options: a Linux (bash) version without extension and a Windows PowerShell version with the same name plus `.ps1` (e.g. `claude/sandbox/sbx-claude` + `sbx-claude.ps1`). When you add or change one, add or change the other in the same change. `sbx-claude COMMAND ...` only dispatches to the script `sbx-claude-COMMAND` next to it (`sbx-claude-run` starts Claude Code in the project's sandbox, `sbx-claude-login` runs `claude auth login` in it); add a command by adding such a script pair. They name a project's sandbox `claude-<lowercased dir>-<first 8 hex of SHA-256 of the lowercased path>`. `server/ansible` always uses the Linux version.
+
+Apply the single responsibility principle to scripts: one command per script file. A tool with several commands is a thin main script that only dispatches `tool COMMAND ...` to the script `tool-COMMAND`, resolved relative to the main script (following symlinks in bash, `$PSScriptRoot` in PowerShell), so adding a script adds a command. Don't grow one script with a `case`/`switch` over commands, and keep each command script runnable on its own.
+
+Scripts use built-in commands wherever possible, so they need nothing installed first beyond the tool they drive (e.g. `sbx`). In bash use builtins, parameter expansion and `[[ =~ ]]` instead of `sed`, `awk`, `grep`, `cut`, `sort`, `realpath`, `jq` etc.; only coreutils commands without a bash equivalent (`sha256sum`, `mkdir`, `cp`, `readlink -f`) are acceptable. In PowerShell use cmdlets and .NET (e.g. `ConvertFrom-Json`, `[System.Security.Cryptography.SHA256]`) instead of external programs.
 
 ## Other tools
 

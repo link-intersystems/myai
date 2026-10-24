@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# sbx-claude-run - starts Claude Code in the sandbox of a project directory, creating the sandbox if needed.
+# Linux version of sbx-claude-run.ps1; keep both in sync. Usually run as `sbx-claude run`.
+#
+# Options (defaults in brackets):
+#   -m,  --model NAME                router, native (Anthropic API) or an Ollama model [router]
+#   -wd, --working-directory DIR     project directory [current directory]
+#   -ds, --disk-size SIZE            root filesystem size of a new sandbox [100g]
+#        --router-base-url URL       [$MYAI_ROUTER_BASE_URL]
+#        --ollama-base-url URL       [$MYAI_OLLAMA_BASE_URL]
+#        --cert, --server-cert-path FILE   [$MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
+#        --mcp, --mcp-config-path FILE     [$MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
+#        --debug-log                 write a Claude debug log to .claude-debug.log
+#
+# The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
+# the SHA-256 of the lowercased path>; sbx-claude-login finds it by that name.
+set -euo pipefail
+
+die() {
+  echo "sbx-claude run: $*" >&2
+  exit 1
+}
+
+# Prints the header comment above.
+usage() {
+  local line n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    [ $n -ge 2 ] || continue
+    [[ $line == \#* ]] || break
+    line="${line#\#}"
+    echo "${line# }"
+  done <"$0" >&2
+  exit 2
+}
+
+expand_home() {
+  case "$1" in
+    "~") echo "$HOME" ;;
+    "~/"*) echo "$HOME/${1#\~/}" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# Absolute path without symlinks, like realpath.
+abs_path() {
+  local dir=.
+  [[ $1 == */* ]] && dir="${1%/*}"
+  echo "$(cd "${dir:-/}" && pwd -P)/${1##*/}"
+}
+
+# Whether the text $2 contains $1 as a whitespace-separated word.
+has_word() {
+  local words word
+  while read -ra words; do
+    for word in "${words[@]}"; do
+      [ "$word" = "$1" ] && return 0
+    done
+  done <<<"$2"
+  return 1
+}
+
+# The sandbox name for the resolved project path $1, as sbx-claude-login computes it.
+hashed_sandbox_name() {
+  local lower_path hash dir
+  lower_path="${1,,}"
+  hash="$(printf '%s' "$lower_path" | sha256sum)"
+  dir="${lower_path##*/}"
+  echo "claude-${dir//[^a-zA-Z0-9_-]/-}-${hash:0:8}"
+}
+
+main() {
+  local model="router"
+  local working_directory
+  working_directory="$(pwd)"
+  local disk_size="100g"
+  local router_base_url="${MYAI_ROUTER_BASE_URL:-}"
+  local ollama_base_url="${MYAI_OLLAMA_BASE_URL:-}"
+  local server_cert_path="${MYAI_SERVER_CERT_PATH:-}"
+  local mcp_config_path="${MYAI_MCP_CONFIG_PATH:-}"
+  local debug_log=false
+
+  # Add new options here and to the header; aliases and defaults stay with each option.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -m|--model) model="${2:?}"; shift 2 ;;
+      -wd|--working-directory) working_directory="${2:?}"; shift 2 ;;
+      -ds|--disk-size) disk_size="${2:?}"; shift 2 ;;
+      --router-base-url) router_base_url="${2:?}"; shift 2 ;;
+      --ollama-base-url) ollama_base_url="${2:?}"; shift 2 ;;
+      --cert|--server-cert-path) server_cert_path="${2?}"; shift 2 ;;
+      --mcp|--mcp-config-path) mcp_config_path="${2?}"; shift 2 ;;
+      --debug-log) debug_log=true; shift ;;
+      -h|--help) usage ;;
+      *) echo "sbx-claude run: unknown option $1" >&2; usage ;;
+    esac
+  done
+
+  local native_claude=false
+  [ "$model" = "native" ] && native_claude=true
+
+  local base_url base_url_setting
+  if ! $native_claude; then
+    if [ "$model" = "router" ]; then
+      base_url="$router_base_url"
+      base_url_setting="--router-base-url or MYAI_ROUTER_BASE_URL"
+    else
+      base_url="$ollama_base_url"
+      base_url_setting="--ollama-base-url or MYAI_OLLAMA_BASE_URL"
+    fi
+    [ -n "${base_url// /}" ] || die "Configure $base_url_setting."
+  fi
+
+  [ -d "$working_directory" ] || die "Working directory could not be resolved: $working_directory"
+  local resolved_path
+  resolved_path="$(cd "$working_directory" && pwd -P)"
+  resolved_path="${resolved_path%/}"
+  local sandbox_name
+  sandbox_name="$(hashed_sandbox_name "$resolved_path")"
+
+  # Discover global kits first; project kits override matching directory names.
+  local specs_root="$resolved_path/.specs"
+  local global_specs_root="$HOME/.myai/specs"
+  local -A kits_by_name=()
+  local root kit kit_name i
+  for root in "$global_specs_root" "$specs_root"; do
+    [ -d "$root" ] || continue
+    for kit in "$root"/*/; do
+      kit="${kit%/}"
+      [ -f "$kit/spec.yaml" ] && kits_by_name["${kit##*/}"]="$kit"
+    done
+  done
+  # Sort the kit names (insertion sort).
+  local kit_names=()
+  for kit_name in "${!kits_by_name[@]}"; do
+    i=${#kit_names[@]}
+    while [ "$i" -gt 0 ] && [[ ${kit_names[i - 1]} > $kit_name ]]; do
+      kit_names[i]="${kit_names[i - 1]}"
+      i=$((i - 1))
+    done
+    kit_names[i]="$kit_name"
+  done
+  local kit_directories=()
+  for kit_name in "${kit_names[@]}"; do
+    kit_directories+=("${kits_by_name[$kit_name]}")
+  done
+
+  echo ""
+  echo "Claude Sandbox"
+  echo "=============="
+  echo "Working directory: $resolved_path"
+  echo "Sandbox:           $sandbox_name"
+  echo "Model:             $model"
+  echo "Disk size:         $disk_size"
+  echo "Project specs:     $specs_root"
+  echo "Global specs:      $global_specs_root"
+  echo ""
+  echo "Found ${#kit_directories[@]} kit(s):"
+  for kit in "${kit_directories[@]}"; do
+    echo "  [${kit##*/}]"
+    echo "    $kit/spec.yaml"
+  done
+  echo ""
+
+  local sandbox_list
+  sandbox_list="$(sbx ls 2>&1)" || die "Failed to list sandboxes"
+  local sandbox_exists=false
+  if has_word "$sandbox_name" "$sandbox_list"; then
+    sandbox_exists=true
+  fi
+
+  if $sandbox_exists; then
+    echo "Sandbox already exists."
+    echo "NOTE: Existing sandbox disk size will not be changed."
+    local sandbox_info
+    sandbox_info="$(sbx inspect "$sandbox_name" 2>&1)" || die "Failed to inspect sandbox '$sandbox_name'"
+    shopt -s nocasematch
+    local separator='[\/]'
+    local end='([[:space:]]|$)'
+    for kit in "${kit_directories[@]}"; do
+      kit_name="${kit##*/}"
+      if [[ $sandbox_info =~ $separator"$kit_name"$end ]]; then
+        echo "Kit [$kit_name] already attached - skipping."
+        continue
+      fi
+      echo "Adding kit [$kit_name]..."
+      sbx kit add "$sandbox_name" "$kit" || die "Failed to apply kit '$kit_name' (exit code $?)"
+    done
+    shopt -u nocasematch
+  else
+    echo "Sandbox does not exist and will be created."
+    echo "Root filesystem size: $disk_size"
+  fi
+
+  # An explicit certificate path overrides the default in the user home.
+  local source_cert
+  if [ -z "${server_cert_path// /}" ]; then
+    source_cert="$HOME/.myai/server.pem"
+  else
+    source_cert="$(expand_home "$server_cert_path")"
+  fi
+  [ -f "$source_cert" ] || die "Server certificate not found: $source_cert. Set --server-cert-path or MYAI_SERVER_CERT_PATH, or create ~/.myai/server.pem."
+  source_cert="$(abs_path "$source_cert")"
+  local cert_directory="$resolved_path/.sandbox/certs"
+  mkdir -p "$cert_directory"
+  local destination_cert="$cert_directory/ca.crt"
+  [ "$source_cert" = "$destination_cert" ] || cp -f "$source_cert" "$destination_cert"
+
+  # Copy the central MCP configuration into the mounted workspace.
+  local source_mcp
+  if [ -z "${mcp_config_path// /}" ]; then
+    source_mcp="$HOME/.myai/mcp.json"
+  else
+    source_mcp="$(expand_home "$mcp_config_path")"
+  fi
+  [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_MCP_CONFIG_PATH, or create ~/.myai/mcp.json."
+  source_mcp="$(abs_path "$source_mcp")"
+  local mcp_pattern='^[[:space:]]*\{.*"mcpServers"[[:space:]]*:[[:space:]]*\{'
+  [[ $(<"$source_mcp") =~ $mcp_pattern ]] ||
+    die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcpServers object."
+  local config_directory="$resolved_path/.sandbox/config"
+  mkdir -p "$config_directory"
+  local destination_mcp="$config_directory/mcp.json"
+  [ "$source_mcp" = "$destination_mcp" ] || cp -f "$source_mcp" "$destination_mcp"
+  echo "MCP configuration: $source_mcp"
+
+  local sbx_args=(run --name "$sandbox_name")
+  if ! $sandbox_exists; then
+    for kit in "${kit_directories[@]}"; do
+      sbx_args+=(--kit "$kit")
+    done
+  fi
+  if $native_claude; then
+    [ -n "${ANTHROPIC_API_KEY:-}" ] || die "Configure ANTHROPIC_API_KEY when using --model native."
+    sbx_args+=(-e "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
+  else
+    sbx_args+=(
+      -e "ANTHROPIC_BASE_URL=$base_url"
+      -e "ANTHROPIC_AUTH_TOKEN=${API_TOKEN:-}"
+    )
+  fi
+
+  sbx_args+=(
+    -e "API_TOKEN=${API_TOKEN:-}"
+    -e "ENABLE_TOOL_SEARCH=true"
+    -e "API_TIMEOUT_MS=3600000"
+    -e "NODE_EXTRA_CA_CERTS=.sandbox/certs/ca.crt"
+    -e "CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072"
+    -e "CLAUDE_CODE_MAX_OUTPUT_TOKENS=16384"
+    claude . --
+  )
+  if $debug_log; then
+    sbx_args+=(--debug-file .claude-debug.log)
+  fi
+  if $native_claude; then
+    sbx_args+=(--mcp-config .sandbox/config/mcp.json)
+  else
+    sbx_args+=(--model "$model" --mcp-config .sandbox/config/mcp.json)
+  fi
+
+  cd "$resolved_path"
+  if $sandbox_exists; then
+    sbx "${sbx_args[@]}" || die "sbx exited with code $?"
+  else
+    DOCKER_SANDBOXES_ROOT_SIZE="$disk_size" sbx "${sbx_args[@]}" || die "sbx exited with code $?"
+  fi
+}
+
+main "$@"

@@ -9,7 +9,10 @@ Turns a plain Ubuntu server into a running myai stack:
    the external Docker volumes, builds and starts `server/compose.dockerized-ollama.yaml`,
    and installs a systemd unit `myai.service` that starts the stack at every boot. It
    also links `server/myai` into `~/bin` of the checkout owner and enables its tab
-   completion in `~/.bashrc`, which also puts `~/bin` on the PATH.
+   completion in `~/.bashrc`, which also puts `~/bin` on the PATH. It links
+   `coding-agents/claude/sandbox/sbx-claude` there too: run in a project directory,
+   `sbx-claude run` starts Claude Code in that directory's sandbox and `sbx-claude login`
+   runs `claude auth login` in it.
 
 ## Run it
 
