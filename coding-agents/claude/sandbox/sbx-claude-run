@@ -12,13 +12,14 @@
 #   -wd, --working-directory DIR     project directory [current directory]
 #   -ds, --disk-size SIZE            root filesystem size of a new sandbox [DiskSize or 100g]
 #        --cert, --server-cert-path FILE   [ServerCertPath, $MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#        --mcp, --mcp-config-path FILE     [McpConfigPath, $MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
-#   -c,  --config FILE               config file; relative to ~/.myai unless it starts with
-#                                    ./ or ../ [$MYAI_SBX_CONFIG_PATH or sbx-claude.conf]
+#        --mcp, --mcp-config-path FILE     [$MYAI_MCP_CONFIG_PATH or ~/.myai/claude/mcp.json]
+#   -c,  --config FILE               host config file; relative to ~/.myai unless it starts with
+#                                    ./ or ../ [$MYAI_HOST_CONFIG_PATH or host.conf]
 #        --debug-log                 write a Claude debug log to .claude-debug.log
 #
-# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
-# before the first Host, then one Host section per server. Keys are case-insensitive,
+# The host config file is optional, shared by all coding agents (sbx-claude, sbx-opencode)
+# and works like ~/.ssh/config: an optional DefaultHost before the first Host, then one
+# Host section per server. Keys are case-insensitive,
 # lines starting with # are comments, ${NAME} in a value is replaced by the environment
 # variable NAME, which must be set. The token goes to the sandbox as API_TOKEN and
 # ANTHROPIC_AUTH_TOKEN [ApiToken or $API_TOKEN].
@@ -31,10 +32,10 @@
 #     ApiToken ${AI_TOKEN}
 #     DiskSize 100g
 #     ServerCertPath ~/.myai/server.pem
-#     McpConfigPath ~/.myai/mcp.json
 #
 # The host native needs no section and no config file; its BaseUrl defaults to native,
-# and an optional Host native section may set its other keys.
+# and an optional Host native section may set its other keys. Only the default MCP file
+# may be missing; Claude then starts without MCP servers.
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login finds it by that name.
@@ -124,7 +125,7 @@ read_host_config() {
       host)
         section="$value"
         [ "${section,,}" = "${host,,}" ] && found=true ;;
-      baseurl|model|apitoken|disksize|servercertpath|mcpconfigpath)
+      baseurl|model|apitoken|disksize|servercertpath)
         [ -n "$section" ] || die "$file:$n: $key_name must be inside a Host section"
         [ "${section,,}" = "${host,,}" ] && config[$key]="$value" ;;
       *) die "$file:$n: unknown key $key_name" ;;
@@ -152,7 +153,7 @@ main() {
   local disk_size=""
   local server_cert_path=""
   local mcp_config_path=""
-  local config_path="${MYAI_SBX_CONFIG_PATH:-}"
+  local config_path="${MYAI_HOST_CONFIG_PATH:-}"
   local debug_log=false
 
   # Add new options here and to the header; aliases and defaults stay with each option.
@@ -178,7 +179,7 @@ main() {
   local config_required=false
   [ -z "$config_path" ] || config_required=true
   [ -z "$host" ] || [ "${host,,}" = native ] || config_required=true
-  config_path="$(config_file_path "${config_path:-sbx-claude.conf}")"
+  config_path="$(config_file_path "${config_path:-host.conf}")"
   if [ -f "$config_path" ]; then
     read_host_config "$config_path" "$host" host_config
   elif $config_required; then
@@ -193,7 +194,7 @@ main() {
   model="${model:-${host_config[model]:-}}"
   disk_size="${disk_size:-${host_config[disksize]:-100g}}"
   server_cert_path="${server_cert_path:-${host_config[servercertpath]:-${MYAI_SERVER_CERT_PATH:-}}}"
-  mcp_config_path="${mcp_config_path:-${host_config[mcpconfigpath]:-${MYAI_MCP_CONFIG_PATH:-}}}"
+  mcp_config_path="${mcp_config_path:-${MYAI_MCP_CONFIG_PATH:-}}"
   local api_token="${host_config[apitoken]:-${API_TOKEN:-}}"
 
   local native_claude=false
@@ -300,23 +301,26 @@ main() {
   local destination_cert="$cert_directory/ca.crt"
   [ "$source_cert" = "$destination_cert" ] || cp -f "$source_cert" "$destination_cert"
 
-  # Copy the central MCP configuration into the mounted workspace.
+  # Copy the central MCP configuration, if any, into the mounted workspace.
   local source_mcp
   if [ -z "${mcp_config_path// /}" ]; then
-    source_mcp="$HOME/.myai/mcp.json"
+    source_mcp="$HOME/.myai/claude/mcp.json"
+    [ -f "$source_mcp" ] || source_mcp=""
   else
     source_mcp="$(expand_home "$mcp_config_path")"
+    [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_MCP_CONFIG_PATH, or create ~/.myai/claude/mcp.json."
   fi
-  [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_MCP_CONFIG_PATH, or create ~/.myai/mcp.json."
-  source_mcp="$(abs_path "$source_mcp")"
-  local mcp_pattern='^[[:space:]]*\{.*"mcpServers"[[:space:]]*:[[:space:]]*\{'
-  [[ $(<"$source_mcp") =~ $mcp_pattern ]] ||
-    die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcpServers object."
-  local config_directory="$resolved_path/.sandbox/config"
-  mkdir -p "$config_directory"
-  local destination_mcp="$config_directory/mcp.json"
-  [ "$source_mcp" = "$destination_mcp" ] || cp -f "$source_mcp" "$destination_mcp"
-  echo "MCP configuration: $source_mcp"
+  if [ -n "$source_mcp" ]; then
+    source_mcp="$(abs_path "$source_mcp")"
+    local mcp_pattern='^[[:space:]]*\{.*"mcpServers"[[:space:]]*:[[:space:]]*\{'
+    [[ $(<"$source_mcp") =~ $mcp_pattern ]] ||
+      die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcpServers object."
+    local config_directory="$resolved_path/.sandbox/config"
+    mkdir -p "$config_directory"
+    local destination_mcp="$config_directory/mcp.json"
+    [ "$source_mcp" = "$destination_mcp" ] || cp -f "$source_mcp" "$destination_mcp"
+  fi
+  echo "MCP configuration: ${source_mcp:-none}"
 
   local sbx_args=(run --name "$sandbox_name")
   if ! $sandbox_exists; then
@@ -349,7 +353,9 @@ main() {
   if [ -n "$model" ]; then
     sbx_args+=(--model "$model")
   fi
-  sbx_args+=(--mcp-config .sandbox/config/mcp.json)
+  if [ -n "$source_mcp" ]; then
+    sbx_args+=(--mcp-config .sandbox/config/mcp.json)
+  fi
 
   cd "$resolved_path"
   if $sandbox_exists; then

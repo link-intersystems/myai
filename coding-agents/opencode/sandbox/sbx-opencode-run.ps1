@@ -7,20 +7,21 @@
 #   -MyaiBaseUrl, -u URL            myai server (router or Ollama), or native for
 #                                   OpenCode's own providers [BaseUrl, $env:MYAI_BASE_URL or native]
 #   -Model, -m NAME                 model; router or an Ollama model on a myai server, or
-#                                   provider/model when native
+#                                   provider/model when native (anthropic/NAME without provider)
 #                                   [Model, router on a myai server, OpenCode's default when native]
 #   -WorkingDirectory, -wd DIR      project directory [current directory]
 #   -DiskSize, -ds SIZE             root filesystem size of a new sandbox [DiskSize or 100g]
 #   -ServerCertPath, -cert FILE     [ServerCertPath, $env:MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#   -McpConfigPath, -mcp FILE       OpenCode config with an mcp object [McpConfigPath,
-#                                   $env:MYAI_OPENCODE_MCP_CONFIG_PATH or ~/.myai/opencode-mcp.json]
-#   -ConfigPath, -c, -config FILE   config file; relative to ~/.myai unless it starts with
-#                                   ./ or ../ [$env:MYAI_SBX_OPENCODE_CONFIG_PATH or sbx-opencode.conf]
+#   -McpConfigPath, -mcp FILE       OpenCode config with an mcp object
+#                                   [$env:MYAI_OPENCODE_MCP_CONFIG_PATH or ~/.myai/opencode/mcp.json]
+#   -ConfigPath, -c, -config FILE   host config file; relative to ~/.myai unless it starts with
+#                                   ./ or ../ [$env:MYAI_HOST_CONFIG_PATH or host.conf]
 #   -DebugLog                       log at DEBUG level to OpenCode's log directory in the
 #                                   sandbox (~/.local/share/opencode/log)
 #
-# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
-# before the first Host, then one Host section per server. Keys are case-insensitive,
+# The host config file is optional, shared by all coding agents (sbx-claude, sbx-opencode)
+# and works like ~/.ssh/config: an optional DefaultHost before the first Host, then one
+# Host section per server. Keys are case-insensitive,
 # lines starting with # are comments, ${NAME} in a value is replaced by the environment
 # variable NAME, which must be set. The token goes to the sandbox as API_TOKEN, which
 # the provider myai uses as its API key [ApiToken or $env:API_TOKEN].
@@ -33,12 +34,12 @@
 #     ApiToken ${AI_TOKEN}
 #     DiskSize 100g
 #     ServerCertPath ~/.myai/server.pem
-#     McpConfigPath ~/.myai/opencode-mcp.json
 #
 # The host native needs no section and no config file; its BaseUrl defaults to native,
 # and an optional Host native section may set its other keys. On a myai server OpenCode
 # gets the OpenAI-compatible provider myai (BaseUrl/v1) with the model as its only model.
-# The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers.
+# The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers. Only
+# the default MCP file may be missing; OpenCode then starts without MCP servers.
 #
 # The sandbox is named opencode-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-opencode-login.ps1 finds it by that name.
@@ -72,7 +73,7 @@ param(
 
     [Alias('c', 'config')]
     [ValidateNotNullOrEmpty()]
-    [string]$ConfigPath = $env:MYAI_SBX_OPENCODE_CONFIG_PATH,
+    [string]$ConfigPath = $env:MYAI_HOST_CONFIG_PATH,
 
     [switch]$DebugLog
 )
@@ -143,7 +144,7 @@ function Read-HostConfig([string]$Path, [string]$Name) {
             if ($section -eq $Name) {
                 $found = $true
             }
-        } elseif ($key -in 'baseurl', 'model', 'apitoken', 'disksize', 'servercertpath', 'mcpconfigpath') {
+        } elseif ($key -in 'baseurl', 'model', 'apitoken', 'disksize', 'servercertpath') {
             if ($null -eq $section) {
                 throw "${Path}:${n}: $keyName must be inside a Host section"
             }
@@ -188,7 +189,7 @@ function Select-Value {
 function Invoke-Run {
     # Command-line options override the host's config, which overrides environment variables.
     # Only the default config file may be missing, as long as no host but native is asked for.
-    $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "sbx-opencode.conf")
+    $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "host.conf")
     $hostConfig = @{}
     if (Test-Path -LiteralPath $configFile -PathType Leaf) {
         $hostConfig = Read-HostConfig $configFile $HostName
@@ -201,13 +202,17 @@ function Invoke-Run {
     $Model = Select-Value $Model $hostConfig['model']
     $DiskSize = Select-Value $DiskSize $hostConfig['disksize'] "100g"
     $ServerCertPath = Select-Value $ServerCertPath $hostConfig['servercertpath'] $env:MYAI_SERVER_CERT_PATH
-    $McpConfigPath = Select-Value $McpConfigPath $hostConfig['mcpconfigpath'] $env:MYAI_OPENCODE_MCP_CONFIG_PATH
+    $McpConfigPath = Select-Value $McpConfigPath $env:MYAI_OPENCODE_MCP_CONFIG_PATH
     $apiToken = Select-Value $hostConfig['apitoken'] $env:API_TOKEN
 
     $native = [string]::IsNullOrWhiteSpace($MyaiBaseUrl) -or $MyaiBaseUrl -eq "native"
     $opencodeModel = $Model
     if (-not $native -and [string]::IsNullOrEmpty($opencodeModel)) {
         $opencodeModel = "router"
+    }
+    # A shared Model such as claude-sonnet-5-5 is an Anthropic model for OpenCode.
+    if ($native -and $opencodeModel -and $opencodeModel -notmatch '/') {
+        $opencodeModel = "anthropic/$opencodeModel"
     }
 
     $resolvedPath = (Resolve-Path -LiteralPath $WorkingDirectory -ErrorAction Stop).ProviderPath
@@ -307,26 +312,32 @@ function Invoke-Run {
         Copy-Item -LiteralPath $sourceCert -Destination $destinationCert -Force -ErrorAction Stop
     }
 
-    # Write the central MCP configuration, plus the provider myai on a myai server,
+    # Write the central MCP configuration, if any, plus the provider myai on a myai server,
     # into the mounted workspace as OpenCode's config file.
     if ([string]::IsNullOrWhiteSpace($McpConfigPath)) {
-        $sourceMcp = Join-Path $HOME ".myai/opencode-mcp.json"
+        $sourceMcp = Join-Path $HOME ".myai/opencode/mcp.json"
+        if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
+            $sourceMcp = $null
+        }
     } else {
         $sourceMcp = Expand-HomePath ([Environment]::ExpandEnvironmentVariables($McpConfigPath))
-    }
-    if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
-        throw "MCP configuration not found: $sourceMcp. Set -McpConfigPath or MYAI_OPENCODE_MCP_CONFIG_PATH, or create ~/.myai/opencode-mcp.json."
-    }
-    $sourceMcp = (Resolve-Path -LiteralPath $sourceMcp -ErrorAction Stop).ProviderPath
-    try {
-        $opencodeConfig = Get-Content -LiteralPath $sourceMcp -Raw -ErrorAction Stop |
-                ConvertFrom-Json -ErrorAction Stop
-        if ($null -eq $opencodeConfig -or
-                $null -eq $opencodeConfig.PSObject.Properties['mcp']) {
-            throw "The configuration must contain a mcp object."
+        if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
+            throw "MCP configuration not found: $sourceMcp. Set -McpConfigPath or MYAI_OPENCODE_MCP_CONFIG_PATH, or create ~/.myai/opencode/mcp.json."
         }
-    } catch {
-        throw "Invalid MCP configuration '$sourceMcp': $($_.Exception.Message)"
+    }
+    $opencodeConfig = [pscustomobject]@{ '$schema' = 'https://opencode.ai/config.json' }
+    if ($sourceMcp) {
+        $sourceMcp = (Resolve-Path -LiteralPath $sourceMcp -ErrorAction Stop).ProviderPath
+        try {
+            $opencodeConfig = Get-Content -LiteralPath $sourceMcp -Raw -ErrorAction Stop |
+                    ConvertFrom-Json -ErrorAction Stop
+            if ($null -eq $opencodeConfig -or
+                    $null -eq $opencodeConfig.PSObject.Properties['mcp']) {
+                throw "The configuration must contain a mcp object."
+            }
+        } catch {
+            throw "Invalid MCP configuration '$sourceMcp': $($_.Exception.Message)"
+        }
     }
     if (-not $native) {
         $provider = [ordered]@{
@@ -353,7 +364,7 @@ function Invoke-Run {
     # UTF-8 without BOM, which Windows PowerShell's Set-Content -Encoding UTF8 would write.
     [System.IO.File]::WriteAllText((Join-Path $configDirectory "opencode.json"),
             ($opencodeConfig | ConvertTo-Json -Depth 100))
-    Write-Host "MCP configuration: $sourceMcp"
+    Write-Host "MCP configuration: $(Select-Value $sourceMcp 'none')"
 
     $sbxArgs = @("run", "--name", $sandboxName)
     if (-not $sandboxExists) {

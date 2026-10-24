@@ -11,13 +11,14 @@
 #   -WorkingDirectory, -wd DIR      project directory [current directory]
 #   -DiskSize, -ds SIZE             root filesystem size of a new sandbox [DiskSize or 100g]
 #   -ServerCertPath, -cert FILE     [ServerCertPath, $env:MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#   -McpConfigPath, -mcp FILE       [McpConfigPath, $env:MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
-#   -ConfigPath, -c, -config FILE   config file; relative to ~/.myai unless it starts with
-#                                   ./ or ../ [$env:MYAI_SBX_CONFIG_PATH or sbx-claude.conf]
+#   -McpConfigPath, -mcp FILE       [$env:MYAI_MCP_CONFIG_PATH or ~/.myai/claude/mcp.json]
+#   -ConfigPath, -c, -config FILE   host config file; relative to ~/.myai unless it starts with
+#                                   ./ or ../ [$env:MYAI_HOST_CONFIG_PATH or host.conf]
 #   -DebugLog                       write a Claude debug log to .claude-debug.log
 #
-# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
-# before the first Host, then one Host section per server. Keys are case-insensitive,
+# The host config file is optional, shared by all coding agents (sbx-claude, sbx-opencode)
+# and works like ~/.ssh/config: an optional DefaultHost before the first Host, then one
+# Host section per server. Keys are case-insensitive,
 # lines starting with # are comments, ${NAME} in a value is replaced by the environment
 # variable NAME, which must be set. The token goes to the sandbox as API_TOKEN and
 # ANTHROPIC_AUTH_TOKEN [ApiToken or $env:API_TOKEN].
@@ -30,10 +31,10 @@
 #     ApiToken ${AI_TOKEN}
 #     DiskSize 100g
 #     ServerCertPath ~/.myai/server.pem
-#     McpConfigPath ~/.myai/mcp.json
 #
 # The host native needs no section and no config file; its BaseUrl defaults to native,
-# and an optional Host native section may set its other keys.
+# and an optional Host native section may set its other keys. Only the default MCP file
+# may be missing; Claude then starts without MCP servers.
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login.ps1 finds it by that name.
@@ -67,7 +68,7 @@ param(
 
     [Alias('c', 'config')]
     [ValidateNotNullOrEmpty()]
-    [string]$ConfigPath = $env:MYAI_SBX_CONFIG_PATH,
+    [string]$ConfigPath = $env:MYAI_HOST_CONFIG_PATH,
 
     [switch]$DebugLog
 )
@@ -138,7 +139,7 @@ function Read-HostConfig([string]$Path, [string]$Name) {
             if ($section -eq $Name) {
                 $found = $true
             }
-        } elseif ($key -in 'baseurl', 'model', 'apitoken', 'disksize', 'servercertpath', 'mcpconfigpath') {
+        } elseif ($key -in 'baseurl', 'model', 'apitoken', 'disksize', 'servercertpath') {
             if ($null -eq $section) {
                 throw "${Path}:${n}: $keyName must be inside a Host section"
             }
@@ -183,7 +184,7 @@ function Select-Value {
 function Invoke-Run {
     # Command-line options override the host's config, which overrides environment variables.
     # Only the default config file may be missing, as long as no host but native is asked for.
-    $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "sbx-claude.conf")
+    $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "host.conf")
     $hostConfig = @{}
     if (Test-Path -LiteralPath $configFile -PathType Leaf) {
         $hostConfig = Read-HostConfig $configFile $HostName
@@ -196,7 +197,7 @@ function Invoke-Run {
     $Model = Select-Value $Model $hostConfig['model']
     $DiskSize = Select-Value $DiskSize $hostConfig['disksize'] "100g"
     $ServerCertPath = Select-Value $ServerCertPath $hostConfig['servercertpath'] $env:MYAI_SERVER_CERT_PATH
-    $McpConfigPath = Select-Value $McpConfigPath $hostConfig['mcpconfigpath'] $env:MYAI_MCP_CONFIG_PATH
+    $McpConfigPath = Select-Value $McpConfigPath $env:MYAI_MCP_CONFIG_PATH
     $apiToken = Select-Value $hostConfig['apitoken'] $env:API_TOKEN
 
     $nativeClaude = [string]::IsNullOrWhiteSpace($MyaiBaseUrl) -or $MyaiBaseUrl -eq "native"
@@ -302,33 +303,38 @@ function Invoke-Run {
         Copy-Item -LiteralPath $sourceCert -Destination $destinationCert -Force -ErrorAction Stop
     }
 
-    # Copy the central MCP configuration into the mounted workspace.
+    # Copy the central MCP configuration, if any, into the mounted workspace.
     if ([string]::IsNullOrWhiteSpace($McpConfigPath)) {
-        $sourceMcp = Join-Path $HOME ".myai/mcp.json"
+        $sourceMcp = Join-Path $HOME ".myai/claude/mcp.json"
+        if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
+            $sourceMcp = $null
+        }
     } else {
         $sourceMcp = Expand-HomePath ([Environment]::ExpandEnvironmentVariables($McpConfigPath))
-    }
-    if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
-        throw "MCP configuration not found: $sourceMcp. Set -McpConfigPath or MYAI_MCP_CONFIG_PATH, or create ~/.myai/mcp.json."
-    }
-    $sourceMcp = (Resolve-Path -LiteralPath $sourceMcp -ErrorAction Stop).ProviderPath
-    try {
-        $mcpConfig = Get-Content -LiteralPath $sourceMcp -Raw -ErrorAction Stop |
-                ConvertFrom-Json -ErrorAction Stop
-        if ($null -eq $mcpConfig -or
-                $null -eq $mcpConfig.PSObject.Properties['mcpServers']) {
-            throw "The configuration must contain a mcpServers object."
+        if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
+            throw "MCP configuration not found: $sourceMcp. Set -McpConfigPath or MYAI_MCP_CONFIG_PATH, or create ~/.myai/claude/mcp.json."
         }
-    } catch {
-        throw "Invalid MCP configuration '$sourceMcp': $($_.Exception.Message)"
     }
-    $configDirectory = Join-Path $resolvedPath ".sandbox/config"
-    New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
-    $destinationMcp = Join-Path $configDirectory "mcp.json"
-    if ($sourceMcp -ne $destinationMcp) {
-        Copy-Item -LiteralPath $sourceMcp -Destination $destinationMcp -Force -ErrorAction Stop
+    if ($sourceMcp) {
+        $sourceMcp = (Resolve-Path -LiteralPath $sourceMcp -ErrorAction Stop).ProviderPath
+        try {
+            $mcpConfig = Get-Content -LiteralPath $sourceMcp -Raw -ErrorAction Stop |
+                    ConvertFrom-Json -ErrorAction Stop
+            if ($null -eq $mcpConfig -or
+                    $null -eq $mcpConfig.PSObject.Properties['mcpServers']) {
+                throw "The configuration must contain a mcpServers object."
+            }
+        } catch {
+            throw "Invalid MCP configuration '$sourceMcp': $($_.Exception.Message)"
+        }
+        $configDirectory = Join-Path $resolvedPath ".sandbox/config"
+        New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
+        $destinationMcp = Join-Path $configDirectory "mcp.json"
+        if ($sourceMcp -ne $destinationMcp) {
+            Copy-Item -LiteralPath $sourceMcp -Destination $destinationMcp -Force -ErrorAction Stop
+        }
     }
-    Write-Host "MCP configuration: $sourceMcp"
+    Write-Host "MCP configuration: $(Select-Value $sourceMcp 'none')"
 
     $sbxArgs = @("run", "--name", $sandboxName)
     if (-not $sandboxExists) {
@@ -363,7 +369,9 @@ function Invoke-Run {
     if ($claudeModel) {
         $sbxArgs += @("--model", $claudeModel)
     }
-    $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
+    if ($sourceMcp) {
+        $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
+    }
 
     Push-Location $resolvedPath
     $previousRootSize = $env:DOCKER_SANDBOXES_ROOT_SIZE

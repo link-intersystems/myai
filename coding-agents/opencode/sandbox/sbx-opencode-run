@@ -8,20 +8,21 @@
 #   -u,  --myai-base-url URL         myai server (router or Ollama), or native for
 #                                    OpenCode's own providers [BaseUrl, $MYAI_BASE_URL or native]
 #   -m,  --model NAME                model; router or an Ollama model on a myai server, or
-#                                    provider/model when native
+#                                    provider/model when native (anthropic/NAME without provider)
 #                                    [Model, router on a myai server, OpenCode's default when native]
 #   -wd, --working-directory DIR     project directory [current directory]
 #   -ds, --disk-size SIZE            root filesystem size of a new sandbox [DiskSize or 100g]
 #        --cert, --server-cert-path FILE   [ServerCertPath, $MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#        --mcp, --mcp-config-path FILE     OpenCode config with an mcp object [McpConfigPath,
-#                                          $MYAI_OPENCODE_MCP_CONFIG_PATH or ~/.myai/opencode-mcp.json]
-#   -c,  --config FILE               config file; relative to ~/.myai unless it starts with
-#                                    ./ or ../ [$MYAI_SBX_OPENCODE_CONFIG_PATH or sbx-opencode.conf]
+#        --mcp, --mcp-config-path FILE     OpenCode config with an mcp object
+#                                          [$MYAI_OPENCODE_MCP_CONFIG_PATH or ~/.myai/opencode/mcp.json]
+#   -c,  --config FILE               host config file; relative to ~/.myai unless it starts with
+#                                    ./ or ../ [$MYAI_HOST_CONFIG_PATH or host.conf]
 #        --debug-log                 log at DEBUG level to OpenCode's log directory in the
 #                                    sandbox (~/.local/share/opencode/log)
 #
-# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
-# before the first Host, then one Host section per server. Keys are case-insensitive,
+# The host config file is optional, shared by all coding agents (sbx-claude, sbx-opencode)
+# and works like ~/.ssh/config: an optional DefaultHost before the first Host, then one
+# Host section per server. Keys are case-insensitive,
 # lines starting with # are comments, ${NAME} in a value is replaced by the environment
 # variable NAME, which must be set. The token goes to the sandbox as API_TOKEN, which
 # the provider myai uses as its API key [ApiToken or $API_TOKEN].
@@ -34,12 +35,12 @@
 #     ApiToken ${AI_TOKEN}
 #     DiskSize 100g
 #     ServerCertPath ~/.myai/server.pem
-#     McpConfigPath ~/.myai/opencode-mcp.json
 #
 # The host native needs no section and no config file; its BaseUrl defaults to native,
 # and an optional Host native section may set its other keys. On a myai server OpenCode
 # gets the OpenAI-compatible provider myai (BaseUrl/v1) with the model as its only model.
-# The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers.
+# The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers. Only
+# the default MCP file may be missing; OpenCode then starts without MCP servers.
 #
 # The sandbox is named opencode-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-opencode-login finds it by that name.
@@ -136,7 +137,7 @@ read_host_config() {
       host)
         section="$value"
         [ "${section,,}" = "${host,,}" ] && found=true ;;
-      baseurl|model|apitoken|disksize|servercertpath|mcpconfigpath)
+      baseurl|model|apitoken|disksize|servercertpath)
         [ -n "$section" ] || die "$file:$n: $key_name must be inside a Host section"
         [ "${section,,}" = "${host,,}" ] && config[$key]="$value" ;;
       *) die "$file:$n: unknown key $key_name" ;;
@@ -164,7 +165,7 @@ main() {
   local disk_size=""
   local server_cert_path=""
   local mcp_config_path=""
-  local config_path="${MYAI_SBX_OPENCODE_CONFIG_PATH:-}"
+  local config_path="${MYAI_HOST_CONFIG_PATH:-}"
   local debug_log=false
 
   # Add new options here and to the header; aliases and defaults stay with each option.
@@ -190,7 +191,7 @@ main() {
   local config_required=false
   [ -z "$config_path" ] || config_required=true
   [ -z "$host" ] || [ "${host,,}" = native ] || config_required=true
-  config_path="$(config_file_path "${config_path:-sbx-opencode.conf}")"
+  config_path="$(config_file_path "${config_path:-host.conf}")"
   if [ -f "$config_path" ]; then
     read_host_config "$config_path" "$host" host_config
   elif $config_required; then
@@ -205,7 +206,7 @@ main() {
   model="${model:-${host_config[model]:-}}"
   disk_size="${disk_size:-${host_config[disksize]:-100g}}"
   server_cert_path="${server_cert_path:-${host_config[servercertpath]:-${MYAI_SERVER_CERT_PATH:-}}}"
-  mcp_config_path="${mcp_config_path:-${host_config[mcpconfigpath]:-${MYAI_OPENCODE_MCP_CONFIG_PATH:-}}}"
+  mcp_config_path="${mcp_config_path:-${MYAI_OPENCODE_MCP_CONFIG_PATH:-}}"
   local api_token="${host_config[apitoken]:-${API_TOKEN:-}}"
 
   local native=false
@@ -312,35 +313,42 @@ main() {
   local destination_cert="$cert_directory/ca.crt"
   [ "$source_cert" = "$destination_cert" ] || cp -f "$source_cert" "$destination_cert"
 
-  # Write the central MCP configuration, plus the provider myai on a myai server,
+  # Write the central MCP configuration, if any, plus the provider myai on a myai server,
   # into the mounted workspace as OpenCode's config file.
   local source_mcp
   if [ -z "${mcp_config_path// /}" ]; then
-    source_mcp="$HOME/.myai/opencode-mcp.json"
+    source_mcp="$HOME/.myai/opencode/mcp.json"
+    [ -f "$source_mcp" ] || source_mcp=""
   else
     source_mcp="$(expand_home "$mcp_config_path")"
+    [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_OPENCODE_MCP_CONFIG_PATH, or create ~/.myai/opencode/mcp.json."
   fi
-  [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_OPENCODE_MCP_CONFIG_PATH, or create ~/.myai/opencode-mcp.json."
-  source_mcp="$(abs_path "$source_mcp")"
-  local opencode_config
-  opencode_config="$(<"$source_mcp")"
-  local mcp_pattern='^[[:space:]]*\{.*"mcp"[[:space:]]*:[[:space:]]*\{'
-  [[ $opencode_config =~ $mcp_pattern ]] ||
-    die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcp object."
+  local opencode_config='{"$schema":"https://opencode.ai/config.json"}'
+  if [ -n "$source_mcp" ]; then
+    source_mcp="$(abs_path "$source_mcp")"
+    opencode_config="$(<"$source_mcp")"
+    local mcp_pattern='^[[:space:]]*\{.*"mcp"[[:space:]]*:[[:space:]]*\{'
+    [[ $opencode_config =~ $mcp_pattern ]] ||
+      die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcp object."
+  fi
   local opencode_model="$model"
+  # A shared Model such as claude-sonnet-5-5 is an Anthropic model for OpenCode.
+  if $native && [ -n "$model" ] && [[ $model != */* ]]; then
+    opencode_model="anthropic/$model"
+  fi
   if ! $native; then
     opencode_model="myai/$model"
     local provider="\"provider\":{\"myai\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"myai\","
     provider+="\"options\":{\"baseURL\":$(json_string "${myai_base_url%/}/v1"),\"apiKey\":\"{env:API_TOKEN}\"},"
     provider+="\"models\":{$(json_string "$model"):{\"name\":$(json_string "$model"),"
     provider+="\"limit\":{\"context\":131072,\"output\":16384}}}}}"
-    # Insert the provider as the first key of the MCP configuration's object.
+    # Insert the provider as the first key of the configuration's object.
     opencode_config="${opencode_config%%\{*}{$provider,${opencode_config#*\{}"
   fi
   local config_directory="$resolved_path/.sandbox/config"
   mkdir -p "$config_directory"
   printf '%s\n' "$opencode_config" >"$config_directory/opencode.json"
-  echo "MCP configuration: $source_mcp"
+  echo "MCP configuration: ${source_mcp:-none}"
 
   local sbx_args=(run --name "$sandbox_name")
   if ! $sandbox_exists; then
