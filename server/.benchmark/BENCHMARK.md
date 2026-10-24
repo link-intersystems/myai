@@ -8,14 +8,14 @@ The prompt is defined in [BENCHMARK_PROMPT.md](BENCHMARK_PROMPT.md)
 
 | Model                       | Quantization | TOTAL MEM (GiB) | VRAM (GiB) | GPU SHARE (%) | CONTEXT |
 |-----------------------------|--------------|----------------:|-----------:|--------------:|--------:|
-| deepseek-r1-70b-128k:latest | Q4_K_M | 81.05 | 60.58 | 75 | 131072 |
-| deepseek-r1-70b-64k:latest | Q4_K_M | 60.23 | 60.23 | 100 | 65536 |
-| devstral:24b | Q4_K_M | 36.18 | 36.18 | 100 | 131072 |
-| gpt-oss:20b | Q4_K_M | 12.67 | 12.67 | 100 | 131072 |
-| qwen3.6:27b | Q4_K_M | 23.14 | 23.14 | 100 | 131072 |
-| qwen3.6:35b | Q4_K_M | 20.86 | 20.86 | 100 | 131072 |
-| qwen3.8:27b | Q4_K_M | 23.26 | 23.26 | 100 | 131072 |
-| qwen3-coder-next:latest | Q4_K_M | 52.41 | 52.41 | 100 | 131072 |
+| deepseek-r1-70b-128k:latest | Q4_K_M       |           81.05 |      60.58 |            75 |  131072 |
+| deepseek-r1-70b-64k:latest  | Q4_K_M       |           60.23 |      60.23 |           100 |   65536 |
+| devstral:24b                | Q4_K_M       |           36.18 |      36.18 |           100 |  131072 |
+| gpt-oss:20b                 | Q4_K_M       |           12.67 |      12.67 |           100 |  131072 |
+| qwen3.6:27b                 | Q4_K_M       |           23.14 |      23.14 |           100 |  131072 |
+| qwen3.6:35b                 | Q4_K_M       |           20.86 |      20.86 |           100 |  131072 |
+| qwen3.8:27b                 | Q4_K_M       |           23.26 |      23.26 |           100 |  131072 |
+| qwen3-coder-next:latest     | Q4_K_M       |           52.41 |      52.41 |           100 |  131072 |
 
 # Execution
 
@@ -53,5 +53,4 @@ The local benchmark tags map to the consolidated table as follows:
 | [`devstral:24b`](https://ollama.com/library/devstral:24b) | No | 1 | 128K | 00:00:40,588 | 1476 | 984.210 | 1499.68 | 1298 | 00:00:34,574 | 37.54 |
 | [`qwen2.5-coder:32b`](https://ollama.com/library/qwen2.5-coder:32b) | No | 1 | — | — | — | — | — | — | — | — |
 | [`codestral:22b`](https://ollama.com/library/codestral:22b) | No | 1 | — | — | — | — | — | — | — | — |
-
 
