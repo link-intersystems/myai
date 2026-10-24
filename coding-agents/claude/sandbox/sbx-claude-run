@@ -3,14 +3,37 @@
 # Linux version of sbx-claude-run.ps1; keep both in sync. Usually run as `sbx-claude run`.
 #
 # Options (defaults in brackets):
-#   -m,  --model NAME                router, native (Anthropic API) or an Ollama model [router]
+#   -H,  --host NAME                 Host section of the config file [its DefaultHost]
+#   -u,  --myai-base-url URL         myai server (router or Ollama), or native for the
+#                                    Anthropic cloud [BaseUrl, $MYAI_BASE_URL or native]
+#   -m,  --model NAME                model; router or an Ollama model on a myai server
+#                                    [Model, router on a myai server, Claude's default when native]
 #   -wd, --working-directory DIR     project directory [current directory]
-#   -ds, --disk-size SIZE            root filesystem size of a new sandbox [100g]
-#        --router-base-url URL       [$MYAI_ROUTER_BASE_URL]
-#        --ollama-base-url URL       [$MYAI_OLLAMA_BASE_URL]
-#        --cert, --server-cert-path FILE   [$MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#        --mcp, --mcp-config-path FILE     [$MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
+#   -ds, --disk-size SIZE            root filesystem size of a new sandbox [DiskSize or 100g]
+#        --cert, --server-cert-path FILE   [ServerCertPath, $MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
+#        --mcp, --mcp-config-path FILE     [McpConfigPath, $MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
+#   -c,  --config FILE               config file; relative to ~/.myai unless it starts with
+#                                    ./ or ../ [$MYAI_SBX_CONFIG_PATH or sbx-claude.conf]
 #        --debug-log                 write a Claude debug log to .claude-debug.log
+#
+# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
+# before the first Host, then one Host section per server. Keys are case-insensitive,
+# lines starting with # are comments, ${NAME} in a value is replaced by the environment
+# variable NAME, which must be set. The token goes to the sandbox as API_TOKEN and
+# ANTHROPIC_AUTH_TOKEN [ApiToken or $API_TOKEN].
+#
+#   DefaultHost ai
+#
+#   Host ai
+#     BaseUrl https://ai.fritz.box/router
+#     Model router
+#     ApiToken ${AI_TOKEN}
+#     DiskSize 100g
+#     ServerCertPath ~/.myai/server.pem
+#     McpConfigPath ~/.myai/mcp.json
+#
+#   Host cloud
+#     BaseUrl native
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login finds it by that name.
@@ -42,6 +65,15 @@ expand_home() {
   esac
 }
 
+# The config file path $1: absolute, ~, ./ and ../ paths as they are, others relative to ~/.myai.
+config_file_path() {
+  case "$1" in
+    /*|./*|../*) echo "$1" ;;
+    "~"|"~/"*) expand_home "$1" ;;
+    *) echo "$HOME/.myai/$1" ;;
+  esac
+}
+
 # Absolute path without symlinks, like realpath.
 abs_path() {
   local dir=.
@@ -60,6 +92,47 @@ has_word() {
   return 1
 }
 
+# Reads the Host section $2 of the config file $1 (the DefaultHost when $2 is empty)
+# into the associative array named $3, with lowercased keys; key host holds the host.
+read_host_config() {
+  local file="$1" host="$2" line key key_name value expanded name section="" found=false n=0
+  local -n config="$3"
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    [[ $line =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ $line =~ ^[[:space:]]*([A-Za-z]+)[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]] ||
+      die "$file:$n: expected 'Key value'"
+    key_name="${BASH_REMATCH[1]}"
+    key="${key_name,,}"
+    value="${BASH_REMATCH[2]}"
+    # Replace each ${NAME} with the environment variable NAME.
+    expanded=""
+    while [[ $value =~ \$\{([A-Za-z_][A-Za-z0-9_]*)\} ]]; do
+      name="${BASH_REMATCH[1]}"
+      [[ $(declare -p "$name" 2>/dev/null) == "declare -"*x* ]] ||
+        die "$file:$n: environment variable $name is not set"
+      expanded+="${value%%"${BASH_REMATCH[0]}"*}${!name}"
+      value="${value#*"${BASH_REMATCH[0]}"}"
+    done
+    value="$expanded$value"
+    case "$key" in
+      defaulthost)
+        [ -z "$section" ] || die "$file:$n: DefaultHost must come before the first Host"
+        [ -n "$host" ] || host="$value" ;;
+      host)
+        section="$value"
+        [ "${section,,}" = "${host,,}" ] && found=true ;;
+      baseurl|model|apitoken|disksize|servercertpath|mcpconfigpath)
+        [ -n "$section" ] || die "$file:$n: $key_name must be inside a Host section"
+        [ "${section,,}" = "${host,,}" ] && config[$key]="$value" ;;
+      *) die "$file:$n: unknown key $key_name" ;;
+    esac
+  done <"$file"
+  [ -z "$host" ] || $found || die "Host '$host' not found in $file"
+  config[host]="$host"
+}
+
 # The sandbox name for the resolved project path $1, as sbx-claude-login computes it.
 hashed_sandbox_name() {
   local lower_path hash dir
@@ -70,45 +143,57 @@ hashed_sandbox_name() {
 }
 
 main() {
-  local model="router"
+  local host=""
+  local myai_base_url=""
+  local model=""
   local working_directory
   working_directory="$(pwd)"
-  local disk_size="100g"
-  local router_base_url="${MYAI_ROUTER_BASE_URL:-}"
-  local ollama_base_url="${MYAI_OLLAMA_BASE_URL:-}"
-  local server_cert_path="${MYAI_SERVER_CERT_PATH:-}"
-  local mcp_config_path="${MYAI_MCP_CONFIG_PATH:-}"
+  local disk_size=""
+  local server_cert_path=""
+  local mcp_config_path=""
+  local config_path="${MYAI_SBX_CONFIG_PATH:-}"
   local debug_log=false
 
   # Add new options here and to the header; aliases and defaults stay with each option.
   while [ $# -gt 0 ]; do
     case "$1" in
+      -H|--host) host="${2:?}"; shift 2 ;;
+      -u|--myai-base-url) myai_base_url="${2:?}"; shift 2 ;;
       -m|--model) model="${2:?}"; shift 2 ;;
       -wd|--working-directory) working_directory="${2:?}"; shift 2 ;;
       -ds|--disk-size) disk_size="${2:?}"; shift 2 ;;
-      --router-base-url) router_base_url="${2:?}"; shift 2 ;;
-      --ollama-base-url) ollama_base_url="${2:?}"; shift 2 ;;
       --cert|--server-cert-path) server_cert_path="${2?}"; shift 2 ;;
       --mcp|--mcp-config-path) mcp_config_path="${2?}"; shift 2 ;;
+      -c|--config) config_path="${2:?}"; shift 2 ;;
       --debug-log) debug_log=true; shift ;;
       -h|--help) usage ;;
       *) echo "sbx-claude run: unknown option $1" >&2; usage ;;
     esac
   done
 
-  local native_claude=false
-  [ "$model" = "native" ] && native_claude=true
+  # Command-line options override the host's config, which overrides environment variables.
+  # Only the default config file may be missing, as long as no host is asked for.
+  local -A host_config=()
+  local config_required=false
+  [ -z "$config_path$host" ] || config_required=true
+  config_path="$(config_file_path "${config_path:-sbx-claude.conf}")"
+  if [ -f "$config_path" ]; then
+    read_host_config "$config_path" "$host" host_config
+  elif $config_required; then
+    die "Config file not found: $config_path"
+  fi
+  myai_base_url="${myai_base_url:-${host_config[baseurl]:-${MYAI_BASE_URL:-native}}}"
+  model="${model:-${host_config[model]:-}}"
+  disk_size="${disk_size:-${host_config[disksize]:-100g}}"
+  server_cert_path="${server_cert_path:-${host_config[servercertpath]:-${MYAI_SERVER_CERT_PATH:-}}}"
+  mcp_config_path="${mcp_config_path:-${host_config[mcpconfigpath]:-${MYAI_MCP_CONFIG_PATH:-}}}"
+  local api_token="${host_config[apitoken]:-${API_TOKEN:-}}"
 
-  local base_url base_url_setting
-  if ! $native_claude; then
-    if [ "$model" = "router" ]; then
-      base_url="$router_base_url"
-      base_url_setting="--router-base-url or MYAI_ROUTER_BASE_URL"
-    else
-      base_url="$ollama_base_url"
-      base_url_setting="--ollama-base-url or MYAI_OLLAMA_BASE_URL"
-    fi
-    [ -n "${base_url// /}" ] || die "Configure $base_url_setting."
+  local native_claude=false
+  if [ -z "${myai_base_url// /}" ] || [ "$myai_base_url" = "native" ]; then
+    native_claude=true
+  elif [ -z "$model" ]; then
+    model="router"
   fi
 
   [ -d "$working_directory" ] || die "Working directory could not be resolved: $working_directory"
@@ -150,7 +235,9 @@ main() {
   echo "=============="
   echo "Working directory: $resolved_path"
   echo "Sandbox:           $sandbox_name"
-  echo "Model:             $model"
+  echo "Host:              ${host_config[host]:-none} ($config_path)"
+  echo "Base URL:          $myai_base_url"
+  echo "Model:             ${model:-default}"
   echo "Disk size:         $disk_size"
   echo "Project specs:     $specs_root"
   echo "Global specs:      $global_specs_root"
@@ -230,18 +317,18 @@ main() {
       sbx_args+=(--kit "$kit")
     done
   fi
+  # Natively, Claude uses ANTHROPIC_API_KEY if set, else the login of `sbx-claude login`.
   if $native_claude; then
-    [ -n "${ANTHROPIC_API_KEY:-}" ] || die "Configure ANTHROPIC_API_KEY when using --model native."
-    sbx_args+=(-e "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
+    [ -z "${ANTHROPIC_API_KEY:-}" ] || sbx_args+=(-e "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
   else
     sbx_args+=(
-      -e "ANTHROPIC_BASE_URL=$base_url"
-      -e "ANTHROPIC_AUTH_TOKEN=${API_TOKEN:-}"
+      -e "ANTHROPIC_BASE_URL=$myai_base_url"
+      -e "ANTHROPIC_AUTH_TOKEN=$api_token"
     )
   fi
 
   sbx_args+=(
-    -e "API_TOKEN=${API_TOKEN:-}"
+    -e "API_TOKEN=$api_token"
     -e "ENABLE_TOOL_SEARCH=true"
     -e "API_TIMEOUT_MS=3600000"
     -e "NODE_EXTRA_CA_CERTS=.sandbox/certs/ca.crt"
@@ -252,11 +339,10 @@ main() {
   if $debug_log; then
     sbx_args+=(--debug-file .claude-debug.log)
   fi
-  if $native_claude; then
-    sbx_args+=(--mcp-config .sandbox/config/mcp.json)
-  else
-    sbx_args+=(--model "$model" --mcp-config .sandbox/config/mcp.json)
+  if [ -n "$model" ]; then
+    sbx_args+=(--model "$model")
   fi
+  sbx_args+=(--mcp-config .sandbox/config/mcp.json)
 
   cd "$resolved_path"
   if $sandbox_exists; then

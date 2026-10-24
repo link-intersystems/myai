@@ -2,22 +2,53 @@
 # Windows PowerShell version of sbx-claude-run; keep both in sync. Usually run as `sbx-claude.ps1 run`.
 #
 # Options (defaults in brackets):
-#   -Model, -m NAME                 router, native (Anthropic API) or an Ollama model [router]
+#   -HostName, -H NAME              Host section of the config file [its DefaultHost]
+#   -MyaiBaseUrl, -u URL            myai server (router or Ollama), or native for the
+#                                   Anthropic cloud [BaseUrl, $env:MYAI_BASE_URL or native]
+#   -Model, -m NAME                 model; router or an Ollama model on a myai server
+#                                   [Model, router on a myai server, Claude's default when native]
 #   -WorkingDirectory, -wd DIR      project directory [current directory]
-#   -DiskSize, -ds SIZE             root filesystem size of a new sandbox [100g]
-#   -RouterBaseUrl URL              [$env:MYAI_ROUTER_BASE_URL]
-#   -OllamaBaseUrl URL              [$env:MYAI_OLLAMA_BASE_URL]
-#   -ServerCertPath, -cert FILE     [$env:MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
-#   -McpConfigPath, -mcp FILE       [$env:MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
+#   -DiskSize, -ds SIZE             root filesystem size of a new sandbox [DiskSize or 100g]
+#   -ServerCertPath, -cert FILE     [ServerCertPath, $env:MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
+#   -McpConfigPath, -mcp FILE       [McpConfigPath, $env:MYAI_MCP_CONFIG_PATH or ~/.myai/mcp.json]
+#   -ConfigPath, -c, -config FILE   config file; relative to ~/.myai unless it starts with
+#                                   ./ or ../ [$env:MYAI_SBX_CONFIG_PATH or sbx-claude.conf]
 #   -DebugLog                       write a Claude debug log to .claude-debug.log
+#
+# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
+# before the first Host, then one Host section per server. Keys are case-insensitive,
+# lines starting with # are comments, ${NAME} in a value is replaced by the environment
+# variable NAME, which must be set. The token goes to the sandbox as API_TOKEN and
+# ANTHROPIC_AUTH_TOKEN [ApiToken or $env:API_TOKEN].
+#
+#   DefaultHost ai
+#
+#   Host ai
+#     BaseUrl https://ai.fritz.box/router
+#     Model router
+#     ApiToken ${AI_TOKEN}
+#     DiskSize 100g
+#     ServerCertPath ~/.myai/server.pem
+#     McpConfigPath ~/.myai/mcp.json
+#
+#   Host cloud
+#     BaseUrl native
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login.ps1 finds it by that name.
 [CmdletBinding(PositionalBinding = $false)]
 param(
+    [Alias('H')]
+    [ValidateNotNullOrEmpty()]
+    [string]$HostName,
+
+    [Alias('u')]
+    [ValidateNotNullOrEmpty()]
+    [string]$MyaiBaseUrl,
+
     [Alias('m')]
     [ValidateNotNullOrEmpty()]
-    [string]$Model = "router",
+    [string]$Model,
 
     [Alias('wd')]
     [ValidateNotNullOrEmpty()]
@@ -25,24 +56,104 @@ param(
 
     [Alias('ds')]
     [ValidateNotNullOrEmpty()]
-    [string]$DiskSize = "100g",
-
-    [ValidateNotNullOrEmpty()]
-    [string]$RouterBaseUrl = $env:MYAI_ROUTER_BASE_URL,
-
-    [ValidateNotNullOrEmpty()]
-    [string]$OllamaBaseUrl = $env:MYAI_OLLAMA_BASE_URL,
+    [string]$DiskSize,
 
     [Alias('cert')]
-    [string]$ServerCertPath = $env:MYAI_SERVER_CERT_PATH,
+    [string]$ServerCertPath,
 
     [Alias('mcp')]
-    [string]$McpConfigPath = $env:MYAI_MCP_CONFIG_PATH,
+    [string]$McpConfigPath,
+
+    [Alias('c', 'config')]
+    [ValidateNotNullOrEmpty()]
+    [string]$ConfigPath = $env:MYAI_SBX_CONFIG_PATH,
 
     [switch]$DebugLog
 )
 
 # Add new options to param() and to the header; aliases and defaults stay with each option.
+
+# Expands ~ at the start of a path to the user home.
+function Expand-HomePath([string]$Path) {
+    if ($Path -eq '~') {
+        return $HOME
+    }
+    if ($Path.StartsWith('~/') -or $Path.StartsWith('~\')) {
+        return Join-Path $HOME $Path.Substring(2)
+    }
+    return $Path
+}
+
+# The config file path: absolute, ~, ./ and ../ paths as they are, others relative to ~/.myai.
+function Resolve-ConfigFilePath([string]$Path) {
+    if ([System.IO.Path]::IsPathRooted($Path) -or $Path -match '^\.\.?[\\/]') {
+        return $Path
+    }
+    if ($Path -eq '~' -or $Path -match '^~[\\/]') {
+        return Expand-HomePath $Path
+    }
+    return Join-Path $HOME ".myai/$Path"
+}
+
+# Reads the Host section $Name of the config file (the DefaultHost when $Name is empty)
+# into a hashtable with lowercased keys; key host holds the host.
+function Read-HostConfig([string]$Path, [string]$Name) {
+    $config = @{}
+    $section = $null
+    $found = $false
+    $n = 0
+    foreach ($line in Get-Content -LiteralPath $Path -ErrorAction Stop) {
+        $n++
+        if ($line -match '^\s*(#.*)?$') {
+            continue
+        }
+        if ($line -notmatch '^\s*([A-Za-z]+)\s+(.*\S)\s*$') {
+            throw "${Path}:${n}: expected 'Key value'"
+        }
+        $key = $Matches[1].ToLowerInvariant()
+        $keyName = $Matches[1]
+        $value = $Matches[2]
+        # Replace each ${NAME} with the environment variable NAME.
+        $variablePattern = '\$\{([A-Za-z_][A-Za-z0-9_]*)\}'
+        foreach ($match in [regex]::Matches($value, $variablePattern)) {
+            $variableName = $match.Groups[1].Value
+            if ($null -eq [Environment]::GetEnvironmentVariable($variableName)) {
+                throw "${Path}:${n}: environment variable $variableName is not set"
+            }
+        }
+        $value = [regex]::Replace($value, $variablePattern, {
+            param($match)
+            [Environment]::GetEnvironmentVariable($match.Groups[1].Value)
+        })
+        if ($key -eq 'defaulthost') {
+            if ($null -ne $section) {
+                throw "${Path}:${n}: DefaultHost must come before the first Host"
+            }
+            if (-not $Name) {
+                $Name = $value
+            }
+        } elseif ($key -eq 'host') {
+            $section = $value
+            if ($section -eq $Name) {
+                $found = $true
+            }
+        } elseif ($key -in 'baseurl', 'model', 'apitoken', 'disksize', 'servercertpath', 'mcpconfigpath') {
+            if ($null -eq $section) {
+                throw "${Path}:${n}: $keyName must be inside a Host section"
+            }
+            if ($section -eq $Name) {
+                $config[$key] = $value
+            }
+        } else {
+            throw "${Path}:${n}: unknown key $keyName"
+        }
+    }
+    if ($Name -and -not $found) {
+        throw "Host '$Name' not found in $Path"
+    }
+    $config['host'] = $Name
+    return $config
+}
 
 # The sandbox name for the resolved project path, as sbx-claude-login.ps1 computes it.
 function Get-HashedSandboxName([string]$Path) {
@@ -58,21 +169,37 @@ function Get-HashedSandboxName([string]$Path) {
     return "claude-$safeDir-$hash"
 }
 
+# The first value that is not empty, else $null.
+function Select-Value {
+    foreach ($value in $args) {
+        if (-not [string]::IsNullOrWhiteSpace($value)) {
+            return $value
+        }
+    }
+    return $null
+}
+
 function Invoke-Run {
-    $nativeClaude = $Model -eq "native"
+    # Command-line options override the host's config, which overrides environment variables.
+    # Only the default config file may be missing, as long as no host is asked for.
+    $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "sbx-claude.conf")
+    $hostConfig = @{}
+    if (Test-Path -LiteralPath $configFile -PathType Leaf) {
+        $hostConfig = Read-HostConfig $configFile $HostName
+    } elseif ($ConfigPath -or $HostName) {
+        throw "Config file not found: $configFile"
+    }
+    $MyaiBaseUrl = Select-Value $MyaiBaseUrl $hostConfig['baseurl'] $env:MYAI_BASE_URL "native"
+    $Model = Select-Value $Model $hostConfig['model']
+    $DiskSize = Select-Value $DiskSize $hostConfig['disksize'] "100g"
+    $ServerCertPath = Select-Value $ServerCertPath $hostConfig['servercertpath'] $env:MYAI_SERVER_CERT_PATH
+    $McpConfigPath = Select-Value $McpConfigPath $hostConfig['mcpconfigpath'] $env:MYAI_MCP_CONFIG_PATH
+    $apiToken = Select-Value $hostConfig['apitoken'] $env:API_TOKEN
 
-    if (-not $nativeClaude) {
-        if ($Model -eq "router") {
-            $baseUrl = $RouterBaseUrl
-            $baseUrlSetting = "-RouterBaseUrl or MYAI_ROUTER_BASE_URL"
-        } else {
-            $baseUrl = $OllamaBaseUrl
-            $baseUrlSetting = "-OllamaBaseUrl or MYAI_OLLAMA_BASE_URL"
-        }
-
-        if ([string]::IsNullOrWhiteSpace($baseUrl)) {
-            throw "Configure $baseUrlSetting."
-        }
+    $nativeClaude = [string]::IsNullOrWhiteSpace($MyaiBaseUrl) -or $MyaiBaseUrl -eq "native"
+    $claudeModel = $Model
+    if (-not $nativeClaude -and [string]::IsNullOrEmpty($claudeModel)) {
+        $claudeModel = "router"
     }
 
     $resolvedPath = (Resolve-Path -LiteralPath $WorkingDirectory -ErrorAction Stop).ProviderPath
@@ -109,7 +236,9 @@ function Invoke-Run {
     Write-Host "=============="
     Write-Host "Working directory: $resolvedPath"
     Write-Host "Sandbox:           $sandboxName"
-    Write-Host "Model:             $Model"
+    Write-Host "Host:              $(Select-Value $hostConfig['host'] 'none') ($configFile)"
+    Write-Host "Base URL:          $MyaiBaseUrl"
+    Write-Host "Model:             $(if ($claudeModel) { $claudeModel } else { 'default' })"
     Write-Host "Disk size:         $DiskSize"
     Write-Host "Project specs:     $specsRoot"
     Write-Host "Global specs:      $globalSpecsRoot"
@@ -157,12 +286,7 @@ function Invoke-Run {
     if ([string]::IsNullOrWhiteSpace($ServerCertPath)) {
         $sourceCert = Join-Path $HOME ".myai/server.pem"
     } else {
-        $sourceCert = [Environment]::ExpandEnvironmentVariables($ServerCertPath)
-        if ($sourceCert -eq '~') {
-            $sourceCert = $HOME
-        } elseif ($sourceCert.StartsWith('~/') -or $sourceCert.StartsWith('~\')) {
-            $sourceCert = Join-Path $HOME $sourceCert.Substring(2)
-        }
+        $sourceCert = Expand-HomePath ([Environment]::ExpandEnvironmentVariables($ServerCertPath))
     }
     if (-not (Test-Path -LiteralPath $sourceCert -PathType Leaf)) {
         throw "Server certificate not found: $sourceCert. Set -ServerCertPath or MYAI_SERVER_CERT_PATH, or create ~/.myai/server.pem."
@@ -179,12 +303,7 @@ function Invoke-Run {
     if ([string]::IsNullOrWhiteSpace($McpConfigPath)) {
         $sourceMcp = Join-Path $HOME ".myai/mcp.json"
     } else {
-        $sourceMcp = [Environment]::ExpandEnvironmentVariables($McpConfigPath)
-        if ($sourceMcp -eq '~') {
-            $sourceMcp = $HOME
-        } elseif ($sourceMcp.StartsWith('~/') -or $sourceMcp.StartsWith('~\')) {
-            $sourceMcp = Join-Path $HOME $sourceMcp.Substring(2)
-        }
+        $sourceMcp = Expand-HomePath ([Environment]::ExpandEnvironmentVariables($McpConfigPath))
     }
     if (-not (Test-Path -LiteralPath $sourceMcp -PathType Leaf)) {
         throw "MCP configuration not found: $sourceMcp. Set -McpConfigPath or MYAI_MCP_CONFIG_PATH, or create ~/.myai/mcp.json."
@@ -214,23 +333,20 @@ function Invoke-Run {
             $sbxArgs += @("--kit", $kit)
         }
     }
+    # Natively, Claude uses ANTHROPIC_API_KEY if set, else the login of `sbx-claude.ps1 login`.
     if ($nativeClaude) {
-        if ([string]::IsNullOrWhiteSpace($env:ANTHROPIC_API_KEY)) {
-            throw "Configure ANTHROPIC_API_KEY when using -Model native."
+        if (-not [string]::IsNullOrWhiteSpace($env:ANTHROPIC_API_KEY)) {
+            $sbxArgs += @("-e", "ANTHROPIC_API_KEY=$env:ANTHROPIC_API_KEY")
         }
-
-        $sbxArgs += @(
-            "-e", "ANTHROPIC_API_KEY=$env:ANTHROPIC_API_KEY"
-        )
     } else {
         $sbxArgs += @(
-            "-e", "ANTHROPIC_BASE_URL=$baseUrl"
-            "-e", "ANTHROPIC_AUTH_TOKEN=$env:API_TOKEN"
+            "-e", "ANTHROPIC_BASE_URL=$MyaiBaseUrl"
+            "-e", "ANTHROPIC_AUTH_TOKEN=$apiToken"
         )
     }
 
     $sbxArgs += @(
-        "-e", "API_TOKEN=$env:API_TOKEN"
+        "-e", "API_TOKEN=$apiToken"
         "-e", "ENABLE_TOOL_SEARCH=true"
         "-e", "API_TIMEOUT_MS=3600000"
         "-e", "NODE_EXTRA_CA_CERTS=.sandbox/certs/ca.crt"
@@ -241,11 +357,10 @@ function Invoke-Run {
     if ($DebugLog) {
         $sbxArgs += @("--debug-file", ".claude-debug.log")
     }
-    if ($nativeClaude) {
-        $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
-    } else {
-        $sbxArgs += @("--model", $Model, "--mcp-config", ".sandbox/config/mcp.json")
+    if ($claudeModel) {
+        $sbxArgs += @("--model", $claudeModel)
     }
+    $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
 
     Push-Location $resolvedPath
     $previousRootSize = $env:DOCKER_SANDBOXES_ROOT_SIZE
