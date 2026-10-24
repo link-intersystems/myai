@@ -2,7 +2,8 @@
 # Windows PowerShell version of sbx-claude-run; keep both in sync. Usually run as `sbx-claude.ps1 run`.
 #
 # Options (defaults in brackets):
-#   -HostName, -H NAME              Host section of the config file [its DefaultHost]
+#   -HostName, -H NAME              Host section of the config file, or native for the
+#                                   Anthropic cloud without one [its DefaultHost]
 #   -MyaiBaseUrl, -u URL            myai server (router or Ollama), or native for the
 #                                   Anthropic cloud [BaseUrl, $env:MYAI_BASE_URL or native]
 #   -Model, -m NAME                 model; router or an Ollama model on a myai server
@@ -31,8 +32,8 @@
 #     ServerCertPath ~/.myai/server.pem
 #     McpConfigPath ~/.myai/mcp.json
 #
-#   Host cloud
-#     BaseUrl native
+# The host native needs no section and no config file; its BaseUrl defaults to native,
+# and an optional Host native section may set its other keys.
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login.ps1 finds it by that name.
@@ -148,7 +149,7 @@ function Read-HostConfig([string]$Path, [string]$Name) {
             throw "${Path}:${n}: unknown key $keyName"
         }
     }
-    if ($Name -and -not $found) {
+    if ($Name -and -not $found -and $Name -ne 'native') {
         throw "Host '$Name' not found in $Path"
     }
     $config['host'] = $Name
@@ -181,15 +182,17 @@ function Select-Value {
 
 function Invoke-Run {
     # Command-line options override the host's config, which overrides environment variables.
-    # Only the default config file may be missing, as long as no host is asked for.
+    # Only the default config file may be missing, as long as no host but native is asked for.
     $configFile = Resolve-ConfigFilePath (Select-Value $ConfigPath "sbx-claude.conf")
     $hostConfig = @{}
     if (Test-Path -LiteralPath $configFile -PathType Leaf) {
         $hostConfig = Read-HostConfig $configFile $HostName
-    } elseif ($ConfigPath -or $HostName) {
+    } elseif ($ConfigPath -or ($HostName -and $HostName -ne 'native')) {
         throw "Config file not found: $configFile"
     }
-    $MyaiBaseUrl = Select-Value $MyaiBaseUrl $hostConfig['baseurl'] $env:MYAI_BASE_URL "native"
+    $HostName = Select-Value $hostConfig['host'] $HostName
+    $defaultBaseUrl = if ($HostName -eq 'native') { 'native' } else { Select-Value $env:MYAI_BASE_URL 'native' }
+    $MyaiBaseUrl = Select-Value $MyaiBaseUrl $hostConfig['baseurl'] $defaultBaseUrl
     $Model = Select-Value $Model $hostConfig['model']
     $DiskSize = Select-Value $DiskSize $hostConfig['disksize'] "100g"
     $ServerCertPath = Select-Value $ServerCertPath $hostConfig['servercertpath'] $env:MYAI_SERVER_CERT_PATH
@@ -236,7 +239,7 @@ function Invoke-Run {
     Write-Host "=============="
     Write-Host "Working directory: $resolvedPath"
     Write-Host "Sandbox:           $sandboxName"
-    Write-Host "Host:              $(Select-Value $hostConfig['host'] 'none') ($configFile)"
+    Write-Host "Host:              $(Select-Value $HostName 'none') ($configFile)"
     Write-Host "Base URL:          $MyaiBaseUrl"
     Write-Host "Model:             $(if ($claudeModel) { $claudeModel } else { 'default' })"
     Write-Host "Disk size:         $DiskSize"

@@ -3,7 +3,8 @@
 # Linux version of sbx-claude-run.ps1; keep both in sync. Usually run as `sbx-claude run`.
 #
 # Options (defaults in brackets):
-#   -H,  --host NAME                 Host section of the config file [its DefaultHost]
+#   -H,  --host NAME                 Host section of the config file, or native for the
+#                                    Anthropic cloud without one [its DefaultHost]
 #   -u,  --myai-base-url URL         myai server (router or Ollama), or native for the
 #                                    Anthropic cloud [BaseUrl, $MYAI_BASE_URL or native]
 #   -m,  --model NAME                model; router or an Ollama model on a myai server
@@ -32,8 +33,8 @@
 #     ServerCertPath ~/.myai/server.pem
 #     McpConfigPath ~/.myai/mcp.json
 #
-#   Host cloud
-#     BaseUrl native
+# The host native needs no section and no config file; its BaseUrl defaults to native,
+# and an optional Host native section may set its other keys.
 #
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login finds it by that name.
@@ -129,7 +130,7 @@ read_host_config() {
       *) die "$file:$n: unknown key $key_name" ;;
     esac
   done <"$file"
-  [ -z "$host" ] || $found || die "Host '$host' not found in $file"
+  [ -z "$host" ] || $found || [ "${host,,}" = native ] || die "Host '$host' not found in $file"
   config[host]="$host"
 }
 
@@ -172,17 +173,23 @@ main() {
   done
 
   # Command-line options override the host's config, which overrides environment variables.
-  # Only the default config file may be missing, as long as no host is asked for.
+  # Only the default config file may be missing, as long as no host but native is asked for.
   local -A host_config=()
   local config_required=false
-  [ -z "$config_path$host" ] || config_required=true
+  [ -z "$config_path" ] || config_required=true
+  [ -z "$host" ] || [ "${host,,}" = native ] || config_required=true
   config_path="$(config_file_path "${config_path:-sbx-claude.conf}")"
   if [ -f "$config_path" ]; then
     read_host_config "$config_path" "$host" host_config
   elif $config_required; then
     die "Config file not found: $config_path"
   fi
-  myai_base_url="${myai_base_url:-${host_config[baseurl]:-${MYAI_BASE_URL:-native}}}"
+  host="${host_config[host]:-$host}"
+  local default_base_url="${MYAI_BASE_URL:-native}"
+  if [ "${host,,}" = native ]; then
+    default_base_url=native
+  fi
+  myai_base_url="${myai_base_url:-${host_config[baseurl]:-$default_base_url}}"
   model="${model:-${host_config[model]:-}}"
   disk_size="${disk_size:-${host_config[disksize]:-100g}}"
   server_cert_path="${server_cert_path:-${host_config[servercertpath]:-${MYAI_SERVER_CERT_PATH:-}}}"
@@ -235,7 +242,7 @@ main() {
   echo "=============="
   echo "Working directory: $resolved_path"
   echo "Sandbox:           $sandbox_name"
-  echo "Host:              ${host_config[host]:-none} ($config_path)"
+  echo "Host:              ${host:-none} ($config_path)"
   echo "Base URL:          $myai_base_url"
   echo "Model:             ${model:-default}"
   echo "Disk size:         $disk_size"
