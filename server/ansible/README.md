@@ -12,7 +12,8 @@ Turns a plain Ubuntu server into a running myai stack:
    completion in `~/.bashrc`, which also puts `~/bin` on the PATH. It links
    `coding-agents/claude/sandbox/sbx-claude` there too: run in a project directory,
    `sbx-claude run` starts Claude Code in that directory's sandbox and `sbx-claude login`
-   runs `claude auth login` in it.
+   runs `claude auth login` in it. `coding-agents/opencode/sandbox/sbx-opencode` is
+   linked the same way for OpenCode.
 
 ## Run it
 

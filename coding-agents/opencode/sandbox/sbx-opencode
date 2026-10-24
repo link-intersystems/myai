@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# sbx-opencode - runs OpenCode in the Docker sandbox of a project directory.
+# Linux version of sbx-opencode.ps1; keep both in sync.
+#
+# Usage: sbx-opencode COMMAND [OPTIONS]
+#
+# `sbx-opencode COMMAND ...` runs the script sbx-opencode-COMMAND next to this one
+# with the remaining arguments, so a new command is just a new script.
+set -euo pipefail
+
+# Follow symlinks such as ~/bin/sbx-opencode to find the command scripts.
+script_dir="$(readlink -f "$0")"
+script_dir="${script_dir%/*}"
+
+usage() {
+  local script line
+  echo "Usage: sbx-opencode COMMAND [OPTIONS]" >&2
+  echo "" >&2
+  echo "Commands:" >&2
+  for script in "$script_dir"/sbx-opencode-*; do
+    [[ $script == *.ps1 ]] && continue
+    # The command's description is the rest of the second line of its script.
+    { read -r line; read -r line; } <"$script"
+    printf '  %-8s %s\n' "${script##*/sbx-opencode-}" "${line#*- }" >&2
+  done
+  exit 2
+}
+
+[ $# -ge 1 ] || usage
+command="$1"
+shift
+[[ $command =~ ^[a-z][a-z-]*$ && -f "$script_dir/sbx-opencode-$command" ]] || usage
+exec "$script_dir/sbx-opencode-$command" "$@"

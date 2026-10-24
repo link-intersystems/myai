@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# sbx-opencode-login - runs `opencode auth login` in the sandbox of the current directory.
+# Linux version of sbx-opencode-login.ps1; keep both in sync. Usually run as `sbx-opencode login`.
+#
+# The sandbox is the first one `sbx ls` lists of: opencode-<lowercased directory
+# name>-<first 8 hex digits of the SHA-256 of the lowercased path>, as
+# sbx-opencode-run names it, and opencode-<directory name>, as `sbx run opencode` names it.
+set -euo pipefail
+
+die() {
+  echo "sbx-opencode login: $*" >&2
+  exit 1
+}
+
+# Whether the text $2 contains $1 as a whitespace-separated word.
+has_word() {
+  local words word
+  while read -ra words; do
+    for word in "${words[@]}"; do
+      [ "$word" = "$1" ] && return 0
+    done
+  done <<<"$2"
+  return 1
+}
+
+# The sandbox name for the resolved project path $1, as sbx-opencode-run computes it.
+hashed_sandbox_name() {
+  local lower_path hash dir
+  lower_path="${1,,}"
+  hash="$(printf '%s' "$lower_path" | sha256sum)"
+  dir="${lower_path##*/}"
+  echo "opencode-${dir//[^a-zA-Z0-9_-]/-}-${hash:0:8}"
+}
+
+[ $# -eq 0 ] || { echo "Usage: sbx-opencode login" >&2; exit 2; }
+
+path="$(pwd -P)"
+path="${path%/}"
+hashed_name="$(hashed_sandbox_name "$path")"
+dir="${path##*/}"
+sandboxes="$(sbx ls)"
+for name in "$hashed_name" "opencode-$dir"; do
+  if has_word "$name" "$sandboxes"; then
+    exec sbx exec -it "$name" bash -lc 'opencode auth login'
+  fi
+done
+die "no sandbox $hashed_name or opencode-$dir for $path"

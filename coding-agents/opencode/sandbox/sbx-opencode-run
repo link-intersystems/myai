@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+# sbx-opencode-run - starts OpenCode in the sandbox of a project directory, creating the sandbox if needed.
+# Linux version of sbx-opencode-run.ps1; keep both in sync. Usually run as `sbx-opencode run`.
+#
+# Options (defaults in brackets):
+#   -H,  --host NAME                 Host section of the config file, or native for
+#                                    OpenCode's own providers without one [its DefaultHost]
+#   -u,  --myai-base-url URL         myai server (router or Ollama), or native for
+#                                    OpenCode's own providers [BaseUrl, $MYAI_BASE_URL or native]
+#   -m,  --model NAME                model; router or an Ollama model on a myai server, or
+#                                    provider/model when native
+#                                    [Model, router on a myai server, OpenCode's default when native]
+#   -wd, --working-directory DIR     project directory [current directory]
+#   -ds, --disk-size SIZE            root filesystem size of a new sandbox [DiskSize or 100g]
+#        --cert, --server-cert-path FILE   [ServerCertPath, $MYAI_SERVER_CERT_PATH or ~/.myai/server.pem]
+#        --mcp, --mcp-config-path FILE     OpenCode config with an mcp object [McpConfigPath,
+#                                          $MYAI_OPENCODE_MCP_CONFIG_PATH or ~/.myai/opencode-mcp.json]
+#   -c,  --config FILE               config file; relative to ~/.myai unless it starts with
+#                                    ./ or ../ [$MYAI_SBX_OPENCODE_CONFIG_PATH or sbx-opencode.conf]
+#        --debug-log                 log at DEBUG level to OpenCode's log directory in the
+#                                    sandbox (~/.local/share/opencode/log)
+#
+# The config file is optional and works like ~/.ssh/config: an optional DefaultHost
+# before the first Host, then one Host section per server. Keys are case-insensitive,
+# lines starting with # are comments, ${NAME} in a value is replaced by the environment
+# variable NAME, which must be set. The token goes to the sandbox as API_TOKEN, which
+# the provider myai uses as its API key [ApiToken or $API_TOKEN].
+#
+#   DefaultHost ai
+#
+#   Host ai
+#     BaseUrl https://ai.fritz.box/router
+#     Model router
+#     ApiToken ${AI_TOKEN}
+#     DiskSize 100g
+#     ServerCertPath ~/.myai/server.pem
+#     McpConfigPath ~/.myai/opencode-mcp.json
+#
+# The host native needs no section and no config file; its BaseUrl defaults to native,
+# and an optional Host native section may set its other keys. On a myai server OpenCode
+# gets the OpenAI-compatible provider myai (BaseUrl/v1) with the model as its only model.
+# The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers.
+#
+# The sandbox is named opencode-<lowercased directory name>-<first 8 hex digits of
+# the SHA-256 of the lowercased path>; sbx-opencode-login finds it by that name.
+set -euo pipefail
+
+die() {
+  echo "sbx-opencode run: $*" >&2
+  exit 1
+}
+
+# Prints the header comment above.
+usage() {
+  local line n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    [ $n -ge 2 ] || continue
+    [[ $line == \#* ]] || break
+    line="${line#\#}"
+    echo "${line# }"
+  done <"$0" >&2
+  exit 2
+}
+
+expand_home() {
+  case "$1" in
+    "~") echo "$HOME" ;;
+    "~/"*) echo "$HOME/${1#\~/}" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# The config file path $1: absolute, ~, ./ and ../ paths as they are, others relative to ~/.myai.
+config_file_path() {
+  case "$1" in
+    /*|./*|../*) echo "$1" ;;
+    "~"|"~/"*) expand_home "$1" ;;
+    *) echo "$HOME/.myai/$1" ;;
+  esac
+}
+
+# Absolute path without symlinks, like realpath.
+abs_path() {
+  local dir=.
+  [[ $1 == */* ]] && dir="${1%/*}"
+  echo "$(cd "${dir:-/}" && pwd -P)/${1##*/}"
+}
+
+# Whether the text $2 contains $1 as a whitespace-separated word.
+has_word() {
+  local words word
+  while read -ra words; do
+    for word in "${words[@]}"; do
+      [ "$word" = "$1" ] && return 0
+    done
+  done <<<"$2"
+  return 1
+}
+
+# $1 as a JSON string literal.
+json_string() {
+  local value="${1//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  echo "\"$value\""
+}
+
+# Reads the Host section $2 of the config file $1 (the DefaultHost when $2 is empty)
+# into the associative array named $3, with lowercased keys; key host holds the host.
+read_host_config() {
+  local file="$1" host="$2" line key key_name value expanded name section="" found=false n=0
+  local -n config="$3"
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    [[ $line =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ $line =~ ^[[:space:]]*([A-Za-z]+)[[:space:]]+(.*[^[:space:]])[[:space:]]*$ ]] ||
+      die "$file:$n: expected 'Key value'"
+    key_name="${BASH_REMATCH[1]}"
+    key="${key_name,,}"
+    value="${BASH_REMATCH[2]}"
+    # Replace each ${NAME} with the environment variable NAME.
+    expanded=""
+    while [[ $value =~ \$\{([A-Za-z_][A-Za-z0-9_]*)\} ]]; do
+      name="${BASH_REMATCH[1]}"
+      [[ $(declare -p "$name" 2>/dev/null) == "declare -"*x* ]] ||
+        die "$file:$n: environment variable $name is not set"
+      expanded+="${value%%"${BASH_REMATCH[0]}"*}${!name}"
+      value="${value#*"${BASH_REMATCH[0]}"}"
+    done
+    value="$expanded$value"
+    case "$key" in
+      defaulthost)
+        [ -z "$section" ] || die "$file:$n: DefaultHost must come before the first Host"
+        [ -n "$host" ] || host="$value" ;;
+      host)
+        section="$value"
+        [ "${section,,}" = "${host,,}" ] && found=true ;;
+      baseurl|model|apitoken|disksize|servercertpath|mcpconfigpath)
+        [ -n "$section" ] || die "$file:$n: $key_name must be inside a Host section"
+        [ "${section,,}" = "${host,,}" ] && config[$key]="$value" ;;
+      *) die "$file:$n: unknown key $key_name" ;;
+    esac
+  done <"$file"
+  [ -z "$host" ] || $found || [ "${host,,}" = native ] || die "Host '$host' not found in $file"
+  config[host]="$host"
+}
+
+# The sandbox name for the resolved project path $1, as sbx-opencode-login computes it.
+hashed_sandbox_name() {
+  local lower_path hash dir
+  lower_path="${1,,}"
+  hash="$(printf '%s' "$lower_path" | sha256sum)"
+  dir="${lower_path##*/}"
+  echo "opencode-${dir//[^a-zA-Z0-9_-]/-}-${hash:0:8}"
+}
+
+main() {
+  local host=""
+  local myai_base_url=""
+  local model=""
+  local working_directory
+  working_directory="$(pwd)"
+  local disk_size=""
+  local server_cert_path=""
+  local mcp_config_path=""
+  local config_path="${MYAI_SBX_OPENCODE_CONFIG_PATH:-}"
+  local debug_log=false
+
+  # Add new options here and to the header; aliases and defaults stay with each option.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -H|--host) host="${2:?}"; shift 2 ;;
+      -u|--myai-base-url) myai_base_url="${2:?}"; shift 2 ;;
+      -m|--model) model="${2:?}"; shift 2 ;;
+      -wd|--working-directory) working_directory="${2:?}"; shift 2 ;;
+      -ds|--disk-size) disk_size="${2:?}"; shift 2 ;;
+      --cert|--server-cert-path) server_cert_path="${2?}"; shift 2 ;;
+      --mcp|--mcp-config-path) mcp_config_path="${2?}"; shift 2 ;;
+      -c|--config) config_path="${2:?}"; shift 2 ;;
+      --debug-log) debug_log=true; shift ;;
+      -h|--help) usage ;;
+      *) echo "sbx-opencode run: unknown option $1" >&2; usage ;;
+    esac
+  done
+
+  # Command-line options override the host's config, which overrides environment variables.
+  # Only the default config file may be missing, as long as no host but native is asked for.
+  local -A host_config=()
+  local config_required=false
+  [ -z "$config_path" ] || config_required=true
+  [ -z "$host" ] || [ "${host,,}" = native ] || config_required=true
+  config_path="$(config_file_path "${config_path:-sbx-opencode.conf}")"
+  if [ -f "$config_path" ]; then
+    read_host_config "$config_path" "$host" host_config
+  elif $config_required; then
+    die "Config file not found: $config_path"
+  fi
+  host="${host_config[host]:-$host}"
+  local default_base_url="${MYAI_BASE_URL:-native}"
+  if [ "${host,,}" = native ]; then
+    default_base_url=native
+  fi
+  myai_base_url="${myai_base_url:-${host_config[baseurl]:-$default_base_url}}"
+  model="${model:-${host_config[model]:-}}"
+  disk_size="${disk_size:-${host_config[disksize]:-100g}}"
+  server_cert_path="${server_cert_path:-${host_config[servercertpath]:-${MYAI_SERVER_CERT_PATH:-}}}"
+  mcp_config_path="${mcp_config_path:-${host_config[mcpconfigpath]:-${MYAI_OPENCODE_MCP_CONFIG_PATH:-}}}"
+  local api_token="${host_config[apitoken]:-${API_TOKEN:-}}"
+
+  local native=false
+  if [ -z "${myai_base_url// /}" ] || [ "$myai_base_url" = "native" ]; then
+    native=true
+  elif [ -z "$model" ]; then
+    model="router"
+  fi
+
+  [ -d "$working_directory" ] || die "Working directory could not be resolved: $working_directory"
+  local resolved_path
+  resolved_path="$(cd "$working_directory" && pwd -P)"
+  resolved_path="${resolved_path%/}"
+  local sandbox_name
+  sandbox_name="$(hashed_sandbox_name "$resolved_path")"
+
+  # Discover global kits first; project kits override matching directory names.
+  local specs_root="$resolved_path/.specs"
+  local global_specs_root="$HOME/.myai/specs"
+  local -A kits_by_name=()
+  local root kit kit_name i
+  for root in "$global_specs_root" "$specs_root"; do
+    [ -d "$root" ] || continue
+    for kit in "$root"/*/; do
+      kit="${kit%/}"
+      [ -f "$kit/spec.yaml" ] && kits_by_name["${kit##*/}"]="$kit"
+    done
+  done
+  # Sort the kit names (insertion sort).
+  local kit_names=()
+  for kit_name in "${!kits_by_name[@]}"; do
+    i=${#kit_names[@]}
+    while [ "$i" -gt 0 ] && [[ ${kit_names[i - 1]} > $kit_name ]]; do
+      kit_names[i]="${kit_names[i - 1]}"
+      i=$((i - 1))
+    done
+    kit_names[i]="$kit_name"
+  done
+  local kit_directories=()
+  for kit_name in "${kit_names[@]}"; do
+    kit_directories+=("${kits_by_name[$kit_name]}")
+  done
+
+  echo ""
+  echo "OpenCode Sandbox"
+  echo "================"
+  echo "Working directory: $resolved_path"
+  echo "Sandbox:           $sandbox_name"
+  echo "Host:              ${host:-none} ($config_path)"
+  echo "Base URL:          $myai_base_url"
+  echo "Model:             ${model:-default}"
+  echo "Disk size:         $disk_size"
+  echo "Project specs:     $specs_root"
+  echo "Global specs:      $global_specs_root"
+  echo ""
+  echo "Found ${#kit_directories[@]} kit(s):"
+  for kit in "${kit_directories[@]}"; do
+    echo "  [${kit##*/}]"
+    echo "    $kit/spec.yaml"
+  done
+  echo ""
+
+  local sandbox_list
+  sandbox_list="$(sbx ls 2>&1)" || die "Failed to list sandboxes"
+  local sandbox_exists=false
+  if has_word "$sandbox_name" "$sandbox_list"; then
+    sandbox_exists=true
+  fi
+
+  if $sandbox_exists; then
+    echo "Sandbox already exists."
+    echo "NOTE: Existing sandbox disk size will not be changed."
+    local sandbox_info
+    sandbox_info="$(sbx inspect "$sandbox_name" 2>&1)" || die "Failed to inspect sandbox '$sandbox_name'"
+    shopt -s nocasematch
+    local separator='[\/]'
+    local end='([[:space:]]|$)'
+    for kit in "${kit_directories[@]}"; do
+      kit_name="${kit##*/}"
+      if [[ $sandbox_info =~ $separator"$kit_name"$end ]]; then
+        echo "Kit [$kit_name] already attached - skipping."
+        continue
+      fi
+      echo "Adding kit [$kit_name]..."
+      sbx kit add "$sandbox_name" "$kit" || die "Failed to apply kit '$kit_name' (exit code $?)"
+    done
+    shopt -u nocasematch
+  else
+    echo "Sandbox does not exist and will be created."
+    echo "Root filesystem size: $disk_size"
+  fi
+
+  # An explicit certificate path overrides the default in the user home.
+  local source_cert
+  if [ -z "${server_cert_path// /}" ]; then
+    source_cert="$HOME/.myai/server.pem"
+  else
+    source_cert="$(expand_home "$server_cert_path")"
+  fi
+  [ -f "$source_cert" ] || die "Server certificate not found: $source_cert. Set --server-cert-path or MYAI_SERVER_CERT_PATH, or create ~/.myai/server.pem."
+  source_cert="$(abs_path "$source_cert")"
+  local cert_directory="$resolved_path/.sandbox/certs"
+  mkdir -p "$cert_directory"
+  local destination_cert="$cert_directory/ca.crt"
+  [ "$source_cert" = "$destination_cert" ] || cp -f "$source_cert" "$destination_cert"
+
+  # Write the central MCP configuration, plus the provider myai on a myai server,
+  # into the mounted workspace as OpenCode's config file.
+  local source_mcp
+  if [ -z "${mcp_config_path// /}" ]; then
+    source_mcp="$HOME/.myai/opencode-mcp.json"
+  else
+    source_mcp="$(expand_home "$mcp_config_path")"
+  fi
+  [ -f "$source_mcp" ] || die "MCP configuration not found: $source_mcp. Set --mcp-config-path or MYAI_OPENCODE_MCP_CONFIG_PATH, or create ~/.myai/opencode-mcp.json."
+  source_mcp="$(abs_path "$source_mcp")"
+  local opencode_config
+  opencode_config="$(<"$source_mcp")"
+  local mcp_pattern='^[[:space:]]*\{.*"mcp"[[:space:]]*:[[:space:]]*\{'
+  [[ $opencode_config =~ $mcp_pattern ]] ||
+    die "Invalid MCP configuration '$source_mcp': the configuration must contain a mcp object."
+  local opencode_model="$model"
+  if ! $native; then
+    opencode_model="myai/$model"
+    local provider="\"provider\":{\"myai\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"myai\","
+    provider+="\"options\":{\"baseURL\":$(json_string "${myai_base_url%/}/v1"),\"apiKey\":\"{env:API_TOKEN}\"},"
+    provider+="\"models\":{$(json_string "$model"):{\"name\":$(json_string "$model"),"
+    provider+="\"limit\":{\"context\":131072,\"output\":16384}}}}}"
+    # Insert the provider as the first key of the MCP configuration's object.
+    opencode_config="${opencode_config%%\{*}{$provider,${opencode_config#*\{}"
+  fi
+  local config_directory="$resolved_path/.sandbox/config"
+  mkdir -p "$config_directory"
+  printf '%s\n' "$opencode_config" >"$config_directory/opencode.json"
+  echo "MCP configuration: $source_mcp"
+
+  local sbx_args=(run --name "$sandbox_name")
+  if ! $sandbox_exists; then
+    for kit in "${kit_directories[@]}"; do
+      sbx_args+=(--kit "$kit")
+    done
+  fi
+  # Natively, OpenCode uses ANTHROPIC_API_KEY or OPENAI_API_KEY if set, else the login
+  # of `sbx-opencode login`. On a myai server the provider myai reads its API key from API_TOKEN.
+  if $native; then
+    [ -z "${ANTHROPIC_API_KEY:-}" ] || sbx_args+=(-e "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
+    [ -z "${OPENAI_API_KEY:-}" ] || sbx_args+=(-e "OPENAI_API_KEY=$OPENAI_API_KEY")
+  fi
+
+  sbx_args+=(
+    -e "API_TOKEN=$api_token"
+    -e "NODE_EXTRA_CA_CERTS=.sandbox/certs/ca.crt"
+    -e "OPENCODE_CONFIG=.sandbox/config/opencode.json"
+    opencode . --
+  )
+  if $debug_log; then
+    sbx_args+=(--log-level DEBUG)
+  fi
+  if [ -n "$opencode_model" ]; then
+    sbx_args+=(--model "$opencode_model")
+  fi
+
+  cd "$resolved_path"
+  if $sandbox_exists; then
+    sbx "${sbx_args[@]}" || die "sbx exited with code $?"
+  else
+    DOCKER_SANDBOXES_ROOT_SIZE="$disk_size" sbx "${sbx_args[@]}" || die "sbx exited with code $?"
+  fi
+}
+
+main "$@"
