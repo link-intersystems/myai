@@ -4,17 +4,24 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +50,7 @@ public class ContainerService {
     private final ObjectMapper mapper;
     public static final int MIN_CONTEXT = 1024;
     public static final int MAX_CONTEXT = 2_097_152;
+    private static final Pattern ANSI_ESCAPE = Pattern.compile("\u001B\\[[0-9;?]*[A-Za-z]");
     // Card numbers as Strata lists them, e.g. 0 or 0,1.
     private static final Pattern GPUS = Pattern.compile("[0-9]{1,2}(,[0-9]{1,2}){0,7}");
 
@@ -83,6 +91,95 @@ public class ContainerService {
         var container = container(serverName);
         errors.remove(container);
         send(container, "start", Duration.ofSeconds(30));
+    }
+
+    /** Receives a container's log lines; throwing ends the log stream. */
+    @FunctionalInterface
+    public interface LogSink {
+        void line(Instant time, String text) throws IOException;
+    }
+
+    /**
+     * Follows the container's log until the container stops or {@code sink} throws: the lines after {@code since},
+     * or the last {@code tail} lines when it is null. Blocks; interrupting the thread ends it with an IOException.
+     */
+    public void followLogs(String serverName, Instant since, int tail, LogSink sink) throws IOException {
+        var container = container(serverName);
+        // Docker's since includes lines at that very time, so the last line already sent would come again.
+        var from = since == null ? "&tail=" + tail
+                : "&since=" + since.getEpochSecond() + "." + String.format("%09d", since.getNano() + 1);
+        var request = HttpRequest.newBuilder(URI.create(dockerUrl + "/containers/" + container
+                + "/logs?follow=1&stdout=1&stderr=1&timestamps=1" + from)).GET().build();
+        HttpResponse<InputStream> response;
+        try {
+            response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Log stream interrupted");
+        } catch (IOException e) {
+            throw new IllegalStateException("Docker API unreachable");
+        }
+        try (var body = new BufferedInputStream(response.body())) {
+            if (response.statusCode() != 200) {
+                throw new IllegalStateException(dockerError(response.statusCode(),
+                        new String(body.readAllBytes(), StandardCharsets.UTF_8)));
+            }
+            var lines = new LogLines(sink);
+            // A container without a TTY (like Strata) multiplexes stdout and stderr: each frame has an 8-byte
+            // header (stream, three zero bytes, payload size); with a TTY the log is the raw text.
+            body.mark(8);
+            var head = body.readNBytes(8);
+            body.reset();
+            if (head.length == 8 && head[0] >= 0 && head[0] <= 2 && head[1] == 0 && head[2] == 0 && head[3] == 0) {
+                while (true) {
+                    var header = body.readNBytes(8);
+                    if (header.length < 8) break;
+                    lines.add(body.readNBytes(ByteBuffer.wrap(header, 4, 4).getInt()));
+                }
+            } else {
+                var buffer = new byte[8192];
+                for (int n; (n = body.read(buffer)) > 0; ) lines.add(Arrays.copyOf(buffer, n));
+            }
+            lines.flush();
+        }
+    }
+
+    /** Splits log bytes into lines ("<RFC 3339 time> <text>", as Docker's timestamps=1 writes them). */
+    private static final class LogLines {
+        private final LogSink sink;
+        private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+
+        LogLines(LogSink sink) {
+            this.sink = sink;
+        }
+
+        void add(byte[] bytes) throws IOException {
+            for (var b : bytes) {
+                if (b == '\n') {
+                    flush();
+                } else {
+                    line.write(b);
+                }
+            }
+        }
+
+        void flush() throws IOException {
+            if (line.size() == 0) return;
+            var raw = line.toString(StandardCharsets.UTF_8);
+            line.reset();
+            var space = raw.indexOf(' ');
+            Instant time;
+            try {
+                time = Instant.parse(space < 0 ? raw : raw.substring(0, space));
+            } catch (DateTimeParseException e) {
+                time = null;
+            }
+            var text = time == null ? raw : space < 0 ? "" : raw.substring(space + 1);
+            // Progress output redraws its line with carriage returns: keep what it shows last.
+            var cr = text.stripTrailing().lastIndexOf('\r');
+            if (cr >= 0) text = text.substring(cr + 1);
+            sink.line(time, ANSI_ESCAPE.matcher(text).replaceAll("").stripTrailing());
+        }
     }
 
     public void stop(String serverName) {
@@ -245,15 +342,19 @@ public class ContainerService {
     }
 
     private String dockerError(HttpResponse<String> response) {
+        return dockerError(response.statusCode(), response.body());
+    }
+
+    private String dockerError(int status, String body) {
         try {
-            var message = mapper.readTree(response.body()).path("message");
+            var message = mapper.readTree(body).path("message");
             if (message.isTextual() && !message.asText().isBlank()) {
-                return "Docker returned HTTP " + response.statusCode() + ": " + message.asText();
+                return "Docker returned HTTP " + status + ": " + message.asText();
             }
         } catch (Exception ignored) {
             // Fall through to the generic message.
         }
-        return "Docker returned HTTP " + response.statusCode();
+        return "Docker returned HTTP " + status;
     }
 
     /**

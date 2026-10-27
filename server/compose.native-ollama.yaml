@@ -111,7 +111,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Lets the myai app start, stop and restart the Strata container, and nothing else: only these Docker API calls
+  # Lets the myai app inspect, start, stop and restart the Strata container and read its log, and nothing else: only these Docker API calls
   # pass (each pattern must match the whole path). It is reachable only on the internal docker-control network.
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-wollomatic/socket-proxy:1.13.1}
@@ -127,7 +127,7 @@ services:
     command:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
-      - -allowGET=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/json
+      - -allowGET=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(json|logs)
       - -allowPOST=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(start|stop|restart)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

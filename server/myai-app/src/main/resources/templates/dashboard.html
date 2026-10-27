@@ -88,6 +88,13 @@
             <button type="submit" th:disabled="${c.busy}"
                     th:text="${c.running} ? 'Apply and restart' : 'Apply'">Apply</button>
         </form>
+        <!-- Shown while the server is down too: that is when its log tells why. The page moves an open log into
+             each refreshed card, so the stream goes on. -->
+        <details class="logs" th:if="${containers[server.name] != null}"
+                 th:attr="data-url=@{/dashboard/servers/{server}/container/logs(server=${server.name})}">
+            <summary><h3>Logs</h3> <span class="log-status" role="status"></span></summary>
+            <pre class="log-output" tabindex="0"></pre>
+        </details>
         <p class="error" th:if="${server.error != null}" th:text="${server.error}"></p>
         <div th:if="${server.error == null}"><p class="summary"><strong
                 th:text="${#lists.size(server.models)}"></strong> loaded · <strong

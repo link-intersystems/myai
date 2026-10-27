@@ -99,7 +99,23 @@
                     if (select.value !== saved) fresh.elements[select.name].value = select.value;
                 });
             });
+            // Move open logs into the new cards: the stream, its lines and the scroll position stay.
+            const openLogs = [...document.querySelectorAll('details.logs[open]')]
+                .map(details => [details, details.querySelector('.log-output').scrollTop]);
+            openLogs.forEach(([details]) => {
+                const fresh = [...servers.querySelectorAll('details.logs')]
+                    .find(el => el.dataset.url === details.dataset.url);
+                if (fresh) {
+                    fresh.replaceWith(details);
+                } else {
+                    logSources.get(details)?.close();
+                    logSources.delete(details);
+                }
+            });
             document.getElementById('servers').replaceWith(servers);
+            openLogs.forEach(([details, scrollTop]) => {
+                details.querySelector('.log-output').scrollTop = scrollTop;
+            });
             if (focused) {
                 [...servers.querySelectorAll('.pull-form')]
                     .find(el => el.dataset.server === focused)?.model.focus();
@@ -227,6 +243,40 @@
         }
         refresh();
     });
+
+    // A log streams while its section is open. EventSource reconnects by itself when the stream ends (the container
+    // stopped or restarted) and sends the last line's id, so the server continues after it. toggle does not bubble,
+    // so it is caught on the way down.
+    const MAX_LOG_LINES = 2000;
+    const logSources = new WeakMap();
+    document.addEventListener('toggle', event => {
+        const details = event.target;
+        if (!details.matches?.('details.logs')) return;
+        const output = details.querySelector('.log-output');
+        const status = details.querySelector('.log-status');
+        const append = (text, className) => {
+            const atBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 24;
+            const line = document.createElement('div');
+            line.textContent = text;
+            if (className) line.className = className;
+            output.append(line);
+            while (output.childElementCount > MAX_LOG_LINES) output.firstElementChild.remove();
+            if (atBottom) output.scrollTop = output.scrollHeight;
+        };
+        if (details.open && !logSources.has(details)) {
+            output.replaceChildren();
+            const source = new EventSource(details.dataset.url);
+            source.onopen = () => { status.textContent = 'live'; };
+            source.onmessage = event => append(event.data);
+            source.addEventListener('problem', event => append(event.data, 'problem'));
+            source.onerror = () => { status.textContent = 'reconnecting…'; };
+            logSources.set(details, source);
+        } else if (!details.open && logSources.has(details)) {
+            logSources.get(details).close();
+            logSources.delete(details);
+            status.textContent = '';
+        }
+    }, true);
 
     button.addEventListener('click', refresh);
     autoRefresh.addEventListener('change', schedule);

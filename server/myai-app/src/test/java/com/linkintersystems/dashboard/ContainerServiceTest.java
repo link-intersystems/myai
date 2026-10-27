@@ -161,6 +161,46 @@ class ContainerServiceTest {
     }
 
     @Test
+    void followsTheMultiplexedLogLineByLine() throws Exception {
+        var query = new java.util.concurrent.atomic.AtomicReference<String>();
+        var docker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        docker.createContext("/containers/myai-strata-1/logs", exchange -> {
+            query.set(exchange.getRequestURI().getQuery());
+            var log = new java.io.ByteArrayOutputStream();
+            // A line split across two frames, a progress line redrawn with \r and colored text.
+            frame(log, 1, "2026-10-27T12:00:00.000000001Z Starting Strata: IQ3_S\n2026-10-27T12:00:01.5Z Load");
+            frame(log, 2, "ing 10%\rLoading 100%\n2026-10-27T12:00:02Z \u001B[32mServing\u001B[0m\n");
+            exchange.sendResponseHeaders(200, log.size());
+            try (var output = exchange.getResponseBody()) {
+                log.writeTo(output);
+            }
+        });
+        docker.start();
+
+        try {
+            var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
+                    "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
+            var lines = new java.util.ArrayList<String>();
+
+            service.followLogs("Strata", null, 300, (time, text) -> lines.add(time + " " + text));
+            assertTrue(query.get().contains("follow=1") && query.get().contains("tail=300"), query.get());
+            assertEquals(List.of("2026-10-27T12:00:00.000000001Z Starting Strata: IQ3_S",
+                    "2026-10-27T12:00:01.500Z Loading 100%", "2026-10-27T12:00:02Z Serving"), lines);
+
+            service.followLogs("Strata", java.time.Instant.parse("2026-10-27T12:00:02Z"), 300, (time, text) -> { });
+            assertTrue(query.get().contains("since=1793102402.000000001"), query.get());
+        } finally {
+            docker.stop(0);
+        }
+    }
+
+    private static void frame(java.io.ByteArrayOutputStream log, int stream, String text) {
+        var payload = text.getBytes(StandardCharsets.UTF_8);
+        log.writeBytes(java.nio.ByteBuffer.allocate(8).put((byte) stream).putInt(4, payload.length).array());
+        log.writeBytes(payload);
+    }
+
+    @Test
     void withoutDockerAccessThereAreNoContainers() {
         var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(), "", dataDir);
 

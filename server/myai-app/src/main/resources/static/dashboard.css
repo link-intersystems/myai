@@ -422,3 +422,37 @@ button.secondary {
     margin: 12px 0 0;
     font-size: 13px
 }
+
+.logs summary {
+    cursor: pointer;
+    margin: 22px 0 6px
+}
+
+.logs summary h3 {
+    display: inline;
+    margin: 0
+}
+
+.log-status {
+    color: #a3afc1;
+    font-size: 13px;
+    margin-left: 8px
+}
+
+.log-output {
+    margin: 8px 0 0;
+    max-height: 60vh;
+    overflow: auto;
+    background: #0b1018;
+    border: 1px solid #263246;
+    border-radius: 8px;
+    padding: 12px;
+    font: 12px/1.45 ui-monospace, monospace;
+    color: #c9d4e5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere
+}
+
+.log-output .problem {
+    color: #ff8a8a
+}
