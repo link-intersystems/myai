@@ -268,6 +268,49 @@ class OllamaServiceTest {
     }
 
     @Test
+    void embeddingModelsLoadAndStopThroughEmbed() throws Exception {
+        var embeds = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        var loaded = new java.util.concurrent.CountDownLatch(1);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/generate", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            var body = "{\"error\":\"\\\"tev1:4b\\\" does not support generate\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(400, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+        });
+        server.createContext("/api/embed", exchange -> {
+            embeds.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var body = "{\"model\":\"tev1:4b\",\"embeddings\":[]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (var output = exchange.getResponseBody()) {
+                output.write(body);
+            }
+            loaded.countDown();
+        });
+        server.start();
+
+        try {
+            var ollama = new DashboardProperties.Server("ollama",
+                    URI.create("http://127.0.0.1:" + server.getAddress().getPort()), null, null, null, null);
+            var service = new OllamaService(new DashboardProperties(5, 3, List.of(ollama)),
+                    new ObjectMapper(), mock(SslBundles.class), mock(OllamaLibraryLinks.class));
+
+            service.load("ollama", "tev1:4b");
+            assertTrue(loaded.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            var load = new ObjectMapper().readTree(embeds.get(0));
+            assertEquals("tev1:4b", load.path("model").asText());
+            assertTrue(load.path("input").isMissingNode());
+
+            service.stop("ollama", "tev1:4b");
+            assertEquals(0, new ObjectMapper().readTree(embeds.get(1)).path("keep_alive").asInt(-1));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void openAiServersReportStrataTelemetry() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/models", exchange -> {

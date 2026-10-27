@@ -71,10 +71,16 @@ public class DashboardController {
         return ResponseEntity.accepted().build();
     }
 
-    /** Saves the context size the container starts with; a running container restarts in the background. */
-    @PutMapping("/dashboard/servers/{server}/container/context")
-    public ResponseEntity<Void> setContainerContext(@PathVariable String server, @RequestParam int tokens) {
-        return containers.setContext(server, tokens) ? ResponseEntity.accepted().build()
+    /**
+     * Saves the context size, the GPUs and the model (family/model) the container starts with (a missing parameter
+     * is kept); a running container restarts in the background.
+     */
+    @PutMapping("/dashboard/servers/{server}/container/settings")
+    public ResponseEntity<Void> configureContainer(@PathVariable String server,
+                                                   @RequestParam(required = false) Integer tokens,
+                                                   @RequestParam(required = false) String gpus,
+                                                   @RequestParam(required = false) String model) {
+        return containers.configure(server, tokens, gpus, model) ? ResponseEntity.accepted().build()
                 : ResponseEntity.noContent().build();
     }
 
@@ -98,5 +104,6 @@ public class DashboardController {
         var statuses = CompletableFuture.supplyAsync(containers::statuses);
         model.addAttribute("servers", service.snapshot());
         model.addAttribute("containers", statuses.join());
+        model.addAttribute("containerModels", containers.models());
     }
 }

@@ -211,7 +211,7 @@ footer {
     }
 }
 
-.pull-form, .context-form {
+.pull-form, .container-settings {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;

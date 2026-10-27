@@ -13,6 +13,17 @@ dashboard:
       token: ${OLLAMA_ROUTER_TOKEN:}
       ssl-bundle: local-ai
 # Which of the servers above run the routed models and the router's classifier model.
+# The models a container's card offers, as FAMILY and MODEL of Strata (strata launch --help lists them).
+# A model that is not in Strata's data volume yet is downloaded on the next start (66-76 GB).
+containers:
+  models:
+    - {family: qwen, model: IQ3_S, label: "Qwen3.8-Flash-Next IQ3_S (best)"}
+    - {family: qwen, model: IQ3_XXS, label: "Qwen3.8-Flash-Next IQ3_XXS"}
+    - {family: qwen, model: IQ2_XS, label: "Qwen3.8-Flash-Next IQ2_XS"}
+    - {family: qwen, model: Q2_0, label: "Qwen3.8-Flash-Next Q2_0 (fastest)"}
+    - {family: swift, model: IQ3_S, label: "Swift 1.5 IQ3_S"}
+    - {family: swift, model: IQ2_XS, label: "Swift 1.5 IQ2_XS"}
+    - {family: coder, model: IQ1_M, label: "Qwen3.8-Flash-Next Coder IQ1_M"}
 router:
   model-server: Ollama GPU
   classifier-server: Ollama CPU

@@ -15,27 +15,36 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Starts and stops the Docker containers of the {@code dashboard.servers} entries that name one, through the
  * Docker API at {@code myai.docker-url} (in Compose a socket proxy that allows only these calls). Without that
  * URL there are no containers.
  * <p>
- * A container's context size is kept in {@code containers/<container>.context} in {@code myai.data-dir}; in Compose,
- * Strata's entrypoint reads it from there (the volume is mounted into it read-only) and passes it on as {@code CONTEXT}.
+ * A container's settings are kept in {@code myai.data-dir}: the context size in {@code containers/<container>.context},
+ * the GPUs it uses in {@code containers/<container>.gpus}, its model in {@code .family} and {@code .model}. In Compose,
+ * Strata's entrypoint reads them from there (the volume is mounted into it read-only) and passes them on as
+ * {@code CONTEXT}, {@code GPUS}, {@code FAMILY} and {@code MODEL}.
  */
 @Service
 public class ContainerService {
     private final DashboardProperties properties;
+    private final ContainerProperties containerProperties;
     private final ObjectMapper mapper;
     public static final int MIN_CONTEXT = 1024;
     public static final int MAX_CONTEXT = 2_097_152;
+    // Card numbers as Strata lists them, e.g. 0 or 0,1.
+    private static final Pattern GPUS = Pattern.compile("[0-9]{1,2}(,[0-9]{1,2}){0,7}");
 
     private final String dockerUrl;
     private final Path settingsDir;
@@ -45,10 +54,11 @@ public class ContainerService {
     private final Map<String, String> pending = new ConcurrentHashMap<>();
     private final Map<String, String> errors = new ConcurrentHashMap<>();
 
-    public ContainerService(DashboardProperties properties, ObjectMapper mapper,
+    public ContainerService(DashboardProperties properties, ContainerProperties containerProperties, ObjectMapper mapper,
                             @Value("${myai.docker-url:}") String dockerUrl,
                             @Value("${myai.data-dir:data}") Path dataDir) {
         this.properties = properties;
+        this.containerProperties = containerProperties;
         this.mapper = mapper;
         this.dockerUrl = dockerUrl == null ? "" : dockerUrl.replaceAll("/+$", "");
         this.settingsDir = dataDir.resolve("containers");
@@ -79,19 +89,39 @@ public class ContainerService {
         inBackground(container(serverName), "stop", "stopping");
     }
 
+    /** The models a container can be given. */
+    public List<ContainerProperties.Model> models() {
+        return containerProperties.models();
+    }
+
     /**
-     * Saves the context size the container starts with and, if it is running, restarts it so that it takes effect.
-     * Returns whether it restarts.
+     * Saves the context size, the GPUs and the model (a {@link ContainerProperties.Model#id()}) the container starts
+     * with (null keeps a setting as it is) and, if it is running, restarts it so that they take effect. Returns
+     * whether it restarts.
      */
-    public boolean setContext(String serverName, int tokens) {
-        if (tokens < MIN_CONTEXT || tokens > MAX_CONTEXT) {
+    public boolean configure(String serverName, Integer tokens, String gpus, String model) {
+        if (tokens == null && gpus == null && model == null) {
+            throw new IllegalArgumentException("Nothing to change");
+        }
+        if (tokens != null && (tokens < MIN_CONTEXT || tokens > MAX_CONTEXT)) {
             throw new IllegalArgumentException("Context must be " + MIN_CONTEXT + " to " + MAX_CONTEXT + " tokens");
         }
+        if (gpus != null && (!GPUS.matcher(gpus).matches()
+                || Arrays.stream(gpus.split(",")).distinct().count() != gpus.split(",").length)) {
+            throw new IllegalArgumentException("GPUs must be distinct card numbers, e.g. 0 or 0,1");
+        }
+        var chosen = model == null ? null : models().stream().filter(m -> m.id().equals(model)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown model: " + model));
         var container = container(serverName);
         if (pending.containsKey(container)) {
             throw new IllegalStateException(container + " is " + pending.get(container));
         }
-        writeContext(container, tokens);
+        if (tokens != null) write(container, "context", tokens.toString());
+        if (gpus != null) write(container, "gpus", gpus);
+        if (chosen != null) {
+            write(container, "family", chosen.family());
+            write(container, "model", chosen.model());
+        }
         if (!status(container).join().isRunning()) return false;
         inBackground(container, "restart", "restarting");
         return true;
@@ -116,17 +146,27 @@ public class ContainerService {
 
     /** The saved context size, or empty when none is saved (then the container's own setting applies). */
     private OptionalInt context(String container) {
-        var file = contextFile(container);
-        if (!Files.exists(file)) return OptionalInt.empty();
         try {
-            return OptionalInt.of(Integer.parseInt(Files.readString(file).strip()));
-        } catch (IOException | NumberFormatException e) {
+            return read(container, "context").map(value -> OptionalInt.of(Integer.parseInt(value)))
+                    .orElse(OptionalInt.empty());
+        } catch (NumberFormatException e) {
             return OptionalInt.empty();
         }
     }
 
-    private void writeContext(String container, int tokens) {
-        var file = contextFile(container);
+    /** A saved setting, or empty when none is saved. */
+    private Optional<String> read(String container, String setting) {
+        var file = settingFile(container, setting);
+        if (!Files.exists(file)) return Optional.empty();
+        try {
+            return Optional.of(Files.readString(file).strip()).filter(value -> !value.isEmpty());
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    private void write(String container, String setting, String value) {
+        var file = settingFile(container, setting);
         try {
             Files.createDirectories(settingsDir);
             // Write next to the target and move, so the container never reads a half-written file.
@@ -134,7 +174,7 @@ public class ContainerService {
             var temp = Files.createTempFile(settingsDir, container, ".tmp",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-r--r--")));
             try {
-                Files.writeString(temp, tokens + "\n");
+                Files.writeString(temp, value + "\n");
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } finally {
                 Files.deleteIfExists(temp);
@@ -144,8 +184,8 @@ public class ContainerService {
         }
     }
 
-    private Path contextFile(String container) {
-        return settingsDir.resolve(container + ".context");
+    private Path settingFile(String container, String setting) {
+        return settingsDir.resolve(container + "." + setting);
     }
 
     private CompletableFuture<ContainerStatus> status(String container) {
@@ -156,17 +196,20 @@ public class ContainerService {
                 .handle((response, failure) -> {
                     var activity = pending.get(container);
                     var context = context(container);
+                    var gpus = read(container, "gpus").orElse(null);
+                    var family = read(container, "family");
+                    var model = read(container, "model").flatMap(m -> family.map(f -> f + "/" + m)).orElse(null);
                     if (failure != null) {
-                        return new ContainerStatus(container, "unknown", activity, context, "Docker API unreachable");
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, "Docker API unreachable");
                     }
                     if (response.statusCode() != 200) {
-                        return new ContainerStatus(container, "unknown", activity, context, dockerError(response));
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, dockerError(response));
                     }
                     try {
                         var state = mapper.readTree(response.body()).path("State").path("Status").asText("unknown");
-                        return new ContainerStatus(container, state, activity, context, errors.get(container));
+                        return new ContainerStatus(container, state, activity, context, gpus, model, errors.get(container));
                     } catch (Exception e) {
-                        return new ContainerStatus(container, "unknown", activity, context, "Invalid Docker response");
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, "Invalid Docker response");
                     }
                 });
     }
@@ -215,9 +258,11 @@ public class ContainerService {
 
     /**
      * {@code state} is Docker's (running, exited, restarting, …); {@code activity} what the app is doing to it
-     * (stopping, restarting) or null; {@code context} the saved context size, empty if none is saved.
+     * (stopping, restarting) or null; {@code context} the saved context size, empty if none is saved; {@code gpus}
+     * the saved GPUs (e.g. 0,1) and {@code model} (family/model), null if not saved.
      */
-    public record ContainerStatus(String name, String state, String activity, OptionalInt context, String error) {
+    public record ContainerStatus(String name, String state, String activity, OptionalInt context, String gpus,
+                                  String model, String error) {
         public boolean isRunning() {
             return "running".equals(state) || "restarting".equals(state);
         }

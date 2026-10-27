@@ -24,6 +24,10 @@ class ContainerServiceTest {
     @TempDir
     Path dataDir;
 
+    private static final ContainerProperties MODELS = new ContainerProperties(List.of(
+            new ContainerProperties.Model("qwen", "IQ3_S", "Qwen IQ3_S"),
+            new ContainerProperties.Model("coder", "IQ1_M", "Coder")));
+
     private static DashboardProperties dashboard() {
         return new DashboardProperties(5, 3, List.of(
                 new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null, null, null),
@@ -52,7 +56,7 @@ class ContainerServiceTest {
         docker.start();
 
         try {
-            var service = new ContainerService(dashboard(), new ObjectMapper(),
+            var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
                     "http://127.0.0.1:" + docker.getAddress().getPort() + "/", dataDir);
 
             var statuses = service.statuses();
@@ -81,7 +85,7 @@ class ContainerServiceTest {
     }
 
     @Test
-    void savesTheContextAndRestartsTheContainerWhenItRuns() throws Exception {
+    void savesTheSettingsAndRestartsTheContainerWhenItRuns() throws Exception {
         var calls = new CopyOnWriteArrayList<String>();
         var docker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         docker.createContext("/containers/myai-strata-1/", exchange -> {
@@ -100,12 +104,15 @@ class ContainerServiceTest {
         docker.start();
 
         try {
-            var service = new ContainerService(dashboard(), new ObjectMapper(),
+            var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
             assertTrue(service.statuses().get("Strata").context().isEmpty());
 
-            assertTrue(service.setContext("Strata", 131072));
+            assertTrue(service.configure("Strata", 131072, "0,1", "coder/IQ1_M"));
             assertEquals("131072", Files.readString(dataDir.resolve("containers/myai-strata-1.context")).strip());
+            assertEquals("0,1", Files.readString(dataDir.resolve("containers/myai-strata-1.gpus")).strip());
+            assertEquals("coder", Files.readString(dataDir.resolve("containers/myai-strata-1.family")).strip());
+            assertEquals("IQ1_M", Files.readString(dataDir.resolve("containers/myai-strata-1.model")).strip());
             var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (service.statuses().get("Strata").isBusy()) {
                 assertTrue(System.nanoTime() < deadline, "restart did not finish in time");
@@ -113,16 +120,22 @@ class ContainerServiceTest {
             }
             assertTrue(calls.contains("POST /containers/myai-strata-1/restart"));
             assertEquals(131072, service.statuses().get("Strata").context().getAsInt());
+            assertEquals("0,1", service.statuses().get("Strata").gpus());
+            assertEquals("coder/IQ1_M", service.statuses().get("Strata").model());
 
-            assertThrows(IllegalArgumentException.class, () -> service.setContext("Strata", 512));
-            assertThrows(IllegalArgumentException.class, () -> service.setContext("AI Main", 131072));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", 512, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0;1", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "1,1", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("AI Main", 131072, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, "qwen/IQ9"));
         } finally {
             docker.stop(0);
         }
     }
 
     @Test
-    void aStoppedContainerKeepsTheContextForItsNextStart() throws Exception {
+    void aStoppedContainerKeepsTheSettingsForItsNextStart() throws Exception {
         var docker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         docker.createContext("/containers/myai-strata-1/", exchange -> {
             var body = "{\"State\": {\"Status\": \"exited\"}}".getBytes(StandardCharsets.UTF_8);
@@ -134,11 +147,14 @@ class ContainerServiceTest {
         docker.start();
 
         try {
-            var service = new ContainerService(dashboard(), new ObjectMapper(),
+            var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
 
-            assertFalse(service.setContext("Strata", 65536));
-            assertEquals(65536, service.statuses().get("Strata").context().getAsInt());
+            assertFalse(service.configure("Strata", 65536, null, null));
+            assertFalse(service.configure("Strata", null, "1", null));
+            var strata = service.statuses().get("Strata");
+            assertEquals(65536, strata.context().getAsInt());
+            assertEquals("1", strata.gpus());
         } finally {
             docker.stop(0);
         }
@@ -146,7 +162,7 @@ class ContainerServiceTest {
 
     @Test
     void withoutDockerAccessThereAreNoContainers() {
-        var service = new ContainerService(dashboard(), new ObjectMapper(), "", dataDir);
+        var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(), "", dataDir);
 
         assertTrue(service.statuses().isEmpty());
         assertThrows(IllegalStateException.class, () -> service.start("Strata"));
@@ -154,7 +170,7 @@ class ContainerServiceTest {
 
     @Test
     void anUnreachableDockerApiIsReportedPerContainer() {
-        var service = new ContainerService(dashboard(), new ObjectMapper(), "http://127.0.0.1:9", dataDir);
+        var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(), "http://127.0.0.1:9", dataDir);
 
         var strata = service.statuses().get("Strata");
         assertEquals("unknown", strata.state());

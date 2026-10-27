@@ -57,10 +57,18 @@
                     title="Start the container"
                     th:attr="data-server=${server.name},data-action='start',data-container=${c.name}">Start</button>
             <span class="error" th:if="${c.error != null}" th:text="${c.error}"></span></p>
-        <form class="context-form" th:if="${containers[server.name] != null}"
+        <form class="container-settings" th:if="${containers[server.name] != null}"
               th:with="c=${containers[server.name]}"
               th:attr="data-server=${server.name},data-container=${c.name},data-running=${c.running}">
-            <label>Context <select name="tokens" required>
+            <label>Model <select name="model">
+                <option value="" disabled th:selected="${c.model == null}">as in .env</option>
+                <!-- A saved model that is no longer configured stays visible. -->
+                <option th:if="${c.model != null and !#lists.contains(containerModels.![id()], c.model)}"
+                        value="" disabled selected th:text="${c.model}"></option>
+                <option th:each="m : ${containerModels}" th:value="${m.id()}" th:text="${m.label}"
+                        th:selected="${c.model == m.id()}"></option>
+            </select></label>
+            <label>Context <select name="tokens">
                 <option value="" disabled th:selected="${c.contextTokens == null}">as in .env</option>
                 <!-- A saved size that is not a multiple of 32K (set by hand) stays selectable. -->
                 <option th:if="${c.contextTokens != null and c.contextTokens % 32768 != 0}"
@@ -68,6 +76,15 @@
                 <option th:each="k : ${#numbers.sequence(1, 16)}" th:value="${k * 32768}" th:text="${k * 32 + 'K'}"
                         th:selected="${c.contextTokens == k * 32768}"></option>
             </select> tokens</label>
+            <label>GPUs <select name="gpus">
+                <option value="" disabled th:selected="${c.gpus == null}">as in .env</option>
+                <!-- Saved GPUs other than the choices below (set by hand) stay selectable. -->
+                <option th:if="${c.gpus != null and !{'0', '1', '0,1'}.contains(c.gpus)}"
+                        th:value="${c.gpus}" th:text="${c.gpus}" selected></option>
+                <option value="0,1" th:selected="${c.gpus == '0,1'}">both (0 and 1)</option>
+                <option value="0" th:selected="${c.gpus == '0'}">only 0</option>
+                <option value="1" th:selected="${c.gpus == '1'}">only 1</option>
+            </select></label>
             <button type="submit" th:disabled="${c.busy}"
                     th:text="${c.running} ? 'Apply and restart' : 'Apply'">Apply</button>
         </form>

@@ -87,24 +87,26 @@
                 fresh.model.value = form.model.value;
                 fresh.querySelector('.pull-status').textContent = form.querySelector('.pull-status').textContent;
             });
-            // Keep a context size that is being edited.
-            const editing = document.activeElement?.closest('.context-form')?.dataset.server;
-            document.querySelectorAll('.context-form').forEach(form => {
-                const input = form.elements.tokens;
-                const saved = [...input.options].find(option => option.defaultSelected)?.value ?? '';
-                if (input.value === saved) return;
-                const fresh = [...servers.querySelectorAll('.context-form')]
+            // Keep container settings that are being edited.
+            const editing = document.activeElement?.closest('.container-settings')?.dataset.server;
+            const editingField = document.activeElement?.name;
+            document.querySelectorAll('.container-settings').forEach(form => {
+                const fresh = [...servers.querySelectorAll('.container-settings')]
                     .find(el => el.dataset.server === form.dataset.server);
-                if (fresh) fresh.elements.tokens.value = input.value;
+                if (!fresh) return;
+                form.querySelectorAll('select').forEach(select => {
+                    const saved = [...select.options].find(option => option.defaultSelected)?.value ?? '';
+                    if (select.value !== saved) fresh.elements[select.name].value = select.value;
+                });
             });
             document.getElementById('servers').replaceWith(servers);
             if (focused) {
                 [...servers.querySelectorAll('.pull-form')]
                     .find(el => el.dataset.server === focused)?.model.focus();
             }
-            if (editing) {
-                [...servers.querySelectorAll('.context-form')]
-                    .find(el => el.dataset.server === editing)?.elements.tokens.focus();
+            if (editing && editingField) {
+                [...servers.querySelectorAll('.container-settings')]
+                    .find(el => el.dataset.server === editing)?.elements[editingField]?.focus();
             }
             formatTimes();
             refreshFailed = false;
@@ -201,20 +203,27 @@
     });
 
     document.addEventListener('submit', async event => {
-        const form = event.target.closest('.context-form');
+        const form = event.target.closest('.container-settings');
         if (!form) return;
         event.preventDefault();
         const { server, container, running } = form.dataset;
-        const tokens = form.elements.tokens.value;
-        if (running === 'true' && !confirm(`Restart ${container} with a ${tokens}-token context? ${server} is unavailable until it has loaded again.`)) return;
+        const params = new URLSearchParams();
+        const changes = [];
+        const { model, tokens, gpus } = form.elements;
+        if (model.value) { params.set('model', model.value); changes.push(`model ${model.selectedOptions[0].text}`); }
+        if (tokens.value) { params.set('tokens', tokens.value); changes.push(`a ${tokens.value}-token context`); }
+        if (gpus.value) { params.set('gpus', gpus.value); changes.push(`GPUs ${gpus.value}`); }
+        if (!changes.length) return;
+        const download = model.value ? ' A model it does not have yet is downloaded first (about 70 GB).' : '';
+        if (running === 'true' && !confirm(`Restart ${container} with ${changes.join(', ')}? ${server} is unavailable until it has loaded again.${download}`)) return;
         const submit = form.querySelector('button');
         submit.disabled = true;
         try {
-            const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/container/context?tokens=${encodeURIComponent(tokens)}`;
+            const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/container/settings?${params}`;
             const response = await fetch(url, { method: 'PUT', headers: { 'X-Requested-With': 'fetch' } });
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
         } catch (e) {
-            alert(`Setting the context of ${container} failed: ${e.message}`);
+            alert(`Changing the settings of ${container} failed: ${e.message}`);
         }
         refresh();
     });

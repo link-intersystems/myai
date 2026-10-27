@@ -29,6 +29,8 @@ public class OllamaService {
     private final Map<String, Map<String, PullStatus>> pulls = new ConcurrentHashMap<>();
     private final Map<String, Map<String, LoadStatus>> loads = new ConcurrentHashMap<>();
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
+    // Ollama's answer to a generate request for an embedding model; those load and unload through /api/embed.
+    private static final String NO_GENERATE = "does not support generate";
     private static final Duration FAILED_PULL_RETENTION = Duration.ofMinutes(10);
 
     public OllamaService(DashboardProperties properties, ObjectMapper mapper, SslBundles sslBundles,
@@ -148,18 +150,25 @@ public class OllamaService {
     }
 
     /**
-     * Unloads a model from memory, like {@code ollama stop}: a generate request with {@code keep_alive: 0}.
+     * Unloads a model from memory, like {@code ollama stop}: a generate request with {@code keep_alive: 0}, or an
+     * embed request for embedding models, which do not generate.
      */
     public void stop(String serverName, String model) {
         var server = ollamaServer(serverName);
         requireModelName(model);
-        send(server, request(server, "/api/generate")
-                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model, "keep_alive", 0)))), "Stop");
+        var body = json(Map.of("model", model, "keep_alive", 0));
+        try {
+            send(server, request(server, "/api/generate").POST(HttpRequest.BodyPublishers.ofString(body)), "Stop");
+        } catch (IllegalStateException e) {
+            if (!e.getMessage().contains(NO_GENERATE)) throw e;
+            send(server, request(server, "/api/embed").POST(HttpRequest.BodyPublishers.ofString(body)), "Stop");
+        }
     }
 
     /**
      * Loads a model into memory in the background, like {@code ollama run} without a prompt: a generate request
-     * with only the model. Progress is reported through {@link AvailableModel#loading()}.
+     * with only the model, or an embed request without input for embedding models, which do not generate.
+     * Progress is reported through {@link AvailableModel#loading()}.
      */
     public void load(String serverName, String model) {
         var server = ollamaServer(serverName);
@@ -174,15 +183,15 @@ public class OllamaService {
         });
 
         // No request timeout: Ollama answers only once the model is in memory, which can take minutes.
-        var request = request(server, "/api/generate")
-                .POST(HttpRequest.BodyPublishers.ofString(json(Map.of("model", model))))
-                .header("Content-Type", "application/json")
-                .build();
+        var body = json(Map.of("model", model));
         var client = clients.get(server);
         Thread.ofVirtual().name("load-" + model).start(() -> {
             String error;
             try {
-                var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                var response = client.send(loadRequest(server, "/api/generate", body), HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() == 400 && response.body().contains(NO_GENERATE)) {
+                    response = client.send(loadRequest(server, "/api/embed", body), HttpResponse.BodyHandlers.ofString());
+                }
                 error = response.statusCode() == 200 ? null : errorMessage(response);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -196,6 +205,13 @@ public class OllamaService {
                 serverLoads.put(model, LoadStatus.failed(error));
             }
         });
+    }
+
+    private HttpRequest loadRequest(DashboardProperties.Server server, String path, String body) {
+        return request(server, path)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .header("Content-Type", "application/json")
+                .build();
     }
 
     private void send(DashboardProperties.Server server, HttpRequest.Builder builder, String action) {
