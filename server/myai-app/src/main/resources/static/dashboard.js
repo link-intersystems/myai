@@ -91,7 +91,8 @@
             const editing = document.activeElement?.closest('.context-form')?.dataset.server;
             document.querySelectorAll('.context-form').forEach(form => {
                 const input = form.elements.tokens;
-                if (input.value === input.defaultValue) return;
+                const saved = [...input.options].find(option => option.defaultSelected)?.value ?? '';
+                if (input.value === saved) return;
                 const fresh = [...servers.querySelectorAll('.context-form')]
                     .find(el => el.dataset.server === form.dataset.server);
                 if (fresh) fresh.elements.tokens.value = input.value;

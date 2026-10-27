@@ -40,24 +40,6 @@
         </button>
     </div>
 </header>
-<datalist id="context-sizes">
-    <option value="32768">32K</option>
-    <option value="65536">64K</option>
-    <option value="98304">96K</option>
-    <option value="131072">128K</option>
-    <option value="163840">160K</option>
-    <option value="196608">192K</option>
-    <option value="229376">224K</option>
-    <option value="262144">256K</option>
-    <option value="294912">288K</option>
-    <option value="327680">320K</option>
-    <option value="360448">352K</option>
-    <option value="393216">384K</option>
-    <option value="425984">416K</option>
-    <option value="458752">448K</option>
-    <option value="491520">480K</option>
-    <option value="524288">512K</option>
-</datalist>
 <main id="servers" th:fragment="servers">
     <section class="server" th:each="server : ${servers}">
         <div class="server-heading">
@@ -78,9 +60,14 @@
         <form class="context-form" th:if="${containers[server.name] != null}"
               th:with="c=${containers[server.name]}"
               th:attr="data-server=${server.name},data-container=${c.name},data-running=${c.running}">
-            <label>Context <input name="tokens" type="number" required min="32768" max="2097152" step="32768"
-                                  list="context-sizes" th:value="${c.contextTokens}"
-                                  th:placeholder="${c.contextTokens == null} ? 'as in .env' : null"> tokens</label>
+            <label>Context <select name="tokens" required>
+                <option value="" disabled th:selected="${c.contextTokens == null}">as in .env</option>
+                <!-- A saved size that is not a multiple of 32K (set by hand) stays selectable. -->
+                <option th:if="${c.contextTokens != null and c.contextTokens % 32768 != 0}"
+                        th:value="${c.contextTokens}" th:text="${c.contextTokens}" selected></option>
+                <option th:each="k : ${#numbers.sequence(1, 16)}" th:value="${k * 32768}" th:text="${k * 32 + 'K'}"
+                        th:selected="${c.contextTokens == k * 32768}"></option>
+            </select> tokens</label>
             <button type="submit" th:disabled="${c.busy}"
                     th:text="${c.running} ? 'Apply and restart' : 'Apply'">Apply</button>
         </form>
