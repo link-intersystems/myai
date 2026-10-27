@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.concurrent.CompletableFuture;
@@ -68,6 +69,13 @@ public class DashboardController {
     public ResponseEntity<Void> stopContainer(@PathVariable String server) {
         containers.stop(server);
         return ResponseEntity.accepted().build();
+    }
+
+    /** Saves the context size the container starts with; a running container restarts in the background. */
+    @PutMapping("/dashboard/servers/{server}/container/context")
+    public ResponseEntity<Void> setContainerContext(@PathVariable String server, @RequestParam int tokens) {
+        return containers.setContext(server, tokens) ? ResponseEntity.accepted().build()
+                : ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/dashboard/servers/{server}/models")

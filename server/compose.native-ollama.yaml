@@ -111,7 +111,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Lets the myai app start and stop the Strata container, and nothing else: only these Docker API calls
+  # Lets the myai app start, stop and restart the Strata container, and nothing else: only these Docker API calls
   # pass (each pattern must match the whole path). It is reachable only on the internal docker-control network.
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-wollomatic/socket-proxy:1.13.1}
@@ -128,7 +128,7 @@ services:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
       - -allowGET=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/json
-      - -allowPOST=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(start|stop)
+      - -allowPOST=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(start|stop|restart)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
@@ -152,8 +152,22 @@ services:
       MODEL: ${STRATA_MODEL:-IQ3_XXS}
       API_KEY: ${STRATA_API_KEY:?Set STRATA_API_KEY in .env (openssl rand -hex 24)}
       GPUS: ${STRATA_GPUS:-}
+      CONTEXT: ${STRATA_CONTEXT:-32768}
     volumes:
       - strata-data:/data
+      # The myai app's data, for the context size set there.
+      - myai-app-data:/myai:ro
+    # Strata's own entrypoint, but a context size set in the myai app (containers/<container>.context in its
+    # data) replaces STRATA_CONTEXT. The app restarts the container when it changes.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        c=$$(cat "/myai/containers/${STRATA_CONTAINER:-myai-strata-1}.context" 2>/dev/null)
+        case "$$c" in ""|*[!0-9]*) ;; *) export CONTEXT="$$c"; echo "Context $$c tokens, set in the myai app." ;; esac
+        exec /usr/bin/tini -- /opt/strata/entrypoint.sh "$$@"
+      - strata
+    command: ["run"]
     ulimits:
       memlock:
         soft: -1

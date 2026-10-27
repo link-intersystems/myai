@@ -87,10 +87,23 @@
                 fresh.model.value = form.model.value;
                 fresh.querySelector('.pull-status').textContent = form.querySelector('.pull-status').textContent;
             });
+            // Keep a context size that is being edited.
+            const editing = document.activeElement?.closest('.context-form')?.dataset.server;
+            document.querySelectorAll('.context-form').forEach(form => {
+                const input = form.elements.tokens;
+                if (input.value === input.defaultValue) return;
+                const fresh = [...servers.querySelectorAll('.context-form')]
+                    .find(el => el.dataset.server === form.dataset.server);
+                if (fresh) fresh.elements.tokens.value = input.value;
+            });
             document.getElementById('servers').replaceWith(servers);
             if (focused) {
                 [...servers.querySelectorAll('.pull-form')]
                     .find(el => el.dataset.server === focused)?.model.focus();
+            }
+            if (editing) {
+                [...servers.querySelectorAll('.context-form')]
+                    .find(el => el.dataset.server === editing)?.elements.tokens.focus();
             }
             formatTimes();
             refreshFailed = false;
@@ -182,6 +195,25 @@
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
         } catch (e) {
             alert(`${verb === 'stop' ? 'Stopping' : 'Starting'} ${container} failed: ${e.message}`);
+        }
+        refresh();
+    });
+
+    document.addEventListener('submit', async event => {
+        const form = event.target.closest('.context-form');
+        if (!form) return;
+        event.preventDefault();
+        const { server, container, running } = form.dataset;
+        const tokens = form.elements.tokens.value;
+        if (running === 'true' && !confirm(`Restart ${container} with a ${tokens}-token context? ${server} is unavailable until it has loaded again.`)) return;
+        const submit = form.querySelector('button');
+        submit.disabled = true;
+        try {
+            const url = `${document.body.dataset.refreshUrl}/${encodeURIComponent(server)}/container/context?tokens=${encodeURIComponent(tokens)}`;
+            const response = await fetch(url, { method: 'PUT', headers: { 'X-Requested-With': 'fetch' } });
+            if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+        } catch (e) {
+            alert(`Setting the context of ${container} failed: ${e.message}`);
         }
         refresh();
     });
