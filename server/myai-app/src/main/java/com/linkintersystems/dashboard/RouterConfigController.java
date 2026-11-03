@@ -137,6 +137,11 @@ public class RouterConfigController {
 
     @PutMapping("/api/router-state")
     public ResponseEntity<RouterState> putState(@Valid @RequestBody RouterState state) {
+        // The bypass target is only checked when it is used, so a stale one never blocks leaving bypass.
+        if (state.mode() != RouterState.Mode.BYPASSED) {
+            store.saveState(state);
+            return ResponseEntity.ok(state);
+        }
         if (state.bypassServer() != null && server(state.bypassServer()).isEmpty()) {
             throw new IllegalArgumentException("Unknown server: " + state.bypassServer());
         }

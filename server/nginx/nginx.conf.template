@@ -30,6 +30,7 @@ http {
 
         ssl_certificate     /etc/nginx/ssl/myai.crt;
         ssl_certificate_key /etc/nginx/ssl/myai.key;
+        client_max_body_size 32m;
 
         location / {
             # Resolved at request time so nginx can start before open-webui is up.

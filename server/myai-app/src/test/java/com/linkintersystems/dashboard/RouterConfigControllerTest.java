@@ -228,6 +228,17 @@ class RouterConfigControllerTest {
     }
 
     @Test
+    void leavesBypassEvenIfItsModelIsNoLongerInstalled() throws Exception {
+        store.saveState(new RouterState(RouterState.Mode.BYPASSED, "Strata", "big"));
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("big"), List.of("tev1:4b"),
+                Map.of("Strata", List.of("qwen3.8"))));
+
+        putState("{\"mode\": \"enabled\", \"bypassServer\": \"Strata\", \"bypassModel\": \"big\"}")
+                .andExpect(status().isOk());
+        assertEquals(RouterState.Mode.ENABLED, store.state().mode());
+    }
+
+    @Test
     void disabledRouterIsServedOnlyTheDefaultRoute() throws Exception {
         mvc.perform(get("/api/router-state")).andExpect(jsonPath("$.mode").value("enabled"));
         mvc.perform(put("/api/router-config").contentType(MediaType.APPLICATION_JSON).content(CONFIG))
