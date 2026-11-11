@@ -16,6 +16,9 @@ dashboard:
 # The models a container's card offers, as FAMILY and MODEL of Strata (strata launch --help lists them).
 # A model that is not in Strata's data volume yet is downloaded on the next start (66-76 GB).
 containers:
+  # GPUs in the server (cards 0 to gpus - 1) and the roles the card offers for each, Strata's GPU_ROLES.
+  gpus: 3
+  gpu-roles: [main, helper]
   models:
     - {family: qwen, model: IQ3_S, label: "Qwen3.8-Flash-Next IQ3_S (best)"}
     - {family: qwen, model: IQ3_XXS, label: "Qwen3.8-Flash-Next IQ3_XXS"}

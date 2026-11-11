@@ -216,14 +216,15 @@ services:
       MODEL: ${STRATA_MODEL:-IQ3_XXS}
       API_KEY: ${STRATA_API_KEY:?Set STRATA_API_KEY in .env (openssl rand -hex 24)}
       GPUS: ${STRATA_GPUS:-}
+      GPU_ROLES: ${STRATA_GPU_ROLES:-}
       CONTEXT: ${STRATA_CONTEXT:-32768}
     volumes:
       - strata-data:/data
       # The myai app's data, for the settings made there.
       - myai-app-data:/myai:ro
-    # Strata's own entrypoint, but settings made in the myai app (containers/<container>.context, .gpus, .family
-    # and .model in its data) replace STRATA_CONTEXT, STRATA_GPUS, STRATA_FAMILY and STRATA_MODEL. The app
-    # restarts the container when they change.
+    # Strata's own entrypoint, but settings made in the myai app (containers/<container>.context, .gpu-roles,
+    # .family and .model in its data) replace STRATA_CONTEXT, STRATA_GPU_ROLES (and drop STRATA_GPUS),
+    # STRATA_FAMILY and STRATA_MODEL. The app restarts the container when they change.
     entrypoint:
       - /bin/sh
       - -c
@@ -231,8 +232,8 @@ services:
         f=/myai/containers/${STRATA_CONTAINER:-myai-strata-1}
         c=$$(cat "$$f.context" 2>/dev/null)
         case "$$c" in ""|*[!0-9]*) ;; *) export CONTEXT="$$c"; echo "Context $$c tokens, set in the myai app." ;; esac
-        g=$$(cat "$$f.gpus" 2>/dev/null)
-        case "$$g" in ""|*[!0-9,]*) ;; *) export GPUS="$$g"; echo "GPUs $$g, set in the myai app." ;; esac
+        r=$$(cat "$$f.gpu-roles" 2>/dev/null)
+        case "$$r" in ""|*[!0-9a-z=,]*) ;; *) export GPU_ROLES="$$r"; unset GPUS; echo "GPU roles $$r, set in the myai app." ;; esac
         fa=$$(cat "$$f.family" 2>/dev/null); m=$$(cat "$$f.model" 2>/dev/null)
         case "$$fa$$m" in *[!A-Za-z0-9_.-]*) ;; *) [ -n "$$fa" ] && [ -n "$$m" ] && export FAMILY="$$fa" MODEL="$$m" && echo "Model $$fa $$m, set in the myai app." ;; esac
         exec /usr/bin/tini -- /opt/strata/entrypoint.sh "$$@"

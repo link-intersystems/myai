@@ -39,9 +39,10 @@ import java.util.regex.Pattern;
  * URL there are no containers.
  * <p>
  * A container's settings are kept in {@code myai.data-dir}: the context size in {@code containers/<container>.context},
- * the GPUs it uses in {@code containers/<container>.gpus}, its model in {@code .family} and {@code .model}. In Compose,
- * Strata's entrypoint reads them from there (the volume is mounted into it read-only) and passes them on as
- * {@code CONTEXT}, {@code GPUS}, {@code FAMILY} and {@code MODEL}.
+ * the role of each GPU it uses in {@code containers/<container>.gpu-roles} (e.g. 0=helper,1=main,2=helper), its
+ * model in {@code .family} and {@code .model}. In Compose, Strata's entrypoint reads them from there (the volume is
+ * mounted into it read-only) and passes them on as {@code CONTEXT}, {@code GPU_ROLES}, {@code FAMILY} and
+ * {@code MODEL}.
  */
 @Service
 public class ContainerService {
@@ -51,8 +52,8 @@ public class ContainerService {
     public static final int MIN_CONTEXT = 1024;
     public static final int MAX_CONTEXT = 2_097_152;
     private static final Pattern ANSI_ESCAPE = Pattern.compile("\u001B\\[[0-9;?]*[A-Za-z]");
-    // Card numbers as Strata lists them, e.g. 0 or 0,1.
-    private static final Pattern GPUS = Pattern.compile("[0-9]{1,2}(,[0-9]{1,2}){0,7}");
+    // One card (as Strata's monitor numbers them) and its role, e.g. 1=main.
+    private static final Pattern GPU_ROLE = Pattern.compile("([0-9]{1,2})=([a-z]{1,20})");
 
     private final String dockerUrl;
     private final Path settingsDir;
@@ -191,22 +192,29 @@ public class ContainerService {
         return containerProperties.models();
     }
 
+    /** The number of GPUs in the server, cards 0 to gpus - 1. */
+    public int gpus() {
+        return containerProperties.gpus();
+    }
+
+    /** The roles a GPU can be given. */
+    public List<String> gpuRoles() {
+        return containerProperties.gpuRoles();
+    }
+
     /**
-     * Saves the context size, the GPUs and the model (a {@link ContainerProperties.Model#id()}) the container starts
+     * Saves the context size, the GPU roles (e.g. 0=helper,1=main) and the model (a {@link ContainerProperties.Model#id()}) the container starts
      * with (null keeps a setting as it is) and, if it is running, restarts it so that they take effect. Returns
      * whether it restarts.
      */
-    public boolean configure(String serverName, Integer tokens, String gpus, String model) {
-        if (tokens == null && gpus == null && model == null) {
+    public boolean configure(String serverName, Integer tokens, String gpuRoles, String model) {
+        if (tokens == null && gpuRoles == null && model == null) {
             throw new IllegalArgumentException("Nothing to change");
         }
         if (tokens != null && (tokens < MIN_CONTEXT || tokens > MAX_CONTEXT)) {
             throw new IllegalArgumentException("Context must be " + MIN_CONTEXT + " to " + MAX_CONTEXT + " tokens");
         }
-        if (gpus != null && (!GPUS.matcher(gpus).matches()
-                || Arrays.stream(gpus.split(",")).distinct().count() != gpus.split(",").length)) {
-            throw new IllegalArgumentException("GPUs must be distinct card numbers, e.g. 0 or 0,1");
-        }
+        var roles = gpuRoles == null ? null : gpuRoles(gpuRoles);
         var chosen = model == null ? null : models().stream().filter(m -> m.id().equals(model)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown model: " + model));
         var container = container(serverName);
@@ -214,7 +222,7 @@ public class ContainerService {
             throw new IllegalStateException(container + " is " + pending.get(container));
         }
         if (tokens != null) write(container, "context", tokens.toString());
-        if (gpus != null) write(container, "gpus", gpus);
+        if (roles != null) write(container, "gpu-roles", roles);
         if (chosen != null) {
             write(container, "family", chosen.family());
             write(container, "model", chosen.model());
@@ -222,6 +230,32 @@ public class ContainerService {
         if (!status(container).join().isRunning()) return false;
         inBackground(container, "restart", "restarting");
         return true;
+    }
+
+    /**
+     * Checks GPU roles such as 0=helper,1=main,2=helper: one, two or more cards, each at most once, below
+     * {@code containers.gpus}, with one of {@code containers.gpu-roles}, and exactly one of them main (if that is a
+     * role). Returns them ordered by card.
+     */
+    private String gpuRoles(String gpuRoles) {
+        var byCard = new java.util.TreeMap<Integer, String>();
+        var invalid = new IllegalArgumentException("GPU roles must be distinct cards 0 to "
+                + (containerProperties.gpus() - 1) + " with a role of " + containerProperties.gpuRoles()
+                + ", e.g. 0=helper,1=main");
+        for (var entry : gpuRoles.split(",", -1)) {
+            var matcher = GPU_ROLE.matcher(entry);
+            if (!matcher.matches()) throw invalid;
+            var card = Integer.parseInt(matcher.group(1));
+            if (card >= containerProperties.gpus() || !containerProperties.gpuRoles().contains(matcher.group(2))
+                    || byCard.put(card, matcher.group(2)) != null) {
+                throw invalid;
+            }
+        }
+        if (containerProperties.gpuRoles().contains("main")
+                && byCard.values().stream().filter("main"::equals).count() != 1) {
+            throw new IllegalArgumentException("Exactly one GPU must be main, e.g. 0=helper,1=main,2=helper");
+        }
+        return String.join(",", byCard.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).toList());
     }
 
     private void inBackground(String container, String action, String activity) {
@@ -293,7 +327,7 @@ public class ContainerService {
                 .handle((response, failure) -> {
                     var activity = pending.get(container);
                     var context = context(container);
-                    var gpus = read(container, "gpus").orElse(null);
+                    var gpus = read(container, "gpu-roles").orElse(null);
                     var family = read(container, "family");
                     var model = read(container, "model").flatMap(m -> family.map(f -> f + "/" + m)).orElse(null);
                     if (failure != null) {
@@ -359,11 +393,18 @@ public class ContainerService {
 
     /**
      * {@code state} is Docker's (running, exited, restarting, …); {@code activity} what the app is doing to it
-     * (stopping, restarting) or null; {@code context} the saved context size, empty if none is saved; {@code gpus}
-     * the saved GPUs (e.g. 0,1) and {@code model} (family/model), null if not saved.
+     * (stopping, restarting) or null; {@code context} the saved context size, empty if none is saved; {@code gpuRoles}
+     * the saved GPU roles (e.g. 0=helper,1=main) and {@code model} (family/model), null if not saved.
      */
-    public record ContainerStatus(String name, String state, String activity, OptionalInt context, String gpus,
+    public record ContainerStatus(String name, String state, String activity, OptionalInt context, String gpuRoles,
                                   String model, String error) {
+        /** The saved role of a card, "off" if the saved roles leave it out, null if no roles are saved. */
+        public String roleOf(int card) {
+            if (gpuRoles == null) return null;
+            return Arrays.stream(gpuRoles.split(",")).filter(e -> e.startsWith(card + "="))
+                    .map(e -> e.substring(e.indexOf('=') + 1)).findFirst().orElse("off");
+        }
+
         public boolean isRunning() {
             return "running".equals(state) || "restarting".equals(state);
         }

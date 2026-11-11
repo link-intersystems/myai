@@ -83,15 +83,15 @@ public class DashboardController {
     }
 
     /**
-     * Saves the context size, the GPUs and the model (family/model) the container starts with (a missing parameter
+     * Saves the context size, the GPU roles (e.g. 0=helper,1=main) and the model (family/model) the container starts with (a missing parameter
      * is kept); a running container restarts in the background.
      */
     @PutMapping("/dashboard/servers/{server}/container/settings")
     public ResponseEntity<Void> configureContainer(@PathVariable String server,
                                                    @RequestParam(required = false) Integer tokens,
-                                                   @RequestParam(required = false) String gpus,
+                                                   @RequestParam(name = "gpu-roles", required = false) String gpuRoles,
                                                    @RequestParam(required = false) String model) {
-        return containers.configure(server, tokens, gpus, model) ? ResponseEntity.accepted().build()
+        return containers.configure(server, tokens, gpuRoles, model) ? ResponseEntity.accepted().build()
                 : ResponseEntity.noContent().build();
     }
 
@@ -165,5 +165,7 @@ public class DashboardController {
         model.addAttribute("servers", service.snapshot());
         model.addAttribute("containers", statuses.join());
         model.addAttribute("containerModels", containers.models());
+        model.addAttribute("containerGpus", containers.gpus());
+        model.addAttribute("containerGpuRoles", containers.gpuRoles());
     }
 }

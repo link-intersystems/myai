@@ -26,7 +26,7 @@ class ContainerServiceTest {
 
     private static final ContainerProperties MODELS = new ContainerProperties(List.of(
             new ContainerProperties.Model("qwen", "IQ3_S", "Qwen IQ3_S"),
-            new ContainerProperties.Model("coder", "IQ1_M", "Coder")));
+            new ContainerProperties.Model("coder", "IQ1_M", "Coder")), 3, List.of("main", "helper"));
 
     private static DashboardProperties dashboard() {
         return new DashboardProperties(5, 3, List.of(
@@ -108,9 +108,10 @@ class ContainerServiceTest {
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
             assertTrue(service.statuses().get("Strata").context().isEmpty());
 
-            assertTrue(service.configure("Strata", 131072, "0,1", "coder/IQ1_M"));
+            assertTrue(service.configure("Strata", 131072, "2=helper,0=helper,1=main", "coder/IQ1_M"));
             assertEquals("131072", Files.readString(dataDir.resolve("containers/myai-strata-1.context")).strip());
-            assertEquals("0,1", Files.readString(dataDir.resolve("containers/myai-strata-1.gpus")).strip());
+            assertEquals("0=helper,1=main,2=helper",
+                    Files.readString(dataDir.resolve("containers/myai-strata-1.gpu-roles")).strip());
             assertEquals("coder", Files.readString(dataDir.resolve("containers/myai-strata-1.family")).strip());
             assertEquals("IQ1_M", Files.readString(dataDir.resolve("containers/myai-strata-1.model")).strip());
             var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -120,12 +121,19 @@ class ContainerServiceTest {
             }
             assertTrue(calls.contains("POST /containers/myai-strata-1/restart"));
             assertEquals(131072, service.statuses().get("Strata").context().getAsInt());
-            assertEquals("0,1", service.statuses().get("Strata").gpus());
+            var configured = service.statuses().get("Strata");
+            assertEquals("0=helper,1=main,2=helper", configured.gpuRoles());
+            assertEquals("main", configured.roleOf(1));
             assertEquals("coder/IQ1_M", service.statuses().get("Strata").model());
 
             assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", 512, null, null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0;1", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "1,1", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0,1", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "1=main,1=helper", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "3=helper", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=boss", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=helper,1=helper", null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,1=main", null));
             assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null));
             assertThrows(IllegalArgumentException.class, () -> service.configure("AI Main", 131072, null, null));
             assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, "qwen/IQ9"));
@@ -151,10 +159,11 @@ class ContainerServiceTest {
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
 
             assertFalse(service.configure("Strata", 65536, null, null));
-            assertFalse(service.configure("Strata", null, "1", null));
+            assertFalse(service.configure("Strata", null, "1=main", null));
             var strata = service.statuses().get("Strata");
             assertEquals(65536, strata.context().getAsInt());
-            assertEquals("1", strata.gpus());
+            assertEquals("1=main", strata.gpuRoles());
+            assertEquals("off", strata.roleOf(0));
         } finally {
             docker.stop(0);
         }

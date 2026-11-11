@@ -225,10 +225,21 @@
         const { server, container, running } = form.dataset;
         const params = new URLSearchParams();
         const changes = [];
-        const { model, tokens, gpus } = form.elements;
+        const { model, tokens } = form.elements;
         if (model.value) { params.set('model', model.value); changes.push(`model ${model.selectedOptions[0].text}`); }
         if (tokens.value) { params.set('tokens', tokens.value); changes.push(`a ${tokens.value}-token context`); }
-        if (gpus.value) { params.set('gpus', gpus.value); changes.push(`GPUs ${gpus.value}`); }
+        // Cards still "as in .env" count as unused once any card has a role.
+        const roles = [...form.querySelectorAll('select.gpu-role')]
+            .filter(s => s.value && s.value !== 'off').map(s => `${s.dataset.gpu}=${s.value}`).join(',');
+        if (roles && (roles.match(/=main/g) || []).length !== 1) {
+            alert('Make exactly one GPU main.');
+            return;
+        }
+        if (roles) { params.set('gpu-roles', roles); changes.push(`GPU roles ${roles}`); }
+        else if ([...form.querySelectorAll('select.gpu-role')].some(s => s.value === 'off')) {
+            alert('Give at least one GPU a role.');
+            return;
+        }
         if (!changes.length) return;
         const download = model.value ? ' A model it does not have yet is downloaded first (about 70 GB).' : '';
         if (running === 'true' && !confirm(`Restart ${container} with ${changes.join(', ')}? ${server} is unavailable until it has loaded again.${download}`)) return;
