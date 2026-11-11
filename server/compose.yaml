@@ -2,11 +2,10 @@
 # ollama-cpu, the router, Open WebUI, the myai app, SearXNG (with its valkey and MCP
 # tool) and nginx.
 #
-#   docker compose -f compose.dockerized-ollama.yaml up -d --build
+#   docker compose up -d --build
 #
-# Same project name as compose.native-ollama.yaml, so the two replace each other
-# (add --remove-orphans when switching). Stop the host's own Ollama services first,
-# otherwise they compete with ollama-gpu for the GPUs.
+# Stop the host's own Ollama services first, otherwise they compete with
+# ollama-gpu for the GPUs.
 name: myai
 
 x-ollama-common: &ollama-common
@@ -22,7 +21,7 @@ x-ollama-common: &ollama-common
     start_period: 20s
 
 services:
-  # Main Ollama with both GPUs visible.
+  # Main Ollama, on all GPUs unless other devices are set in the myai app.
   ollama-gpu:
     <<: *ollama-common
     build:
@@ -37,11 +36,14 @@ services:
     volumes:
       - ${OLLAMA_GPU_DATA:-/ai/models/ollama-gpu}:/root/.ollama/models
       - ./ollama/models-gpu.txt:/etc/ollama/models.txt:ro
+      # The myai app's data, for the devices set there (containers/<container>.devices).
+      - myai-app-data:/myai:ro
     group_add:
       - "${RENDER_GID:-992}"
       - "${VIDEO_GID:-44}"
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
+      MYAI_DEVICES_FILE: /myai/containers/${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}.devices
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
@@ -50,20 +52,29 @@ services:
       OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE:-f16}
       OLLAMA_LOAD_TIMEOUT: ${OLLAMA_LOAD_TIMEOUT:-15m}
 
-  # CPU-only Ollama for the router's System One classifier.
+  # Ollama for the router's System One classifier: CPU-only unless GPUs are set in
+  # the myai app, so it has the ROCm image and the GPU devices too.
   ollama-cpu:
     <<: *ollama-common
     build:
       context: ./ollama
       dockerfile: Dockerfile
       args:
-        OLLAMA_IMAGE: ${OLLAMA_CPU_IMAGE:-ollama/ollama:0.35.0}
+        OLLAMA_IMAGE: ${OLLAMA_CPU_IMAGE:-ollama/ollama:rocm}
     image: local/myai-ollama:cpu
+    devices:
+      - /dev/kfd:/dev/kfd
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-992}"
+      - "${VIDEO_GID:-44}"
     volumes:
       - ${OLLAMA_CPU_DATA:-/ai/models/ollama-cpu}:/root/.ollama/models
       - ./ollama/models-cpu.txt:/etc/ollama/models.txt:ro
+      - myai-app-data:/myai:ro
     environment:
       OLLAMA_HOST: 0.0.0.0:11434
+      MYAI_DEVICES_FILE: /myai/containers/${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1}.devices
       ROCR_VISIBLE_DEVICES: "-1"
       CUDA_VISIBLE_DEVICES: "-1"
       GGML_VK_VISIBLE_DEVICES: "-1"
@@ -122,6 +133,8 @@ services:
       STRATA_URL: http://strata:8080
       STRATA_API_KEY: ${STRATA_API_KEY:-}
       STRATA_CONTAINER: ${STRATA_CONTAINER:-myai-strata-1}
+      OLLAMA_GPU_CONTAINER: ${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}
+      OLLAMA_CPU_CONTAINER: ${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1}
       MYAI_DOCKER_URL: http://docker-proxy:2375
       # Where the app keeps what is edited in its UI (the router configuration).
       MYAI_DATA_DIR: /data
@@ -175,7 +188,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Lets the myai app inspect, start, stop and restart the Strata container and read its log, and nothing else: only these Docker API calls
+  # Lets the myai app inspect, start, stop and restart the Strata and Ollama containers and read their logs, and nothing else: only these Docker API calls
   # pass (each pattern must match the whole path). It is reachable only on the internal docker-control network.
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-wollomatic/socket-proxy:1.13.1}
@@ -191,8 +204,8 @@ services:
     command:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
-      - -allowGET=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(json|logs)
-      - -allowPOST=(/v1\.[0-9]+)?/containers/${STRATA_CONTAINER:-myai-strata-1}/(start|stop|restart)
+      - -allowGET=(/v1\.[0-9]+)?/containers/(${STRATA_CONTAINER:-myai-strata-1}|${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}|${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1})/(json|logs)
+      - -allowPOST=(/v1\.[0-9]+)?/containers/(${STRATA_CONTAINER:-myai-strata-1}|${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}|${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1})/(start|stop|restart)
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
@@ -218,13 +231,16 @@ services:
       GPUS: ${STRATA_GPUS:-}
       GPU_ROLES: ${STRATA_GPU_ROLES:-}
       CONTEXT: ${STRATA_CONTEXT:-32768}
+      # Requests answered beside the first one, 0 to 7: 0 is one at a time, 1 the main
+      # agent and a subagent, ... The entrypoint passes Strata PARALLEL as this plus one.
+      PARALLEL_EXTRA: ${STRATA_PARALLEL:-0}
     volumes:
       - strata-data:/data
       # The myai app's data, for the settings made there.
       - myai-app-data:/myai:ro
     # Strata's own entrypoint, but settings made in the myai app (containers/<container>.context, .gpu-roles,
-    # .family and .model in its data) replace STRATA_CONTEXT, STRATA_GPU_ROLES (and drop STRATA_GPUS),
-    # STRATA_FAMILY and STRATA_MODEL. The app restarts the container when they change.
+    # .family, .model and .parallel in its data) replace STRATA_CONTEXT, STRATA_GPU_ROLES (and drop STRATA_GPUS),
+    # STRATA_FAMILY, STRATA_MODEL and STRATA_PARALLEL. The app restarts the container when they change.
     entrypoint:
       - /bin/sh
       - -c
@@ -236,6 +252,9 @@ services:
         case "$$r" in ""|*[!0-9a-z=,]*) ;; *) export GPU_ROLES="$$r"; unset GPUS; echo "GPU roles $$r, set in the myai app." ;; esac
         fa=$$(cat "$$f.family" 2>/dev/null); m=$$(cat "$$f.model" 2>/dev/null)
         case "$$fa$$m" in *[!A-Za-z0-9_.-]*) ;; *) [ -n "$$fa" ] && [ -n "$$m" ] && export FAMILY="$$fa" MODEL="$$m" && echo "Model $$fa $$m, set in the myai app." ;; esac
+        p=$$(cat "$$f.parallel" 2>/dev/null)
+        case "$$p" in [0-7]) echo "Parallel requests $$p beside the first, set in the myai app." ;; *) p="$$PARALLEL_EXTRA" ;; esac
+        case "$$p" in [0-7]) export PARALLEL=$$((p + 1)) ;; esac
         exec /usr/bin/tini -- /opt/strata/entrypoint.sh "$$@"
       - strata
     command: ["run"]

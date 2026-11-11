@@ -9,7 +9,7 @@
     <!-- Installed models per server (null: unknown), for the model dropdown of a route whose server changes. -->
     <script id="models-by-server" type="application/json" th:inline="javascript">/*[[${modelsByServer}]]*/ {}</script>
 </head>
-<body th:attr="data-config-url=@{/api/router-config},data-state-url=@{/api/router-state}">
+<body th:attr="data-config-url=@{/api/router-config},data-state-url=@{/api/router-state},data-model-routes-url=@{/api/router-model-routes}">
 <header>
     <div><span class="eyebrow">LOCAL AI / MODEL ROUTER</span>
         <h1>Router</h1>
@@ -23,7 +23,9 @@
         <fieldset id="router-mode" class="router-mode">
             <legend>Router mode</legend>
             <label><input type="radio" name="mode" value="enabled" th:checked="${state.mode.name() == 'ENABLED'}">
-                Enabled <span>the classifier picks a route for each request</span></label>
+                Content-based <span>the classifier picks a route for each request</span></label>
+            <label><input type="radio" name="mode" value="model" th:checked="${state.mode.name() == 'MODEL'}">
+                Model-based <span>the model a request asks for picks a model route</span></label>
             <label><input type="radio" name="mode" value="disabled" th:checked="${state.mode.name() == 'DISABLED'}">
                 Disabled <span>every request goes to the default route</span></label>
             <label><input type="radio" name="mode" value="bypassed" th:checked="${state.mode.name() == 'BYPASSED'}">
@@ -87,6 +89,36 @@
         </div>
     </form>
 
+    <!-- Saved on its own; shown only while the router is model-based. -->
+    <form id="model-routes-form" class="server" novalidate th:hidden="${state.mode.name() != 'MODEL'}">
+        <h2>Model routes</h2>
+        <p>A request whose model is a route's name goes to that route's server, with the target model instead
+            (CLIENT: the requested model is kept). Any other model goes to the default route.</p>
+        <div class="table-scroll">
+            <table class="model-routes">
+                <thead>
+                <tr><th>Requested model</th><th>Server</th><th>Target model</th><th></th></tr>
+                </thead>
+                <tbody id="model-route-rows">
+                <th:block th:each="route : ${modelRoutes.routes}">
+                    <tr th:replace="~{:: modelRouteRow(${route.name}, ${route.server}, ${route.model}, false)}"></tr>
+                </th:block>
+                </tbody>
+                <tbody>
+                <tr th:replace="~{:: modelRouteRow(null, ${modelRoutes.defaultRoute.server}, ${modelRoutes.defaultRoute.model}, true)}"></tr>
+                </tbody>
+            </table>
+        </div>
+        <template id="model-route-template">
+            <tr th:replace="~{:: modelRouteRow(null, ${modelServer}, null, false)}"></tr>
+        </template>
+        <div class="pull-form">
+            <button type="button" id="add-model-route" class="secondary">Add model route</button>
+            <button type="submit">Save model routes</button>
+            <span id="model-routes-status" role="status"></span>
+        </div>
+    </form>
+
     <details id="endpoint" class="server endpoint">
         <summary><h3>Configuration as the router receives it</h3></summary>
         <p><code>GET <span th:text="@{/api/router-config}">/api/router-config</span></code> ·
@@ -94,7 +126,7 @@
         <pre id="endpoint-body"></pre>
     </details>
 </main>
-<footer>The default route is used when a request has no text to classify. The router reads this
+<footer>Content-based, the default route is used when a request has no text to classify. The router reads this
     configuration on every request; if this app is unreachable it falls back to its built-in defaults.</footer>
 
 <th:block th:remove="all">
@@ -120,6 +152,28 @@
             <button type="button" class="secondary remove-route">Remove this route</button>
         </div>
     </section>
+
+    <tr class="model-route" th:fragment="modelRouteRow(name, server, targetModel, isDefault)"
+        th:classappend="${isDefault} ? 'default-model-route'">
+        <td th:if="${isDefault}"><strong>Default</strong> <span class="hint">any other model</span></td>
+        <td th:unless="${isDefault}"><input name="name" required pattern="[A-Za-z0-9._:\/\-]{1,100}"
+                                           placeholder="e.g. review" aria-label="Requested model" th:value="${name}"></td>
+        <td><select name="server" aria-label="Server">
+            <option th:each="s : ${modelsByServer.keySet()}" th:value="${s}" th:text="${s}"
+                    th:selected="${s == (server ?: modelServer)}"></option>
+        </select></td>
+        <td th:with="installed=${modelsByServer[server ?: modelServer]}">
+            <select th:if="${installed != null}" name="model" aria-label="Target model">
+                <option value="" th:selected="${targetModel == null}">CLIENT</option>
+                <option th:if="${targetModel != null and !#lists.contains(installed, targetModel)}" th:value="${targetModel}"
+                        th:text="${targetModel + ' (not installed)'}" selected></option>
+                <option th:each="m : ${installed}" th:value="${m}" th:text="${m}" th:selected="${m == targetModel}"></option>
+            </select>
+            <input th:if="${installed == null}" name="model" maxlength="200" placeholder="CLIENT"
+                   aria-label="Target model (empty: CLIENT)" th:value="${targetModel}">
+        </td>
+        <td><button th:unless="${isDefault}" type="button" class="secondary remove-model-route">Remove</button></td>
+    </tr>
 
     <!-- A dropdown of the installed models; free text when the server's model list is unknown. -->
     <th:block th:fragment="modelField(field, value, installed)">

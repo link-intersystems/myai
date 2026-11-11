@@ -40,9 +40,13 @@ import java.util.regex.Pattern;
  * <p>
  * A container's settings are kept in {@code myai.data-dir}: the context size in {@code containers/<container>.context},
  * the role of each GPU it uses in {@code containers/<container>.gpu-roles} (e.g. 0=helper,1=main,2=helper), its
- * model in {@code .family} and {@code .model}. In Compose, Strata's entrypoint reads them from there (the volume is
- * mounted into it read-only) and passes them on as {@code CONTEXT}, {@code GPU_ROLES}, {@code FAMILY} and
- * {@code MODEL}.
+ * model in {@code .family} and {@code .model}, the requests it answers beside the first one in {@code .parallel}
+ * (0: one at a time; Strata's {@code PARALLEL} is that plus one). In
+ * Compose, Strata's entrypoint reads them from there (the volume is mounted into it read-only) and passes them on as
+ * {@code CONTEXT}, {@code GPU_ROLES}, {@code FAMILY}, {@code MODEL} and {@code PARALLEL}.
+ * <p>
+ * An Ollama server's container is given only the devices it runs on, in {@code containers/<container>.devices}:
+ * {@code cpu}, or the GPU cards it may use (e.g. 0,2). Its entrypoint turns that into {@code ROCR_VISIBLE_DEVICES}.
  */
 @Service
 public class ContainerService {
@@ -51,9 +55,13 @@ public class ContainerService {
     private final ObjectMapper mapper;
     public static final int MIN_CONTEXT = 1024;
     public static final int MAX_CONTEXT = 2_097_152;
+    // Requests answered beside the first one: 0 is one at a time, 1 the main agent and a subagent, ...
+    public static final int MAX_PARALLEL = 7;
     private static final Pattern ANSI_ESCAPE = Pattern.compile("\u001B\\[[0-9;?]*[A-Za-z]");
     // One card (as Strata's monitor numbers them) and its role, e.g. 1=main.
     private static final Pattern GPU_ROLE = Pattern.compile("([0-9]{1,2})=([a-z]{1,20})");
+    private static final Pattern GPU_CARD = Pattern.compile("[0-9]{1,2}");
+    public static final String CPU = "cpu";
 
     private final String dockerUrl;
     private final Path settingsDir;
@@ -203,13 +211,38 @@ public class ContainerService {
     }
 
     /**
-     * Saves the context size, the GPU roles (e.g. 0=helper,1=main) and the model (a {@link ContainerProperties.Model#id()}) the container starts
-     * with (null keeps a setting as it is) and, if it is running, restarts it so that they take effect. Returns
+     * Saves the context size, the GPU roles (e.g. 0=helper,1=main), the model (a {@link ContainerProperties.Model#id()})
+     * and the number of requests answered beside the first one ({@code parallel}, 0 to {@link #MAX_PARALLEL}) the container
+     * starts with (null keeps a setting as it is) and, if it is running, restarts it so that they take effect. Returns
      * whether it restarts.
      */
-    public boolean configure(String serverName, Integer tokens, String gpuRoles, String model) {
-        if (tokens == null && gpuRoles == null && model == null) {
+    public boolean configure(String serverName, Integer tokens, String gpuRoles, String model, Integer parallel) {
+        return configure(serverName, tokens, gpuRoles, model, parallel, java.util.Set.of());
+    }
+
+    /** The settings that {@code reset} can delete, so that the container's own (.env) value applies again. */
+    public static final java.util.Set<String> RESETTABLE = java.util.Set.of("context", "gpu-roles", "model", "parallel");
+
+    /**
+     * Like {@link #configure(String, Integer, String, String, Integer)}, and deletes the saved settings named in
+     * {@code reset} ({@link #RESETTABLE}), so that the container starts with its own value for them again.
+     */
+    public boolean configure(String serverName, Integer tokens, String gpuRoles, String model, Integer parallel,
+                             java.util.Set<String> reset) {
+        if (tokens == null && gpuRoles == null && model == null && parallel == null && reset.isEmpty()) {
             throw new IllegalArgumentException("Nothing to change");
+        }
+        for (var setting : reset) {
+            if (!RESETTABLE.contains(setting)) {
+                throw new IllegalArgumentException("Cannot reset " + setting + ", only " + new java.util.TreeSet<>(RESETTABLE));
+            }
+        }
+        if ((tokens != null && reset.contains("context")) || (gpuRoles != null && reset.contains("gpu-roles"))
+                || (model != null && reset.contains("model")) || (parallel != null && reset.contains("parallel"))) {
+            throw new IllegalArgumentException("A setting cannot be set and reset at once");
+        }
+        if (parallel != null && (parallel < 0 || parallel > MAX_PARALLEL)) {
+            throw new IllegalArgumentException("Parallel requests must be 0 (one at a time) to " + MAX_PARALLEL);
         }
         if (tokens != null && (tokens < MIN_CONTEXT || tokens > MAX_CONTEXT)) {
             throw new IllegalArgumentException("Context must be " + MIN_CONTEXT + " to " + MAX_CONTEXT + " tokens");
@@ -217,19 +250,74 @@ public class ContainerService {
         var roles = gpuRoles == null ? null : gpuRoles(gpuRoles);
         var chosen = model == null ? null : models().stream().filter(m -> m.id().equals(model)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown model: " + model));
-        var container = container(serverName);
-        if (pending.containsKey(container)) {
-            throw new IllegalStateException(container + " is " + pending.get(container));
+        var server = server(serverName);
+        if (server.api() == DashboardProperties.Api.OLLAMA) {
+            throw new IllegalArgumentException(serverName + " is an Ollama server: only its devices can be set");
         }
+        var container = server.container();
+        requireIdle(container);
         if (tokens != null) write(container, "context", tokens.toString());
         if (roles != null) write(container, "gpu-roles", roles);
+        if (parallel != null) write(container, "parallel", parallel.toString());
         if (chosen != null) {
             write(container, "family", chosen.family());
             write(container, "model", chosen.model());
         }
+        for (var setting : reset) {
+            if (setting.equals("model")) {
+                delete(container, "family");
+                delete(container, "model");
+            } else {
+                delete(container, setting);
+            }
+        }
         if (!status(container).join().isRunning()) return false;
         inBackground(container, "restart", "restarting");
         return true;
+    }
+
+    /**
+     * Saves the devices an Ollama server's container runs on, {@code cpu} or GPU cards such as {@code 0,2}, or with
+     * null deletes them, so that the compose file's setting applies again; if it is running, restarts it so that they
+     * take effect. Returns whether it restarts.
+     */
+    public boolean configureDevices(String serverName, String devices) {
+        var normalized = devices == null ? null : devices(devices);
+        var server = server(serverName);
+        if (server.api() != DashboardProperties.Api.OLLAMA) {
+            throw new IllegalArgumentException(serverName + " is not an Ollama server: set its GPU roles instead");
+        }
+        var container = server.container();
+        requireIdle(container);
+        if (normalized == null) {
+            delete(container, "devices");
+        } else {
+            write(container, "devices", normalized);
+        }
+        if (!status(container).join().isRunning()) return false;
+        inBackground(container, "restart", "restarting");
+        return true;
+    }
+
+    /** Checks devices: cpu, or distinct GPU cards below {@code containers.gpus}. Returns the cards in order. */
+    private String devices(String devices) {
+        if (devices == null) throw new IllegalArgumentException("Nothing to change");
+        if (devices.equals(CPU)) return CPU;
+        var invalid = new IllegalArgumentException("Devices must be cpu or distinct GPU cards 0 to "
+                + (containerProperties.gpus() - 1) + ", e.g. 0,1");
+        var cards = new java.util.TreeSet<Integer>();
+        for (var card : devices.split(",", -1)) {
+            if (!GPU_CARD.matcher(card).matches()) throw invalid;
+            var number = Integer.parseInt(card);
+            if (number >= containerProperties.gpus() || !cards.add(number)) throw invalid;
+        }
+        return String.join(",", cards.stream().map(String::valueOf).toList());
+    }
+
+    private void requireIdle(String container) {
+        if (pending.containsKey(container)) {
+            throw new IllegalStateException(container + " is " + pending.get(container));
+        }
     }
 
     /**
@@ -285,6 +373,14 @@ public class ContainerService {
         }
     }
 
+    private static Optional<Integer> parseInt(String value) {
+        try {
+            return Optional.of(Integer.parseInt(value));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
     /** A saved setting, or empty when none is saved. */
     private Optional<String> read(String container, String setting) {
         var file = settingFile(container, setting);
@@ -315,6 +411,15 @@ public class ContainerService {
         }
     }
 
+    private void delete(String container, String setting) {
+        var file = settingFile(container, setting);
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot delete " + file, e);
+        }
+    }
+
     private Path settingFile(String container, String setting) {
         return settingsDir.resolve(container + "." + setting);
     }
@@ -330,17 +435,19 @@ public class ContainerService {
                     var gpus = read(container, "gpu-roles").orElse(null);
                     var family = read(container, "family");
                     var model = read(container, "model").flatMap(m -> family.map(f -> f + "/" + m)).orElse(null);
+                    var devices = read(container, "devices").orElse(null);
+                    var parallel = read(container, "parallel").flatMap(ContainerService::parseInt).orElse(null);
                     if (failure != null) {
-                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, "Docker API unreachable");
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, devices, parallel, "Docker API unreachable");
                     }
                     if (response.statusCode() != 200) {
-                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, dockerError(response));
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, devices, parallel, dockerError(response));
                     }
                     try {
                         var state = mapper.readTree(response.body()).path("State").path("Status").asText("unknown");
-                        return new ContainerStatus(container, state, activity, context, gpus, model, errors.get(container));
+                        return new ContainerStatus(container, state, activity, context, gpus, model, devices, parallel, errors.get(container));
                     } catch (Exception e) {
-                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, "Invalid Docker response");
+                        return new ContainerStatus(container, "unknown", activity, context, gpus, model, devices, parallel, "Invalid Docker response");
                     }
                 });
     }
@@ -364,6 +471,11 @@ public class ContainerService {
     }
 
     private String container(String serverName) {
+        return server(serverName).container();
+    }
+
+    /** The server, which has a container. */
+    private DashboardProperties.Server server(String serverName) {
         if (dockerUrl.isEmpty()) {
             throw new IllegalStateException("Docker access is not configured (myai.docker-url)");
         }
@@ -372,7 +484,7 @@ public class ContainerService {
         if (server.container() == null) {
             throw new IllegalArgumentException(serverName + " has no container");
         }
-        return server.container();
+        return server;
     }
 
     private String dockerError(HttpResponse<String> response) {
@@ -394,10 +506,21 @@ public class ContainerService {
     /**
      * {@code state} is Docker's (running, exited, restarting, …); {@code activity} what the app is doing to it
      * (stopping, restarting) or null; {@code context} the saved context size, empty if none is saved; {@code gpuRoles}
-     * the saved GPU roles (e.g. 0=helper,1=main) and {@code model} (family/model), null if not saved.
+     * the saved GPU roles (e.g. 0=helper,1=main) and {@code model} (family/model), and an Ollama container's
+     * {@code devices} (cpu or cards such as 0,2) and the saved {@code parallel} requests, null if not saved.
      */
     public record ContainerStatus(String name, String state, String activity, OptionalInt context, String gpuRoles,
-                                  String model, String error) {
+                                  String model, String devices, Integer parallel, String error) {
+        /** Whether the saved devices include this GPU card; false while none are saved. */
+        public boolean usesGpu(int card) {
+            return devices != null && !CPU.equals(devices)
+                    && Arrays.asList(devices.split(",")).contains(String.valueOf(card));
+        }
+
+        public boolean isCpuOnly() {
+            return CPU.equals(devices);
+        }
+
         /** The saved role of a card, "off" if the saved roles leave it out, null if no roles are saved. */
         public String roleOf(int card) {
             if (gpuRoles == null) return null;

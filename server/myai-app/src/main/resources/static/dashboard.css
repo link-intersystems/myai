@@ -95,6 +95,57 @@ main {
     gap: 16px
 }
 
+.server-title {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start
+}
+
+.collapse-toggle {
+    background: none;
+    border: 1px solid #263246;
+    color: #a3afc1;
+    padding: 2px 8px;
+    font-weight: 400;
+    line-height: 1.4
+}
+
+.collapse-toggle::before {
+    content: "▾"
+}
+
+.server.collapsed .collapse-toggle::before {
+    content: "▸"
+}
+
+/* The at-a-glance line under the URL, only while collapsed. */
+.glance {
+    display: none;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: #a3afc1
+}
+
+.server.collapsed .glance {
+    display: flex
+}
+
+.glance strong {
+    color: #e3eaf5
+}
+
+.glance-gpu {
+    color: #77d7be
+}
+
+/* Collapsed: only the name, URL and the at-a-glance line stay. */
+.server.collapsed > :not(.server-heading),
+.server.collapsed .badge {
+    display: none
+}
+
 code {
     color: #99a9bf;
     overflow-wrap: anywhere
@@ -376,6 +427,23 @@ footer {
     color: #a3afc1
 }
 
+/* Model-based: the content routes are not used, the model routes below are edited instead. */
+.router-model .router-split,
+.router-model > .pull-form,
+.router-model #router-source {
+    display: none
+}
+
+.model-routes input, .model-routes select {
+    width: 100%;
+    font: inherit
+}
+
+.model-routes .hint, .container-settings .hint {
+    font-size: 13px;
+    color: #a3afc1
+}
+
 /* Disabled: only the default route is used; bypassed: nothing is. The rest stays editable but greyed out. */
 .router-disabled .inactive-route,
 .router-bypassed .route-list,
@@ -455,4 +523,49 @@ button.secondary {
 
 .log-output .problem {
     color: #ff8a8a
+}
+
+.load-history {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 1px;
+    width: 120px;
+    height: 22px;
+    margin-left: 10px;
+    vertical-align: middle;
+    border-bottom: 1px solid #2a3647
+}
+
+.load-history i {
+    flex: 1;
+    min-height: 1px;
+    background: #77d7be
+}
+
+.load-history i.none {
+    background: transparent
+}
+
+.temp-history i.cool {
+    background: #77d7be
+}
+
+.temp-history i.warm {
+    background: #f0a35e
+}
+
+.temp-history i.hot {
+    background: #ef6b6b
+}
+
+.temp {
+    white-space: nowrap
+}
+
+.temp-icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 3px;
+    vertical-align: -2px;
+    color: #9aa8bc
 }

@@ -46,14 +46,16 @@ class GpuServiceTest {
         assertNull(idle.busyPercent());
         assertEquals("15 W", idle.getPowerLabel());
         assertEquals("–", idle.getVramLabel());
-        assertEquals("–", idle.getTempLabel());
+        assertTrue(idle.getTemperatures().isEmpty());
 
         var busy = gpus.get(1);
         assertEquals("card10", busy.card());
         assertEquals(87, busy.busyPercent());
         assertEquals("16.0 / 32.0 GiB", busy.getVramLabel());
         assertEquals(50, busy.getVramPercent());
-        assertEquals("61 °C · hotspot 75 °C", busy.getTempLabel());
+        assertEquals(java.util.List.of(new GpuService.Temperature("edge", 61), new GpuService.Temperature("hotspot", 74.5)),
+                busy.getTemperatures());
+        assertEquals("75 °C", busy.getTemperatures().get(1).getLabel());
         assertEquals("251 / 300 W", busy.getPowerLabel());
     }
 

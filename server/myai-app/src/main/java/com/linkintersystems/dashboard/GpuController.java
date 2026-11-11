@@ -11,10 +11,12 @@ import java.time.Instant;
 @Controller
 public class GpuController {
     private final GpuService gpus;
+    private final GpuHistory history;
     private final DashboardProperties properties;
 
-    public GpuController(GpuService gpus, DashboardProperties properties) {
+    public GpuController(GpuService gpus, GpuHistory history, DashboardProperties properties) {
         this.gpus = gpus;
+        this.history = history;
         this.properties = properties;
     }
 
@@ -34,6 +36,8 @@ public class GpuController {
 
     private void populate(Model model) {
         model.addAttribute("gpus", gpus.gpus());
+        model.addAttribute("loadHistory", history.load());
+        model.addAttribute("tempHistory", history.temperature());
         model.addAttribute("sysfs", gpus.sysfs());
         model.addAttribute("checkedAt", Instant.now());
     }

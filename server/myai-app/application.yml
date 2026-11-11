@@ -8,8 +8,11 @@ dashboard:
   servers:
     - name: AI Main
       url: ${OLLAMA_MAIN_URL:http://host.docker.internal:11434}
+      # Its container, whose devices (CPU or GPUs) the dashboard can then set.
+      container: ${OLLAMA_GPU_CONTAINER:}
     - name: AI Router
       url: ${OLLAMA_ROUTER_URL:http://host.docker.internal:11435}
+      container: ${OLLAMA_CPU_CONTAINER:}
     - name: Strata
       url: ${STRATA_URL:http://strata:8080}
       token: ${STRATA_API_KEY:}

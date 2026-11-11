@@ -9,7 +9,7 @@ myai_user: "{{ ansible_facts.env.SUDO_USER | default(ansible_facts.user_id) }}"
 myai_repo_force: false
 
 # Compose file in server/ that is started at boot.
-myai_compose_file: compose.dockerized-ollama.yaml
+myai_compose_file: compose.yaml
 
 # External volumes the compose file expects to exist.
 myai_external_volumes:

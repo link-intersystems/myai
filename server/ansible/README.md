@@ -6,7 +6,7 @@ Turns a plain Ubuntu server into a running myai stack:
 2. `docker`: installs Docker Engine with the Compose and Buildx plugins from the Ubuntu
    archive, enables it at boot, and adds your user to the `docker` group.
 3. `myai`: checks this repository out to `/ai/myai`, creates the data directories and
-   the external Docker volumes, builds and starts `server/compose.dockerized-ollama.yaml`,
+   the external Docker volumes, builds and starts `server/compose.yaml`,
    and installs a systemd unit `myai.service` that starts the stack at every boot. It
    also links `server/myai` into `~/bin` of the checkout owner and enables its tab
    completion in `~/.bashrc`, which also puts `~/bin` on the PATH. It links
@@ -29,7 +29,7 @@ To run it on the server itself, set `ansible_connection: local` in `inventory.ym
 
 The first run takes long: it builds the images, and the Ollama containers then download
 every model listed in `server/ollama/models-*.txt` in the background. Follow that with
-`docker compose -f compose.dockerized-ollama.yaml logs -f ollama-gpu` in
+`docker compose -f compose.yaml logs -f ollama-gpu` in
 `/ai/myai/server`.
 
 Running the playbook again is safe. It updates the checkout and only rebuilds and
@@ -44,7 +44,7 @@ Override these in `group_vars/all.yml` or with `-e name=value`:
 | `myai_repo_version` | `main` | branch, tag or commit to deploy |
 | `myai_repo_url` | this repository on GitHub | where to clone from |
 | `myai_dir` | `/ai/myai` | checkout location |
-| `myai_compose_file` | `compose.dockerized-ollama.yaml` | stack started at boot |
+| `myai_compose_file` | `compose.yaml` | stack started at boot |
 | `myai_repo_force` | `false` | discard local changes in the checkout when updating |
 | `myai_force_up` | `false` | rebuild and restart the stack even if nothing changed |
 | `common_extra_packages` | `[]` | more apt packages to install |

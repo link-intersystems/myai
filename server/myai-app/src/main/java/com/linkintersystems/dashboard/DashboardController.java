@@ -30,11 +30,14 @@ public class DashboardController {
     private final OllamaService service;
     private final ContainerService containers;
     private final DashboardProperties properties;
+    private final GpuService gpus;
 
-    public DashboardController(OllamaService service, ContainerService containers, DashboardProperties properties) {
+    public DashboardController(OllamaService service, ContainerService containers, DashboardProperties properties,
+                               GpuService gpus) {
         this.service = service;
         this.containers = containers;
         this.properties = properties;
+        this.gpus = gpus;
     }
 
     @GetMapping("/")
@@ -84,15 +87,30 @@ public class DashboardController {
 
     /**
      * Saves the context size, the GPU roles (e.g. 0=helper,1=main) and the model (family/model) the container starts with (a missing parameter
-     * is kept); a running container restarts in the background.
+     * is kept, each setting named in {@code reset} goes back to .env), or, for an Ollama server, only its devices (cpu
+     * or GPU cards such as 0,2; {@code reset=devices} goes back to the compose file); a running container restarts
+     * in the background.
      */
     @PutMapping("/dashboard/servers/{server}/container/settings")
     public ResponseEntity<Void> configureContainer(@PathVariable String server,
                                                    @RequestParam(required = false) Integer tokens,
                                                    @RequestParam(name = "gpu-roles", required = false) String gpuRoles,
-                                                   @RequestParam(required = false) String model) {
-        return containers.configure(server, tokens, gpuRoles, model) ? ResponseEntity.accepted().build()
-                : ResponseEntity.noContent().build();
+                                                   @RequestParam(required = false) String model,
+                                                   @RequestParam(required = false) String devices,
+                                                   @RequestParam(required = false) Integer parallel,
+                                                   @RequestParam(required = false) java.util.Set<String> reset) {
+        var resets = reset == null ? java.util.Set.<String>of() : reset;
+        boolean restarts;
+        if (devices != null || resets.contains("devices")) {
+            if (tokens != null || gpuRoles != null || model != null || parallel != null || resets.size() > 1
+                    || (devices != null && !resets.isEmpty())) {
+                throw new IllegalArgumentException("Devices are set on their own");
+            }
+            restarts = containers.configureDevices(server, devices);
+        } else {
+            restarts = containers.configure(server, tokens, gpuRoles, model, parallel, resets);
+        }
+        return restarts ? ResponseEntity.accepted().build() : ResponseEntity.noContent().build();
     }
 
     /**
@@ -162,10 +180,19 @@ public class DashboardController {
 
     private void populate(Model model) {
         var statuses = CompletableFuture.supplyAsync(containers::statuses);
-        model.addAttribute("servers", service.snapshot());
-        model.addAttribute("containers", statuses.join());
+        var servers = service.snapshot();
+        var containerStatuses = statuses.join();
+        var cards = gpus.gpus();
+        // What each card shows while collapsed.
+        var glances = new java.util.HashMap<String, ServerGlance>();
+        servers.forEach(server -> glances.put(server.name(),
+                ServerGlance.of(server, containerStatuses.get(server.name()), cards)));
+        model.addAttribute("servers", servers);
+        model.addAttribute("glances", glances);
+        model.addAttribute("containers", containerStatuses);
         model.addAttribute("containerModels", containers.models());
         model.addAttribute("containerGpus", containers.gpus());
         model.addAttribute("containerGpuRoles", containers.gpuRoles());
+        model.addAttribute("maxParallel", ContainerService.MAX_PARALLEL);
     }
 }

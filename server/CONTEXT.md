@@ -1,5 +1,8 @@
 # Context: server stack, state of 2026-10-13
 
+> Since 2026-11-11 there is only `compose.yaml` (the former `compose.dockerized-ollama.yaml`);
+> the native-Ollama stack was removed. The rest of this file is the historical hand-over.
+
 Condensed hand-over of the session that produced the two compose files. Read this
 first, then `README.md` for the operational steps.
 

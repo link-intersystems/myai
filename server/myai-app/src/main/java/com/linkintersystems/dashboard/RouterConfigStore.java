@@ -18,11 +18,13 @@ public class RouterConfigStore {
 
     private final Path file;
     private final Path stateFile;
+    private final Path modelRoutesFile;
     private final ObjectMapper mapper;
 
     public RouterConfigStore(@Value("${myai.data-dir:data}") Path dataDir, ObjectMapper mapper) {
         this.file = dataDir.resolve("router-config.json");
         this.stateFile = dataDir.resolve("router-state.json");
+        this.modelRoutesFile = dataDir.resolve("router-model-routes.json");
         this.mapper = mapper;
     }
 
@@ -38,6 +40,20 @@ public class RouterConfigStore {
 
     public synchronized void save(RouterConfig config) {
         write(file, config);
+    }
+
+    /** The saved model routes, or {@link ModelRoutes#EMPTY} (everything to the router's own Ollama) if none. */
+    public synchronized ModelRoutes modelRoutes() {
+        if (!Files.exists(modelRoutesFile)) return ModelRoutes.EMPTY;
+        try {
+            return mapper.readValue(modelRoutesFile.toFile(), ModelRoutes.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read " + modelRoutesFile, e);
+        }
+    }
+
+    public synchronized void saveModelRoutes(ModelRoutes routes) {
+        write(modelRoutesFile, routes);
     }
 
     /** How the router treats requests; enabled until it has been changed. */

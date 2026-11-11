@@ -10,17 +10,39 @@ import java.util.stream.Collectors;
  * forwarded unchanged to {@code bypass.url}. A route's condition is the criterion the classifier model uses
  * to pick that route. A route or bypass with a {@code url} goes to that server, sending its {@code token} if it
  * has one; a route without goes to the main Ollama. A bypass {@code model} replaces the model of every request;
- * without one the client's model is kept.
+ * without one the client's model is kept. With {@code modelRouting}, the request's model picks the route instead:
+ * the route of that name, else the default route, each sent to its server with its model (or the client's).
  */
 public record RouterConfig(String routerModel,
                            String instructions,
                            String defaultRoute,
                            List<Route> routes,
-                           Bypass bypass) {
+                           Bypass bypass,
+                           ModelRouting modelRouting) {
     public record Route(String name, String model, String condition, String server, String url, String token) {
     }
 
     public record Bypass(String server, String url, String token, String model) {
+    }
+
+    public record ModelRouting(Target defaultRoute, List<Target> routes) {
+        public ModelRouting {
+            routes = routes != null ? routes : List.of();
+        }
+
+        /** The route named after the requested model, else the default route. */
+        public Target target(String requestedModel) {
+            return routes.stream().filter(route -> route.name().equals(requestedModel)).findFirst()
+                    .orElse(defaultRoute);
+        }
+    }
+
+    /** A model route; the default route has no name. Without a url: the main Ollama; without a model: the client's. */
+    public record Target(String name, String server, String url, String token, String model) {
+    }
+
+    public boolean modelRouted() {
+        return bypass == null && modelRouting != null;
     }
 
     public boolean bypassed() {
@@ -49,6 +71,9 @@ public record RouterConfig(String routerModel,
             }
             return this;
         }
+        if (modelRouting != null) {
+            return validateModelRouting();
+        }
         require(routerModel, "missing routerModel");
         require(instructions, "missing instructions");
         require(defaultRoute, "missing defaultRoute");
@@ -74,6 +99,31 @@ public record RouterConfig(String routerModel,
             throw new IllegalArgumentException("default route is not one of the routes");
         }
         return this;
+    }
+
+    private RouterConfig validateModelRouting() {
+        if (modelRouting.defaultRoute() == null) {
+            throw new IllegalArgumentException("model routing without defaultRoute");
+        }
+        requireHttpOrNone(modelRouting.defaultRoute(), "default model route");
+        var names = new HashSet<String>();
+        for (var route : modelRouting.routes()) {
+            if (route == null) {
+                throw new IllegalArgumentException("model route is not an object");
+            }
+            require(route.name(), "model route without name");
+            requireHttpOrNone(route, "model route " + route.name());
+            if (!names.add(route.name())) {
+                throw new IllegalArgumentException("duplicate model route " + route.name());
+            }
+        }
+        return this;
+    }
+
+    private static void requireHttpOrNone(Target target, String what) {
+        if (target.url() != null && !isHttp(target.url())) {
+            throw new IllegalArgumentException(what + " without an http(s) url");
+        }
     }
 
     private static boolean isHttp(String url) {

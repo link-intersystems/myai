@@ -58,6 +58,13 @@ public class RouterConfigController {
             model.addAttribute("loadError", e.getMessage());
         }
         model.addAttribute("state", state);
+        ModelRoutes modelRoutes;
+        try {
+            modelRoutes = store.modelRoutes();
+        } catch (UncheckedIOException e) {
+            modelRoutes = ModelRoutes.EMPTY;
+            model.addAttribute("loadError", e.getMessage());
+        }
         model.addAttribute("serverNames", dashboard.servers().stream().map(DashboardProperties.Server::name).toList());
         var installed = models.installed();
         // Show each model under its installed name, so the dropdowns can preselect it.
@@ -70,6 +77,13 @@ public class RouterConfigController {
                     return new RouterConfig.Route(route.name(),
                             RouterModels.canonical(route.model(), installed.forRoute(route.server())),
                             route.condition(), server);
+                }).toList()));
+        // Like the routes above: installed names, and the router's own Ollama shown as router.model-server.
+        model.addAttribute("modelRoutes", new ModelRoutes(
+                shown(modelRoutes.defaultRoute(), installed),
+                modelRoutes.routes().stream().map(route -> {
+                    var target = shown(route.target(), installed);
+                    return new ModelRoutes.Route(route.name(), target.server(), target.model());
                 }).toList()));
         model.addAttribute("saved", saved.isPresent());
         model.addAttribute("modelServer", router.modelServer());
@@ -84,10 +98,15 @@ public class RouterConfigController {
         return "router";
     }
 
+    private ModelRoutes.Target shown(ModelRoutes.Target target, RouterModels.Installed installed) {
+        return new ModelRoutes.Target(target.server() != null ? target.server() : router.modelServer(),
+                RouterModels.canonical(target.model(), installed.forRoute(target.server())));
+    }
+
     /**
      * Read by the router on every request; 404 means "nothing saved, use your own defaults".
      * While the router is disabled it gets the default route alone, so it does not classify;
-     * while bypassed it gets only the server to forward every request to.
+     * while bypassed it gets only the server to forward every request to; while model-routed only the model routes.
      * Servers' tokens are included only for the router, which asks directly: requests through nginx
      * (the router page, anyone on the LAN) carry X-Real-IP and get the table without them. X-Forwarded-For
      * cannot tell them apart, it is consumed by the forwarded-headers filter before it gets here.
@@ -104,6 +123,10 @@ public class RouterConfigController {
                         new RouterBypass.Target(target.get().name(), target.get().url().toString(),
                                 withTokens ? token(target.get()) : null, state.bypassModel())));
             }
+        }
+        if (state.mode() == RouterState.Mode.MODEL) {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(modelTable(store.modelRoutes(), withTokens));
         }
         var saved = store.load();
         if (state.mode() == RouterState.Mode.DISABLED) {
@@ -124,6 +147,22 @@ public class RouterConfigController {
                     withTokens ? target.map(RouterConfigController::token).orElse(null) : null);
         }).toList();
         return new RouterTable(config.routerModel(), config.instructions(), config.defaultRoute(), routes);
+    }
+
+    private RouterModelTable modelTable(ModelRoutes routes, boolean withTokens) {
+        return new RouterModelTable(new RouterModelTable.ModelRouting(
+                target(null, routes.defaultRoute(), withTokens),
+                routes.routes().stream().map(route -> target(route.name(), route.target(), withTokens)).toList()));
+    }
+
+    private RouterModelTable.Target target(String name, ModelRoutes.Target target, boolean withTokens) {
+        // A server removed from the configuration since: the router's own Ollama.
+        var server = target.server() != null ? server(target.server()) : Optional.<DashboardProperties.Server>empty();
+        return new RouterModelTable.Target(name,
+                server.map(DashboardProperties.Server::name).orElse(null),
+                server.map(s -> s.url().toString()).orElse(null),
+                withTokens ? server.map(RouterConfigController::token).orElse(null) : null,
+                target.model());
     }
 
     private static String token(DashboardProperties.Server server) {
@@ -177,6 +216,33 @@ public class RouterConfigController {
         }
         store.save(config);
         return ResponseEntity.ok(config);
+    }
+
+    @GetMapping("/api/router-model-routes")
+    public ResponseEntity<ModelRoutes> modelRoutes() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(store.modelRoutes());
+    }
+
+    @PutMapping("/api/router-model-routes")
+    public ResponseEntity<ModelRoutes> putModelRoutes(@Valid @RequestBody ModelRoutes routes) {
+        var installed = models.installed();
+        var missing = new ArrayList<String>();
+        var targets = new ArrayList<ModelRoutes.Target>();
+        targets.add(routes.defaultRoute());
+        routes.routes().forEach(route -> targets.add(route.target()));
+        for (var target : targets) {
+            if (target.server() != null && server(target.server()).isEmpty()) {
+                throw new IllegalArgumentException("Unknown server: " + target.server());
+            }
+            if (target.model() != null && !RouterModels.isInstalled(target.model(), installed.forRoute(target.server()))) {
+                missing.add(target.model());
+            }
+        }
+        if (!missing.isEmpty()) {
+            throw new IllegalArgumentException("Not installed on the server: " + String.join(", ", missing));
+        }
+        store.saveModelRoutes(routes);
+        return ResponseEntity.ok(routes);
     }
 
     @DeleteMapping("/api/router-config")

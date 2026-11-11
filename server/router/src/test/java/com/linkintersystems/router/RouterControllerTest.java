@@ -21,6 +21,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class RouterControllerTest {
     static final FakeServer fake = new FakeServer();
@@ -373,5 +374,111 @@ class RouterControllerTest {
         assertEquals(json("{\"name\": \"x\"}"), sent("/bypass/api/show"));
         assertEquals("", fake.last("GET", "/bypass/api/tags").body());
         assertEquals("qwen3.8", json(send("GET", "/health", null).body()).at("/bypass/model").asText());
+    }
+
+    String modelConfig() {
+        return """
+                {"modelRouting": {
+                  "defaultRoute": {"server": "Strata", "url": "%s/", "token": "secret"},
+                  "routes": [{"name": "review", "model": "qwen3.8:27b"},
+                             {"name": "keep", "server": "Strata", "url": "%s"}]}}"""
+                .formatted(fake.url("/strata"), fake.url("/strata"));
+    }
+
+    @Test
+    void modelRouteReplacesTheModelAndGoesToItsServer() throws Exception {
+        fake.stub("GET", CONFIG, modelConfig());
+        fake.stub("POST", MESSAGES, "{\"ok\": true}");
+
+        assertEquals(200, send("POST", "/v1/messages", REQUEST.replace("claude", "review")).statusCode());
+
+        assertTrue(fake.calls("POST", SYSTEMONE).isEmpty());
+        assertEquals("qwen3.8:27b", sent(MESSAGES).path("model").asText());
+        assertEquals("Fix the bug", sent(MESSAGES).at("/messages/0/content").asText());
+        assertEquals("ollama", fake.last("POST", MESSAGES).header("x-api-key"));
+    }
+
+    @Test
+    void modelRouteWithoutModelKeepsTheRequestedModel() throws Exception {
+        fake.stub("GET", CONFIG, modelConfig());
+        fake.stub("POST", "/strata/v1/chat/completions", "{\"ok\": true}");
+
+        assertEquals(200, send("POST", "/v1/chat/completions", REQUEST.replace("claude", "keep")).statusCode());
+
+        assertEquals("keep", sent("/strata/v1/chat/completions").path("model").asText());
+        assertEquals("Bearer ollama", fake.last("POST", "/strata/v1/chat/completions").header("authorization"));
+    }
+
+    @Test
+    void unknownModelsGoToTheDefaultRouteWithItsToken() throws Exception {
+        fake.stub("GET", CONFIG, modelConfig());
+        fake.stub("POST", "/strata/v1/messages", "{\"ok\": true}");
+
+        assertEquals(200, send("POST", "/v1/messages", REQUEST).statusCode());
+
+        assertTrue(fake.calls("POST", MESSAGES).isEmpty());
+        assertEquals("claude", sent("/strata/v1/messages").path("model").asText());
+        var call = fake.last("POST", "/strata/v1/messages");
+        assertEquals("Bearer secret", call.header("authorization"));
+        assertEquals("secret", call.header("x-api-key"));
+    }
+
+    @Test
+    void defaultModelRouteCanReplaceTheModel() throws Exception {
+        fake.stub("GET", CONFIG, "{\"modelRouting\": {\"defaultRoute\": {\"model\": \"fallback\"}}}");
+        fake.stub("POST", MESSAGES, "{\"ok\": true}");
+
+        assertEquals(200, send("POST", "/v1/messages", "{\"messages\": []}").statusCode());
+
+        assertEquals("fallback", sent(MESSAGES).path("model").asText());
+    }
+
+    @Test
+    void modelRoutingListsTheRouteNamesAndReportsHealth() throws Exception {
+        fake.stub("GET", CONFIG, modelConfig());
+
+        var models = json(send("GET", "/v1/models", null).body());
+        assertEquals("review", models.at("/data/0/id").asText());
+        assertEquals("keep", models.at("/data/1/id").asText());
+        assertEquals(2, models.path("data").size());
+
+        var health = json(send("GET", "/health", null).body());
+        assertEquals("model", health.path("mode").asText());
+        assertEquals("myai-app", health.path("config_source").asText());
+        assertEquals("Strata", health.at("/default_route/server").asText());
+        assertEquals("CLIENT", health.at("/default_route/model").asText());
+        assertEquals("qwen3.8:27b", health.at("/model_routes/review/model").asText());
+    }
+
+    @Test
+    void invalidModelRoutingFallsBackToDefaults() throws Exception {
+        fake.stub("GET", CONFIG, "{\"modelRouting\": {\"routes\": []}}");
+        assertEquals("default", json(send("GET", "/health", null).body()).path("config_source").asText());
+
+        fake.stub("GET", CONFIG, "{\"modelRouting\": {\"defaultRoute\": {}, \"routes\": [{\"name\": \"a\"}, {\"name\": \"a\"}]}}");
+        assertEquals("default", json(send("GET", "/health", null).body()).path("config_source").asText());
+    }
+
+    @Test
+    void logsTheRequestedModelAndTheDecisionInEveryMode(org.springframework.boot.test.system.CapturedOutput output)
+            throws Exception {
+        fake.stub("GET", CONFIG, modelConfig());
+        fake.stub("POST", MESSAGES, "{\"ok\": true}");
+        send("POST", "/v1/messages", REQUEST.replace("claude", "review"));
+        assertTrue(output.getOut().contains("ROUTE mode=model path=/v1/messages requested_model=review -> route=review"
+                + " server=main-ollama (" + fake.url("/gpu") + ") target_model=qwen3.8:27b config=myai-app"), output.getOut());
+
+        fake.stub("GET", CONFIG, APP_CONFIG);
+        stubModels("small");
+        send("POST", "/v1/messages", REQUEST);
+        assertTrue(output.getOut().contains("ROUTE mode=content path=/v1/messages requested_model=claude -> route=small"
+                + " server=main-ollama (" + fake.url("/gpu") + ") target_model=small-model config=myai-app"), output.getOut());
+
+        fake.stub("GET", CONFIG, BYPASS_CONFIG);
+        fake.stub("POST", "/bypass/v1/messages", "{\"ok\": true}");
+        send("POST", "/v1/messages", REQUEST);
+        assertTrue(output.getOut().contains("ROUTE mode=bypassed path=POST /v1/messages requested_model=claude -> route=bypass"
+                + " server=AI Router (" + fake.url("/bypass") + ") target_model=claude config=myai-app model kept (CLIENT)"),
+                output.getOut());
     }
 }

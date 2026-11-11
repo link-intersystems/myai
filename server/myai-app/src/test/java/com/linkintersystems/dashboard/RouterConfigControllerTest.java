@@ -331,4 +331,84 @@ class RouterConfigControllerTest {
                 .andExpect(status().isOk());
         assertEquals(4, store.load().orElseThrow().routes().size());
     }
+
+    private static final String MODEL_ROUTES = """
+            {
+              "defaultRoute": {"server": "Strata"},
+              "routes": [
+                {"name": "review", "server": "AI Main", "model": "qwen3.8:27b"},
+                {"name": "quick", "model": "small"}
+              ]
+            }
+            """;
+
+    @Test
+    void modelRoutedRouterIsServedTheModelRoutesWithServerUrlsAndTokens() throws Exception {
+        mvc.perform(put("/api/router-model-routes").contentType(MediaType.APPLICATION_JSON).content(MODEL_ROUTES))
+                .andExpect(status().isOk());
+        assertTrue(Files.exists(dataDir.resolve("router-model-routes.json")));
+
+        putState("{\"mode\": \"model\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.routes").doesNotExist())
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.server").value("Strata"))
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.url").value("http://strata:8080"))
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.token").value("secret"))
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.model").doesNotExist())
+                .andExpect(jsonPath("$.modelRouting.routes[0].name").value("review"))
+                .andExpect(jsonPath("$.modelRouting.routes[0].url").value("http://main:11434"))
+                .andExpect(jsonPath("$.modelRouting.routes[0].model").value("qwen3.8:27b"))
+                .andExpect(jsonPath("$.modelRouting.routes[1].url").doesNotExist());
+        // Through nginx: no tokens.
+        mvc.perform(get("/api/router-config").header("X-Real-IP", "10.0.0.1"))
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.token").doesNotExist());
+    }
+
+    @Test
+    void modelRoutedRouterWithoutSavedRoutesSendsEverythingUnchangedToItsOwnOllama() throws Exception {
+        store.saveState(new RouterState(RouterState.Mode.MODEL, null, null));
+
+        mvc.perform(get("/api/router-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.url").doesNotExist())
+                .andExpect(jsonPath("$.modelRouting.defaultRoute.model").doesNotExist())
+                .andExpect(jsonPath("$.modelRouting.routes.length()").value(0));
+    }
+
+    @Test
+    void rejectsInvalidModelRoutes() throws Exception {
+        when(models.installed()).thenReturn(new RouterModels.Installed(List.of("big"), List.of("tev1:4b"),
+                Map.of("Strata", List.of("qwen3.8"))));
+
+        putModelRoutes("{\"defaultRoute\": {}, \"routes\": [{\"name\": \"a\"}, {\"name\": \"a\"}]}")
+                .andExpect(status().isBadRequest()).andExpect(content().string("model route names must be unique"));
+        putModelRoutes("{\"defaultRoute\": {}, \"routes\": [{\"name\": \"a b\"}]}")
+                .andExpect(status().isBadRequest());
+        putModelRoutes("{\"defaultRoute\": {\"server\": \"Nope\"}, \"routes\": []}")
+                .andExpect(status().isBadRequest()).andExpect(content().string("Unknown server: Nope"));
+        putModelRoutes("{\"defaultRoute\": {\"server\": \"Strata\", \"model\": \"big\"}, \"routes\": []}")
+                .andExpect(status().isBadRequest()).andExpect(content().string("Not installed on the server: big"));
+        assertEquals(ModelRoutes.EMPTY, store.modelRoutes());
+
+        putModelRoutes("{\"defaultRoute\": {\"server\": \"Strata\", \"model\": \"\"}, \"routes\": [{\"name\": \"claude-opus-5-5\", \"model\": \"big\"}]}")
+                .andExpect(status().isOk());
+        assertEquals(new ModelRoutes(new ModelRoutes.Target("Strata", null),
+                List.of(new ModelRoutes.Route("claude-opus-5-5", null, "big"))), store.modelRoutes());
+    }
+
+    @Test
+    void modelRoutesStayWhenTheModeChanges() throws Exception {
+        putModelRoutes(MODEL_ROUTES).andExpect(status().isOk());
+        putState("{\"mode\": \"model\"}").andExpect(status().isOk());
+        putState("{\"mode\": \"enabled\"}").andExpect(status().isOk());
+
+        mvc.perform(get("/api/router-config")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/router-model-routes")).andExpect(jsonPath("$.routes.length()").value(2));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions putModelRoutes(String json) throws Exception {
+        return mvc.perform(put("/api/router-model-routes").contentType(MediaType.APPLICATION_JSON).content(json));
+    }
 }

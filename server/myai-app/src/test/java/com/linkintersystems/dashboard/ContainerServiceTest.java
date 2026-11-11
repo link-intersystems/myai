@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +33,77 @@ class ContainerServiceTest {
         return new DashboardProperties(5, 3, List.of(
                 new DashboardProperties.Server("AI Main", URI.create("http://main:11434"), null, null, null, null),
                 new DashboardProperties.Server("Strata", URI.create("http://strata:8080"), null, null,
-                        DashboardProperties.Api.OPENAI, "myai-strata-1")));
+                        DashboardProperties.Api.OPENAI, "myai-strata-1"),
+                new DashboardProperties.Server("AI Router", URI.create("http://router:11434"), null, null, null,
+                        "myai-ollama-cpu-1")));
+    }
+
+    @Test
+    void savesAnOllamaContainersDevicesAndRestartsItWhenItRuns() throws Exception {
+        var calls = new CopyOnWriteArrayList<String>();
+        var docker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        docker.createContext("/containers/", exchange -> {
+            calls.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+            if (exchange.getRequestURI().getPath().endsWith("/json")) {
+                var body = "{\"State\": {\"Status\": \"running\"}}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                try (var output = exchange.getResponseBody()) {
+                    output.write(body);
+                }
+            } else {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+            }
+        });
+        docker.start();
+
+        try {
+            var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
+                    "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
+            assertNull(service.statuses().get("AI Router").devices());
+            assertFalse(service.statuses().get("AI Router").usesGpu(0));
+
+            assertTrue(service.configureDevices("AI Router", "2,0"));
+            assertEquals("0,2", Files.readString(dataDir.resolve("containers/myai-ollama-cpu-1.devices")).strip());
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (service.statuses().get("AI Router").isBusy()) {
+                assertTrue(System.nanoTime() < deadline, "restart did not finish in time");
+                Thread.sleep(20);
+            }
+            assertTrue(calls.contains("POST /containers/myai-ollama-cpu-1/restart"));
+            var router = service.statuses().get("AI Router");
+            assertTrue(router.usesGpu(0));
+            assertFalse(router.usesGpu(1));
+            assertFalse(router.isCpuOnly());
+
+            assertTrue(service.configureDevices("AI Router", "cpu"));
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (service.statuses().get("AI Router").isBusy()) {
+                assertTrue(System.nanoTime() < deadline, "restart did not finish in time");
+                Thread.sleep(20);
+            }
+            assertTrue(service.statuses().get("AI Router").isCpuOnly());
+            assertFalse(service.statuses().get("AI Router").usesGpu(0));
+
+            // Back to the compose file's devices.
+            assertTrue(service.configureDevices("AI Router", null));
+            assertFalse(Files.exists(dataDir.resolve("containers/myai-ollama-cpu-1.devices")));
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (service.statuses().get("AI Router").isBusy()) {
+                assertTrue(System.nanoTime() < deadline, "restart did not finish in time");
+                Thread.sleep(20);
+            }
+            assertNull(service.statuses().get("AI Router").devices());
+
+            for (var invalid : new String[]{"", "0,0", "3", "0,", "gpu", "cpu,0"}) {
+                assertThrows(IllegalArgumentException.class, () -> service.configureDevices("AI Router", invalid), invalid);
+            }
+            // Strata has GPU roles, an Ollama server only devices.
+            assertThrows(IllegalArgumentException.class, () -> service.configureDevices("Strata", "0"));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("AI Router", 65536, null, null, null));
+        } finally {
+            docker.stop(0);
+        }
     }
 
     @Test
@@ -60,7 +131,7 @@ class ContainerServiceTest {
                     "http://127.0.0.1:" + docker.getAddress().getPort() + "/", dataDir);
 
             var statuses = service.statuses();
-            assertEquals(1, statuses.size());
+            assertEquals(java.util.Set.of("Strata", "AI Router"), statuses.keySet());
             var strata = statuses.get("Strata");
             assertEquals("myai-strata-1", strata.name());
             assertEquals("exited", strata.state());
@@ -108,12 +179,13 @@ class ContainerServiceTest {
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
             assertTrue(service.statuses().get("Strata").context().isEmpty());
 
-            assertTrue(service.configure("Strata", 131072, "2=helper,0=helper,1=main", "coder/IQ1_M"));
+            assertTrue(service.configure("Strata", 131072, "2=helper,0=helper,1=main", "coder/IQ1_M", 4));
             assertEquals("131072", Files.readString(dataDir.resolve("containers/myai-strata-1.context")).strip());
             assertEquals("0=helper,1=main,2=helper",
                     Files.readString(dataDir.resolve("containers/myai-strata-1.gpu-roles")).strip());
             assertEquals("coder", Files.readString(dataDir.resolve("containers/myai-strata-1.family")).strip());
             assertEquals("IQ1_M", Files.readString(dataDir.resolve("containers/myai-strata-1.model")).strip());
+            assertEquals("4", Files.readString(dataDir.resolve("containers/myai-strata-1.parallel")).strip());
             var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (service.statuses().get("Strata").isBusy()) {
                 assertTrue(System.nanoTime() < deadline, "restart did not finish in time");
@@ -125,18 +197,21 @@ class ContainerServiceTest {
             assertEquals("0=helper,1=main,2=helper", configured.gpuRoles());
             assertEquals("main", configured.roleOf(1));
             assertEquals("coder/IQ1_M", service.statuses().get("Strata").model());
+            assertEquals(4, service.statuses().get("Strata").parallel());
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null, -1));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null, 8));
 
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", 512, null, null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0,1", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "1=main,1=helper", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "3=helper", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=boss", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=helper,1=helper", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,1=main", null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("AI Main", 131072, null, null));
-            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, "qwen/IQ9"));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", 512, null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0,1", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "1=main,1=helper", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "3=helper", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=boss", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=helper,1=helper", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, "0=main,1=main", null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("AI Main", 131072, null, null, null));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, "qwen/IQ9", null));
         } finally {
             docker.stop(0);
         }
@@ -158,12 +233,27 @@ class ContainerServiceTest {
             var service = new ContainerService(dashboard(), MODELS, new ObjectMapper(),
                     "http://127.0.0.1:" + docker.getAddress().getPort(), dataDir);
 
-            assertFalse(service.configure("Strata", 65536, null, null));
-            assertFalse(service.configure("Strata", null, "1=main", null));
+            assertFalse(service.configure("Strata", 65536, null, null, null));
+            assertFalse(service.configure("Strata", null, "1=main", null, null));
             var strata = service.statuses().get("Strata");
             assertEquals(65536, strata.context().getAsInt());
             assertEquals("1=main", strata.gpuRoles());
             assertEquals("off", strata.roleOf(0));
+
+            // Back to .env: the saved files are deleted.
+            assertFalse(service.configure("Strata", null, null, "qwen/IQ3_S", 2));
+            assertFalse(service.configure("Strata", null, null, null, null,
+                    java.util.Set.of("context", "gpu-roles", "model", "parallel")));
+            var reset = service.statuses().get("Strata");
+            assertTrue(reset.context().isEmpty());
+            assertNull(reset.gpuRoles());
+            assertNull(reset.model());
+            assertNull(reset.parallel());
+            assertFalse(Files.exists(dataDir.resolve("containers/myai-strata-1.family")));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", null, null, null, null,
+                    java.util.Set.of("devices")));
+            assertThrows(IllegalArgumentException.class, () -> service.configure("Strata", 65536, null, null, null,
+                    java.util.Set.of("context")));
         } finally {
             docker.stop(0);
         }

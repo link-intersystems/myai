@@ -141,18 +141,26 @@ public class GpuService {
             return (int) Math.round(100.0 * vramUsed / vramTotal);
         }
 
-        public String getTempLabel() {
-            var parts = new ArrayList<String>();
-            if (edgeTemp != null) parts.add(String.format(Locale.ROOT, "%.0f °C", edgeTemp));
-            if (junctionTemp != null) parts.add(String.format(Locale.ROOT, "hotspot %.0f °C", junctionTemp));
-            if (memoryTemp != null) parts.add(String.format(Locale.ROOT, "memory %.0f °C", memoryTemp));
-            return parts.isEmpty() ? "–" : String.join(" · ", parts);
+        /** The temperatures it reports, edge first, then hotspot and memory, for the page to show with icons. */
+        public List<Temperature> getTemperatures() {
+            var temps = new ArrayList<Temperature>();
+            if (edgeTemp != null) temps.add(new Temperature("edge", edgeTemp));
+            if (junctionTemp != null) temps.add(new Temperature("hotspot", junctionTemp));
+            if (memoryTemp != null) temps.add(new Temperature("memory", memoryTemp));
+            return temps;
         }
 
         public String getPowerLabel() {
             if (powerWatts == null) return "–";
             return powerCapWatts == null ? String.format(Locale.ROOT, "%.0f W", powerWatts)
                     : String.format(Locale.ROOT, "%.0f / %.0f W", powerWatts, powerCapWatts);
+        }
+    }
+
+    /** One temperature: {@code sensor} edge, hotspot or memory, in °C. */
+    public record Temperature(String sensor, double celsius) {
+        public String getLabel() {
+            return String.format(Locale.ROOT, "%.0f °C", celsius);
         }
     }
 }

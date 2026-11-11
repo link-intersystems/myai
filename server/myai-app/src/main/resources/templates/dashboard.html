@@ -38,12 +38,30 @@
         <button id="refresh-button" type="button">
             Refresh now
         </button>
+        <button id="expand-all" type="button" class="secondary">Expand all</button>
+        <button id="collapse-all" type="button" class="secondary">Collapse all</button>
     </div>
 </header>
 <main id="servers" th:fragment="servers">
-    <section class="server" th:each="server : ${servers}">
+    <!-- Collapsed until expanded (remembered per browser by dashboard.js), a card shows only its name and URL. -->
+    <section class="server collapsed" th:each="server : ${servers}" th:attr="data-server=${server.name}">
         <div class="server-heading">
-            <div><h2 th:text="${server.name}"></h2><code th:text="${server.url}"></code></div>
+            <div class="server-title"><button type="button" class="collapse-toggle" aria-expanded="false"
+                    th:attr="aria-label=${'Expand ' + server.name}" title="Collapse or expand"></button>
+                <div><h2 th:text="${server.name}"></h2><code th:text="${server.url}"></code>
+                    <!-- Shown only while collapsed: loaded models, VRAM in use and GPU load at a glance. -->
+                    <p class="glance" th:with="g=${glances[server.name]}">
+                        <span th:if="${server.error != null}">unavailable</span>
+                        <th:block th:if="${server.error == null}">
+                            <span th:if="${#lists.isEmpty(g.models)}">no model loaded</span>
+                            <span th:each="m : ${g.models}" class="glance-model"><strong th:text="${m.name}"></strong>
+                                <span th:text="${m.vram + ' VRAM · ' + m.context + ' ctx'}"></span></span>
+                            <span th:if="${g.vram != null and #lists.size(g.models) > 1}"
+                                  th:text="${'total ' + g.vram + ' VRAM'}"></span>
+                            <span th:if="${g.cpuOnly}">CPU</span>
+                            <span th:each="l : ${g.gpus}" class="glance-gpu" th:text="${l.name + ' ' + l.load}"></span>
+                        </th:block>
+                    </p></div></div>
             <span class="badge" th:classappend="${server.error != null} ? ' offline' : ' online'"
                   th:text="${server.error != null} ? 'Unavailable' : 'Online'"></span></div>
         <!-- Shown while the server is down too: that is when it is needed to start it. -->
@@ -60,8 +78,19 @@
         <form class="container-settings" th:if="${containers[server.name] != null}"
               th:with="c=${containers[server.name]}"
               th:attr="data-server=${server.name},data-container=${c.name},data-running=${c.running}">
+            <!-- An Ollama container is only told which devices to use: the CPU or any of the GPUs.
+                 Until devices are saved nothing is checked: the compose file's setting applies. -->
+            <th:block th:if="${server.ollama}">
+                <span>Runs on</span>
+                <label><input type="checkbox" class="device" name="device-cpu" value="cpu" th:checked="${c.cpuOnly}"> CPU only</label>
+                <label th:each="g : ${#numbers.sequence(0, containerGpus - 1)}"><input type="checkbox" class="device"
+                        th:name="${'device-gpu-' + g}" th:value="${g}" th:checked="${c.usesGpu(g)}"> GPU <span th:text="${g}"></span></label>
+                <span class="hint" th:if="${c.devices == null}">(as in compose)</span>
+                <span class="hint" th:unless="${c.devices == null}">(untick all: as in compose)</span>
+            </th:block>
+            <th:block th:unless="${server.ollama}">
             <label>Model <select name="model">
-                <option value="" disabled th:selected="${c.model == null}">as in .env</option>
+                <option value="" class="env" th:selected="${c.model == null}">as in .env</option>
                 <!-- A saved model that is no longer configured stays visible. -->
                 <option th:if="${c.model != null and !#lists.contains(containerModels.![id()], c.model)}"
                         value="" disabled selected th:text="${c.model}"></option>
@@ -69,21 +98,28 @@
                         th:selected="${c.model == m.id()}"></option>
             </select></label>
             <label>Context <select name="tokens">
-                <option value="" disabled th:selected="${c.contextTokens == null}">as in .env</option>
+                <option value="" class="env" th:selected="${c.contextTokens == null}">as in .env</option>
                 <!-- A saved size that is not a multiple of 32K (set by hand) stays selectable. -->
                 <option th:if="${c.contextTokens != null and c.contextTokens % 32768 != 0}"
                         th:value="${c.contextTokens}" th:text="${c.contextTokens}" selected></option>
                 <option th:each="k : ${#numbers.sequence(1, 16)}" th:value="${k * 32768}" th:text="${k * 32 + 'K'}"
                         th:selected="${c.contextTokens == k * 32768}"></option>
             </select> tokens</label>
+            <label>Parallel <select name="parallel"
+                    title="Requests answered beside the first one: 0 one at a time, 1 the main agent and a subagent, …">
+                <option value="" class="env" th:selected="${c.parallel == null}">as in .env</option>
+                <option th:each="n : ${#numbers.sequence(0, maxParallel)}" th:value="${n}"
+                        th:text="${n == 0 ? '0 (one at a time)' : n}" th:selected="${c.parallel == n}"></option>
+            </select></label>
             <!-- One role per card; until roles are saved every card shows "as in .env". -->
             <label th:each="g : ${#numbers.sequence(0, containerGpus - 1)}" th:with="role=${c.roleOf(g)}">GPU <span
                     th:text="${g}"></span> <select class="gpu-role" th:name="${'gpu-role-' + g}" th:attr="data-gpu=${g}">
-                <option value="" disabled th:selected="${role == null}">as in .env</option>
+                <option value="" class="env" th:selected="${role == null}">as in .env</option>
                 <option value="off" th:selected="${role == 'off'}">unused</option>
                 <option th:each="r : ${containerGpuRoles}" th:value="${r}" th:text="${r}"
                         th:selected="${role == r}"></option>
             </select></label>
+            </th:block>
             <button type="submit" th:disabled="${c.busy}"
                     th:text="${c.running} ? 'Apply and restart' : 'Apply'">Apply</button>
         </form>

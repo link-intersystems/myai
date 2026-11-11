@@ -20,8 +20,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Anthropic- and OpenAI-compatible entry points: each request is classified to a route and forwarded with that
- * route's model to its server, or to the main Ollama when the route has none. While the myai app has the router
+ * Anthropic- and OpenAI-compatible entry points: each request is classified to a route (content-based) or picks
+ * the route named after its model (model-based), and is forwarded with that route's model to its server, or to the
+ * main Ollama when the route has none. While the myai app has the router
  * bypassed, every request, on any path, is forwarded unchanged to the bypass server instead.
  */
 @RestController
@@ -71,6 +72,16 @@ public class RouterController {
         health.put("ollama_router_url", properties.ollamaRouterUrl());
         health.put("myai_app_url", properties.myaiAppUrl());
         health.put("config_source", loaded.source());
+
+        if (config.modelRouted()) {
+            health.put("mode", "model");
+            health.put("default_route", describe(config.modelRouting().defaultRoute()));
+            var routes = new LinkedHashMap<String, Object>();
+            config.modelRouting().routes().forEach(route -> routes.put(route.name(), describe(route)));
+            health.put("model_routes", routes);
+            return health;
+        }
+
         health.put("mode", config.routes().size() > 1 ? "routed" : "single_route");
         health.put("router_model", config.routerModel());
         health.put("default_route", config.defaultRoute());
@@ -80,6 +91,14 @@ public class RouterController {
                 .forEach(route -> servers.put(route.name(), route.server() != null ? route.server() : route.url()));
         health.put("route_servers", servers);
         return health;
+    }
+
+    private Map<String, String> describe(RouterConfig.Target target) {
+        var description = new LinkedHashMap<String, String>();
+        description.put("server", target.server() != null ? target.server()
+                : target.url() != null ? target.url() : properties.ollamaUrl());
+        description.put("model", target.model() != null ? target.model() : "CLIENT");
+        return description;
     }
 
     @PostMapping("/v1/messages")
@@ -105,8 +124,8 @@ public class RouterController {
         routeAndForward("/v1/chat/completions", headers, request, response);
     }
 
-    // Every request is routed, so the only model offered is the routed model id,
-    // unless bypassed: then the server's own models are listed.
+    // Content-routed, the only model offered is the routed model id; model-routed, the model routes' names;
+    // bypassed, the server's own models.
     @GetMapping("/v1/models")
     public void models(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var config = configSource.load().config();
@@ -116,12 +135,18 @@ public class RouterController {
             return;
         }
 
-        var model = new LinkedHashMap<String, Object>();
-        model.put("id", properties.routedModelId());
-        model.put("object", "model");
-        model.put("created", 0);
-        model.put("owned_by", "myai-router");
-        writeJson(response, 200, Map.of("object", "list", "data", List.of(model)));
+        var ids = config.modelRouted()
+                ? config.modelRouting().routes().stream().map(RouterConfig.Target::name).toList()
+                : List.of(properties.routedModelId());
+        var models = ids.stream().map(id -> {
+            var model = new LinkedHashMap<String, Object>();
+            model.put("id", id);
+            model.put("object", "model");
+            model.put("created", 0);
+            model.put("owned_by", "myai-router");
+            return model;
+        }).toList();
+        writeJson(response, 200, Map.of("object", "list", "data", models));
     }
 
     // While bypassed, everything else (e.g. Ollama's own /api/tags, /api/chat) is
@@ -158,7 +183,12 @@ public class RouterController {
             return;
         }
 
-        var requestedModel = body.path("model").asText("unknown");
+        if (config.modelRouted()) {
+            forwardByModel(path, headers, body, config.modelRouting(), loaded.source(), response);
+            return;
+        }
+
+        var requestedModel = body.path("model").isTextual() ? body.get("model").asText() : null;
         ModelChooser.Choice choice;
         try {
             choice = chooser.choose(body.path("messages"), config);
@@ -168,19 +198,34 @@ public class RouterController {
             return;
         } catch (Exception e) {
             var reason = e.getClass().getSimpleName() + ": " + e.getMessage();
-            log.warn("ROUTING ERROR: {}", reason);
+            log.warn("ROUTING ERROR mode=content path={} requested_model={}: {}", path, requestedModel, reason);
             writeJson(response, 500, Errors.body("router_error", "Routing failed: " + reason));
             return;
         }
 
         var route = config.route(choice.route());
         var baseUrl = route.url() != null ? RouterProperties.stripTrailingSlashes(route.url()) : properties.ollamaUrl();
-        log.info("route={} config={} requested_model={} selected_model={} server={} confidence={} probabilities={}",
-                choice.route(), loaded.source(), requestedModel, choice.model(), baseUrl,
-                choice.confidence(), choice.probabilities());
+        logDecision("content", path, requestedModel, choice.route(), route.server(), baseUrl, choice.model(),
+                loaded.source(), "confidence=" + choice.confidence() + " probabilities=" + choice.probabilities());
 
         body.put("model", choice.model());
         upstream.forward("POST", baseUrl + path, withToken(headers, route.token()), mapper.writeValueAsBytes(body),
+                response);
+    }
+
+    /** Sends the request to the route its model names, else the default route, with that route's model if it has one. */
+    private void forwardByModel(String path, Map<String, String> headers, ObjectNode body,
+                                RouterConfig.ModelRouting routing, String source, HttpServletResponse response)
+            throws IOException {
+        var requestedModel = body.path("model").isTextual() ? body.get("model").asText() : null;
+        var target = routing.target(requestedModel);
+        var baseUrl = target.url() != null ? RouterProperties.stripTrailingSlashes(target.url()) : properties.ollamaUrl();
+        if (target.model() != null) {
+            body.put("model", target.model());
+        }
+        logDecision("model", path, requestedModel, target.name() != null ? target.name() : "default",
+                target.server(), baseUrl, body.path("model").asText(null), source, null);
+        upstream.forward("POST", baseUrl + path, withToken(headers, target.token()), mapper.writeValueAsBytes(body),
                 response);
     }
 
@@ -219,14 +264,40 @@ public class RouterController {
         }
 
         var body = request.getInputStream().readAllBytes();
+        var requestedModel = requestedModel(body);
         var model = config.bypass().model();
         if (model != null && body.length > 0) {
             body = withModel(body, model);
         }
 
-        log.info("bypass {} {} -> {} model={}", request.getMethod(), request.getRequestURI(), baseUrl,
-                model != null ? model : "CLIENT");
+        logDecision("bypassed", request.getMethod() + " " + request.getRequestURI(), requestedModel, "bypass",
+                config.bypass().server(), baseUrl, model != null ? model : requestedModel, "myai-app",
+                model != null ? null : "model kept (CLIENT)");
         upstream.forward(request.getMethod(), url, withToken(headers, config.bypass().token()), body, response);
+    }
+
+    /**
+     * One line per request: what the client asked for and where it went, in the same form for every mode, e.g.
+     * {@code ROUTE mode=model path=/v1/messages requested_model=review -> route=review server=AI Main
+     * (http://ollama-gpu:11434) target_model=qwen3.8:27b config=myai-app}.
+     */
+    private void logDecision(String mode, String path, String requestedModel, String route, String server,
+                             String url, String targetModel, String source, String details) {
+        log.info("ROUTE mode={} path={} requested_model={} -> route={} server={} ({}) target_model={} config={}{}",
+                mode, path, requestedModel != null ? requestedModel : "-", route,
+                server != null ? server : "main-ollama", url, targetModel != null ? targetModel : "-", source,
+                details != null ? " " + details : "");
+    }
+
+    /** The "model" of a JSON object body, or null. */
+    private String requestedModel(byte[] body) {
+        if (body.length == 0) return null;
+        try {
+            var model = mapper.readTree(body).path("model");
+            return model.isTextual() ? model.asText() : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** The body with its "model" replaced, or unchanged unless it is a JSON object that has one. */

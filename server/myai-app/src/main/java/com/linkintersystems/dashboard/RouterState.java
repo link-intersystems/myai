@@ -7,8 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * How the router treats requests. Enabled: the classifier picks a route. Disabled: every request goes to the
- * default route. Bypassed: every request is forwarded unchanged to {@code bypassServer}, a {@code dashboard.servers}
+ * How the router treats requests. Enabled (content-based): the classifier picks a route. Disabled: every request
+ * goes to the default route. Model: the request's model picks a {@link ModelRoutes} route. Bypassed: every request is forwarded unchanged to {@code bypassServer}, a {@code dashboard.servers}
  * entry, except that a {@code bypassModel} replaces the request's model; without one (CLIENT) the client chooses.
  */
 public record RouterState(@NotNull Mode mode, String bypassServer, @Size(max = 200) String bypassModel) {
@@ -21,7 +21,8 @@ public record RouterState(@NotNull Mode mode, String bypassServer, @Size(max = 2
     public enum Mode {
         @JsonProperty("enabled") ENABLED,
         @JsonProperty("disabled") DISABLED,
-        @JsonProperty("bypassed") BYPASSED
+        @JsonProperty("bypassed") BYPASSED,
+        @JsonProperty("model") MODEL
     }
 
     @JsonIgnore

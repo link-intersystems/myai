@@ -19,6 +19,20 @@ trap cleanup EXIT
 trap 'exit 0' TERM INT
 rm -f /tmp/ollama-ready
 [[ -r "$MODELS_FILE" ]] || { echo "Cannot read $MODELS_FILE" >&2; exit 1; }
+# Devices set in the myai app: "cpu" or GPU cards such as "0,2". They replace the
+# compose file's ROCR_VISIBLE_DEVICES; the app restarts the container when they change.
+if [[ -n "${MYAI_DEVICES_FILE:-}" && -r "$MYAI_DEVICES_FILE" ]]; then
+  devices=$(<"$MYAI_DEVICES_FILE")
+  devices=${devices//[[:space:]]/}
+  if [[ $devices == cpu ]]; then
+    export ROCR_VISIBLE_DEVICES=-1 HIP_VISIBLE_DEVICES=-1 CUDA_VISIBLE_DEVICES=-1 GGML_VK_VISIBLE_DEVICES=-1
+    echo "Devices: CPU only, set in the myai app."
+  elif [[ $devices =~ ^[0-9]{1,2}(,[0-9]{1,2})*$ ]]; then
+    export ROCR_VISIBLE_DEVICES=$devices
+    unset HIP_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES GGML_VK_VISIBLE_DEVICES
+    echo "Devices: GPUs $devices, set in the myai app."
+  fi
+fi
 ollama serve &
 server_pid=$!
 # The server listens on all interfaces; initialization uses its loopback endpoint.

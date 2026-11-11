@@ -13,11 +13,11 @@
 # Bash completion: add `eval "$(myai completion)"` to ~/.bashrc.
 #
 # Environment:
-#   MYAI_COMPOSE_FILE  compose file relative to server/ (default: compose.dockerized-ollama.yaml)
+#   MYAI_COMPOSE_FILE  compose file relative to server/ (default: compose.yaml)
 set -euo pipefail
 
 SERVER_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-COMPOSE_FILE="${MYAI_COMPOSE_FILE:-compose.dockerized-ollama.yaml}"
+COMPOSE_FILE="${MYAI_COMPOSE_FILE:-compose.yaml}"
 
 compose() {
   docker compose --project-directory "$SERVER_DIR" -f "$SERVER_DIR/$COMPOSE_FILE" "$@"

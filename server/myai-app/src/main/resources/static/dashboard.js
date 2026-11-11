@@ -8,6 +8,61 @@
     let timer;
     let refreshFailed = false;
 
+    // Server cards are collapsed until expanded; the expanded ones are remembered in this browser only
+    // (storage may be unavailable: then every page load starts collapsed again).
+    const EXPANDED_KEY = 'myai.expandedServers';
+
+    function expandedServers() {
+        try {
+            return new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]'));
+        } catch {
+            return new Set();
+        }
+    }
+
+    const expanded = expandedServers();
+
+    function saveExpanded() {
+        try {
+            localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]));
+        } catch {
+            // Not remembered, but kept until the page is reloaded.
+        }
+    }
+
+    function applyCollapsed(root) {
+        root.querySelectorAll('section.server[data-server]').forEach(section => {
+            const isCollapsed = !expanded.has(section.dataset.server);
+            section.classList.toggle('collapsed', isCollapsed);
+            const toggle = section.querySelector('.collapse-toggle');
+            if (!toggle) return;
+            toggle.setAttribute('aria-expanded', String(!isCollapsed));
+            toggle.setAttribute('aria-label', `${isCollapsed ? 'Expand' : 'Collapse'} ${section.dataset.server}`);
+        });
+    }
+
+    document.addEventListener('click', event => {
+        const toggle = event.target.closest('.collapse-toggle');
+        if (!toggle) return;
+        const server = toggle.closest('section.server').dataset.server;
+        if (!expanded.delete(server)) expanded.add(server);
+        saveExpanded();
+        applyCollapsed(document);
+    });
+
+    // Only on the dashboard: the other pages that use this script have no server cards.
+    document.getElementById('expand-all')?.addEventListener('click', () => {
+        document.querySelectorAll('section.server[data-server]').forEach(s => expanded.add(s.dataset.server));
+        saveExpanded();
+        applyCollapsed(document);
+    });
+
+    document.getElementById('collapse-all')?.addEventListener('click', () => {
+        expanded.clear();
+        saveExpanded();
+        applyCollapsed(document);
+    });
+
     function interval() {
         return secondsInput.checkValidity()
             ? secondsInput.valueAsNumber * 1000
@@ -74,6 +129,7 @@
 
             if (!servers) throw new Error('Invalid dashboard response');
 
+            applyCollapsed(servers);
             // Keep expanded "Available models" sections open across refreshes.
             const open = new Set([...document.querySelectorAll('details.available[open]')]
                 .map(el => el.dataset.server));
@@ -99,6 +155,9 @@
                 form.querySelectorAll('select').forEach(select => {
                     const saved = [...select.options].find(option => option.defaultSelected)?.value ?? '';
                     if (select.value !== saved) fresh.elements[select.name].value = select.value;
+                });
+                form.querySelectorAll('input[type=checkbox]').forEach(box => {
+                    if (box.checked !== box.defaultChecked) fresh.elements[box.name].checked = box.checked;
                 });
             });
             // Move open logs into the new cards: the stream, its lines and the scroll position stay.
@@ -220,6 +279,15 @@
         refresh();
     });
 
+    // CPU only and GPUs exclude each other.
+    document.addEventListener('change', event => {
+        const box = event.target.closest('.container-settings input.device');
+        if (!box?.checked) return;
+        box.form.querySelectorAll('input.device').forEach(other => {
+            if (other !== box && (box.value === 'cpu' || other.value === 'cpu')) other.checked = false;
+        });
+    });
+
     document.addEventListener('submit', async event => {
         const form = event.target.closest('.container-settings');
         if (!form) return;
@@ -227,23 +295,56 @@
         const { server, container, running } = form.dataset;
         const params = new URLSearchParams();
         const changes = [];
-        const { model, tokens } = form.elements;
-        if (model.value) { params.set('model', model.value); changes.push(`model ${model.selectedOptions[0].text}`); }
-        if (tokens.value) { params.set('tokens', tokens.value); changes.push(`a ${tokens.value}-token context`); }
-        // Cards still "as in .env" count as unused once any card has a role.
-        const roles = [...form.querySelectorAll('select.gpu-role')]
-            .filter(s => s.value && s.value !== 'off').map(s => `${s.dataset.gpu}=${s.value}`).join(',');
-        if (roles && (roles.match(/=main/g) || []).length !== 1) {
-            alert('Make exactly one GPU main.');
-            return;
-        }
-        if (roles) { params.set('gpu-roles', roles); changes.push(`GPU roles ${roles}`); }
-        else if ([...form.querySelectorAll('select.gpu-role')].some(s => s.value === 'off')) {
-            alert('Give at least one GPU a role.');
-            return;
+        // An Ollama container: CPU only, or the checked GPUs.
+        const devices = [...form.querySelectorAll('input.device')];
+        if (devices.length) {
+            const checked = devices.filter(box => box.checked).map(box => box.value);
+            if (!checked.length) {
+                // Nothing ticked: back to the compose file's setting, if devices are saved.
+                if (!devices.some(box => box.defaultChecked)) {
+                    alert('Choose CPU only or at least one GPU.');
+                    return;
+                }
+                params.set('reset', 'devices');
+                changes.push('the devices as in compose');
+            } else {
+                const value = checked.includes('cpu') ? 'cpu' : checked.join(',');
+                params.set('devices', value);
+                changes.push(value === 'cpu' ? 'the CPU only' : `GPU ${value}`);
+            }
+        } else {
+            const { model, tokens, parallel } = form.elements;
+            // "as in .env" chosen for a setting that is saved: delete it, so .env applies again.
+            const isEnv = option => option?.classList.contains('env');
+            const backToEnv = select => isEnv(select.selectedOptions[0])
+                && ![...select.options].some(option => option.defaultSelected && isEnv(option));
+            [[model, 'model', 'the model'], [tokens, 'context', 'the context'], [parallel, 'parallel', 'parallel requests']]
+                .forEach(([select, setting, label]) => {
+                    if (backToEnv(select)) { params.append('reset', setting); changes.push(`${label} as in .env`); }
+                });
+            if (model.value) { params.set('model', model.value); changes.push(`model ${model.selectedOptions[0].text}`); }
+            if (tokens.value) { params.set('tokens', tokens.value); changes.push(`a ${tokens.value}-token context`); }
+            if (parallel.value) { params.set('parallel', parallel.value); changes.push(parallel.value === '0' ? 'one request at a time' : `${parallel.value} extra parallel requests`); }
+            // Cards still "as in .env" count as unused once any card has a role.
+            const roles = [...form.querySelectorAll('select.gpu-role')]
+                .filter(s => s.value && s.value !== 'off').map(s => `${s.dataset.gpu}=${s.value}`).join(',');
+            if (roles && (roles.match(/=main/g) || []).length !== 1) {
+                alert('Make exactly one GPU main.');
+                return;
+            }
+            const roleSelects = [...form.querySelectorAll('select.gpu-role')];
+            if (roles) { params.set('gpu-roles', roles); changes.push(`GPU roles ${roles}`); }
+            else if (roleSelects.every(s => isEnv(s.selectedOptions[0])) && roleSelects.some(backToEnv)) {
+                params.append('reset', 'gpu-roles');
+                changes.push('the GPU roles as in .env');
+            }
+            else if (roleSelects.some(s => s.value === 'off')) {
+                alert('Give at least one GPU a role.');
+                return;
+            }
         }
         if (!changes.length) return;
-        const download = model.value ? ' A model it does not have yet is downloaded first (about 70 GB).' : '';
+        const download = form.elements.model?.value ? ' A model it does not have yet is downloaded first (about 70 GB).' : '';
         if (running === 'true' && !confirm(`Restart ${container} with ${changes.join(', ')}? ${server} is unavailable until it has loaded again.${download}`)) return;
         const submit = form.querySelector('button');
         submit.disabled = true;
@@ -295,6 +396,7 @@
     autoRefresh.addEventListener('change', schedule);
     secondsInput.addEventListener('input', schedule);
 
+    applyCollapsed(document);
     formatTimes();
     schedule();
 })();

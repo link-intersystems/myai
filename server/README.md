@@ -1,17 +1,14 @@
 # Local AI Docker Compose
 
-Docker Compose stack for the dual AMD Radeon AI PRO R9700 server. Ollama itself is
-**not** part of the stack: it runs natively on the Docker host, and the containers here
-provide everything around it.
+Docker Compose stack for the AMD Radeon AI PRO R9700 server, Ollama included.
 
 ## Architecture
 
-On the host (systemd):
+In `compose.yaml` (project name `myai`):
 
-- `ollama.service`: main Ollama with both GPUs, port `11434`
-- `ollama-cpu.service`: CPU-only Ollama for the router's classifier model, port `11435`
-
-In `compose.native-ollama.yaml` (project name `myai`):
+- `ollama-gpu`: main Ollama (ROCm), port `11434` inside the network
+- `ollama-cpu`: Ollama for the router's classifier model, CPU-only by default
+- `strata`: Strata inference engine on the GPUs
 
 - `nginx`: LAN-facing TLS reverse proxy on ports 80/443, the only way in
 - `open-webui`: chat UI
@@ -31,45 +28,27 @@ Routes served by nginx at `https://<NGINX_SERVER_NAME>`:
 | `/myai/` | myai app |
 | `/router/` | router |
 | `/mcp` | SearXNG MCP tool |
-| `/ollama/` | host Ollama (GPU), unauthenticated |
-| `/ollama-router/` | host Ollama (CPU), unauthenticated |
+| `/ollama/` | `ollama-gpu`, unauthenticated |
+| `/ollama-router/` | `ollama-cpu`, unauthenticated |
 
 Only nginx publishes ports to the LAN. SearXNG is additionally published on
 `127.0.0.1:8081`; every other service is reachable through nginx only.
 
 ## Host prerequisites
 
-The containers reach the host's Ollama servers as `host.docker.internal`, so both must
-accept connections from the Docker networks.
-
-1. Let both servers listen on all interfaces by setting `OLLAMA_HOST` in their systemd
-   units (`sudo systemctl edit ollama` / `ollama-cpu`):
-
-   ```ini
-   [Service]
-   Environment="OLLAMA_HOST=0.0.0.0:11434"   # 0.0.0.0:11435 for ollama-cpu
-   ```
-
-   ```bash
-   sudo systemctl daemon-reload && sudo systemctl restart ollama ollama-cpu
-   sudo ss -ltnp | grep -E ':1143[45]\s'      # both must show *: or 0.0.0.0:
-   ```
-
-2. Allow Docker's bridge networks through ufw, which keeps the LAN out:
-
-   ```bash
-   sudo ufw allow from 172.16.0.0/12 to any port 11434:11435 proto tcp
-   ```
-
-3. Nothing else may listen on ports 80/443, so stop and disable any nginx installed on
+1. Stop and disable any Ollama installed on the host, so it does not compete for the
+   GPUs: `sudo systemctl disable --now ollama ollama-cpu`.
+2. Nothing else may listen on ports 80/443, so stop and disable any nginx installed on
    the host.
+3. Check `RENDER_GID` / `VIDEO_GID` in `.env` against `getent group render video`, and
+   `DOCKER_GID` against `getent group docker`.
 
 ## First start
 
 ```bash
 ./configure.sh       # asks for the DNS name, writes nginx/ssl/myai.{crt,key} and NGINX_SERVER_NAME in .env
-docker compose -f compose.native-ollama.yaml up -d --build
-docker compose -f compose.native-ollama.yaml ps
+docker compose up -d --build
+docker compose ps
 ```
 
 Settings live in `.env` (there is no `.env.example`). `SEARXNG_SECRET_KEY` is required
@@ -79,7 +58,7 @@ Settings live in `.env` (there is no `.env.example`). `SEARXNG_SECRET_KEY` is re
 To recreate every container after a change:
 
 ```bash
-docker compose -f compose.native-ollama.yaml up -d --build --force-recreate --remove-orphans
+docker compose up -d --build --force-recreate --remove-orphans
 ```
 
 ## Configuration
@@ -88,8 +67,7 @@ docker compose -f compose.native-ollama.yaml up -d --build --force-recreate --re
 |---|---|---|
 | `NGINX_SERVER_NAME` | `ai.fritz.box` | DNS name nginx answers on |
 | `HTTP_BIND` | `0.0.0.0` | host address nginx binds 80/443 to |
-| `HOST_OLLAMA_URL` | `http://host.docker.internal:11434` | main (GPU) Ollama |
-| `HOST_OLLAMA_ROUTER_URL` | `http://host.docker.internal:11435` | CPU Ollama used for routing |
+| `OLLAMA_GPU_DATA`, `OLLAMA_CPU_DATA` | `/ai/models/ollama-gpu`, `/ai/models/ollama-cpu` | model stores of the two Ollama containers |
 | `ROUTER_MODEL` | `tev1:4b` | classifier model on the CPU Ollama, router fallback only |
 | `MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT` | see compose file | model per route, router fallback only |
 | `OPENWEBUI_DATA` | `/srv/ai/open-webui` | Open WebUI data directory |
@@ -122,24 +100,12 @@ to classify.
 Like the rest of the app, the page and its endpoint have no authentication: anyone who
 can reach nginx can change the routing table.
 
-## Ollama in containers instead
+## Ollama containers
 
-`compose.dockerized-ollama.yaml` is the same stack plus two Ollama containers that
-replace the host's services: `ollama-gpu` (both GPUs) and `ollama-cpu` (classifier).
-None of the host prerequisites for Ollama apply; stop the host's services instead so
-they don't compete for the GPUs.
-
-```bash
-sudo systemctl disable --now ollama ollama-cpu
-docker compose -f compose.dockerized-ollama.yaml up -d --build --remove-orphans
-```
-
-Both files use the project name `myai`, so starting one replaces the other. The
-containers keep their models in `OLLAMA_GPU_DATA` / `OLLAMA_CPU_DATA` (default
-`/ai/models/ollama-gpu` and `/ai/models/ollama-cpu`) and pull whatever is listed in
-`ollama/models-gpu.txt` / `ollama/models-cpu.txt` and missing there, which is a large
-download on first start. Check `RENDER_GID` / `VIDEO_GID` in `.env` against
-`getent group render video`.
+`ollama-gpu` and `ollama-cpu` keep their models in `OLLAMA_GPU_DATA` / `OLLAMA_CPU_DATA`
+and pull whatever is listed in `ollama/models-gpu.txt` / `ollama/models-cpu.txt` and
+missing there, which is a large download on first start. The host's `ollama` CLI does
+not reach them (no port is published); use `docker exec myai-ollama-gpu-1 ollama ...`.
 
 ## Benchmark: Docker vs native
 
@@ -182,16 +148,16 @@ ollama run qwen3-coder-next-128k --verbose \
 ```bash
 curl -k https://ai.fritz.box/router/health      # router config
 curl -k https://ai.fritz.box/router/v1/models   # model list for OpenAI clients
-curl -k https://ai.fritz.box/ollama/api/tags    # host Ollama through nginx
-docker compose -f compose.native-ollama.yaml logs --tail 20 nginx
+curl -k https://ai.fritz.box/ollama/api/tags    # ollama-gpu through nginx
+docker compose logs --tail 20 nginx
 ```
 
 Troubleshooting:
 
 - **502 Bad Gateway, and the nginx container is only `Created`**: something on the host
   already holds port 80/443.
-- **Dashboard shows "Unavailable / Connection failed or timed out"**: the host
-  prerequisites above are not met (Ollama still on `127.0.0.1`, or ufw blocks the bridge).
+- **Dashboard shows "Unavailable / Connection failed or timed out"**: the Ollama
+  container is not running or still starting (`docker compose ps`).
 - **IntelliJ IDEA's Claude agent fails on the first prompt of a session with
   `ACP session failed to apply model preference 'opus': ... Couldn't confirm model "<model>"`**
   (router bypassed): the model is not loaded yet, and the agent's model check times out while
@@ -208,7 +174,7 @@ Troubleshooting:
 ## Setting up a new server
 
 `ansible/` holds a playbook that installs Docker on a plain Ubuntu server, checks this
-repository out to `/ai/myai` and starts `compose.dockerized-ollama.yaml` at every boot.
+repository out to `/ai/myai` and starts `compose.yaml` at every boot.
 See [`ansible/README.md`](ansible/README.md).
 
 ## Further reading

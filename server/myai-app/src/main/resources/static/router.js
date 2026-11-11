@@ -140,12 +140,13 @@
             if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
             form.classList.remove(`router-${savedMode}`);
             form.classList.add(`router-${state.mode}`);
+            modelForm.hidden = state.mode !== 'model';
             savedMode = state.mode;
             savedServer = state.bypassServer;
             savedModel = form.bypassModel.value;
             status.textContent = state.mode === 'bypassed'
                 ? `Router bypassed to ${state.bypassServer}, model ${state.bypassModel || 'CLIENT'}`
-                : `Router ${state.mode}`;
+                : { enabled: 'Router content-based', model: 'Router model-based' }[state.mode] || `Router ${state.mode}`;
             showEndpoint();
         } catch (e) {
             form.querySelector(`[name=mode][value=${savedMode}]`).checked = true;
@@ -237,6 +238,79 @@
             location.reload();
         } catch (e) {
             status.textContent = `Reset failed: ${e.message}`;
+        }
+    });
+
+    // Model routes: a form of their own, saved independently of the content routes.
+    const modelForm = document.getElementById('model-routes-form');
+    const modelRows = document.getElementById('model-route-rows');
+    const modelStatus = document.getElementById('model-routes-status');
+    const modelUrl = document.body.dataset.modelRoutesUrl;
+
+    // A route's target model: CLIENT (empty, the requested model) or one of the server's models.
+    function targetModelField(value, installed) {
+        if (!installed) {
+            const input = document.createElement('input');
+            Object.assign(input, { name: 'model', maxLength: 200, placeholder: 'CLIENT', value: value || '' });
+            input.setAttribute('aria-label', 'Target model (empty: CLIENT)');
+            return input;
+        }
+        const select = document.createElement('select');
+        select.name = 'model';
+        select.setAttribute('aria-label', 'Target model');
+        const keep = installed.includes(value) ? value : '';
+        select.append(new Option('CLIENT', '', !keep, !keep));
+        installed.forEach(m => select.append(new Option(m, m, m === keep, m === keep)));
+        return select;
+    }
+
+    modelForm.addEventListener('change', event => {
+        if (event.target.name !== 'server') return;
+        const model = field(event.target.closest('.model-route'), 'model');
+        model.replaceWith(targetModelField(model.value, modelsByServer[event.target.value]));
+    });
+
+    document.getElementById('add-model-route').addEventListener('click', () => {
+        modelRows.append(document.getElementById('model-route-template').content.cloneNode(true));
+        field(modelRows.lastElementChild, 'name').focus();
+    });
+
+    modelForm.addEventListener('click', event => {
+        const remove = event.target.closest('.remove-model-route');
+        if (remove) remove.closest('.model-route').remove();
+    });
+
+    const target = row => ({
+        server: field(row, 'server').value,
+        model: field(row, 'model').value.trim() || null
+    });
+
+    modelForm.addEventListener('submit', async event => {
+        event.preventDefault();
+
+        const invalid = modelForm.querySelector(':invalid');
+        if (invalid) {
+            invalid.reportValidity();
+            return;
+        }
+
+        const routes = {
+            defaultRoute: target(modelForm.querySelector('.default-model-route')),
+            routes: [...modelRows.querySelectorAll('.model-route')]
+                .map(row => ({ name: field(row, 'name').value.trim(), ...target(row) }))
+        };
+
+        try {
+            const response = await fetch(modelUrl, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+                body: JSON.stringify(routes)
+            });
+            if (!response.ok) throw new Error((await response.text()) || `HTTP ${response.status}`);
+            modelStatus.textContent = 'Saved';
+            showEndpoint();
+        } catch (e) {
+            modelStatus.textContent = `Save failed: ${e.message}`;
         }
     });
 
