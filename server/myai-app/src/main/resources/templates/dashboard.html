@@ -12,7 +12,7 @@
     <div><span class="eyebrow">LOCAL AI / LIVE STATUS</span>
         <h1>Models</h1>
         <p>What’s installed and in memory across your Ollama servers.</p>
-        <nav class="switch" aria-label="Sections"><a th:href="@{/}" href="/" aria-current="page">Models</a><a th:href="@{/router}" href="/router">Router</a></nav>
+        <nav class="switch" aria-label="Sections"><a th:href="@{/}" href="/" aria-current="page">Models</a><a th:href="@{/router}" href="/router">Router</a><a th:href="@{/gpus}" href="/gpus">GPUs</a></nav>
     </div>
     <div class="controls">
         <label>
@@ -78,7 +78,7 @@
             </select> tokens</label>
             <!-- One role per card; until roles are saved every card shows "as in .env". -->
             <label th:each="g : ${#numbers.sequence(0, containerGpus - 1)}" th:with="role=${c.roleOf(g)}">GPU <span
-                    th:text="${g}"></span> <select class="gpu-role" th:attr="data-gpu=${g}">
+                    th:text="${g}"></span> <select class="gpu-role" th:name="${'gpu-role-' + g}" th:attr="data-gpu=${g}">
                 <option value="" disabled th:selected="${role == null}">as in .env</option>
                 <option value="off" th:selected="${role == 'off'}">unused</option>
                 <option th:each="r : ${containerGpuRoles}" th:value="${r}" th:text="${r}"

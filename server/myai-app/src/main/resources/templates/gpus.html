@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ollama · GPUs</title>
+    <link rel="stylesheet" th:href="@{/dashboard.css}" href="/dashboard.css">
+    <script defer th:src="@{/dashboard.js}" src="/dashboard.js"></script>
+</head>
+<body th:attr="data-refresh-seconds=${refreshSeconds},data-refresh-url=@{/gpus/metrics},data-refresh-target=gpus">
+<header>
+    <div><span class="eyebrow">LOCAL AI / HARDWARE</span>
+        <h1>GPUs</h1>
+        <p>Load, VRAM, temperature and power of every GPU in the server.</p>
+        <nav class="switch" aria-label="Sections"><a th:href="@{/}" href="/">Models</a><a th:href="@{/router}"
+                href="/router">Router</a><a th:href="@{/gpus}" href="/gpus" aria-current="page">GPUs</a></nav>
+    </div>
+    <div class="controls">
+        <label>
+            <input id="auto-refresh" type="checkbox" checked>
+            Auto-refresh
+        </label>
+
+        <label>
+            Every
+            <input id="refresh-seconds"
+                   type="number"
+                   min="1"
+                   max="3600"
+                   step="1"
+                   th:value="${refreshSeconds}"
+                   value="2"
+                   style="width: 75px">
+            seconds
+        </label>
+
+        <span id="refresh-status" role="status"></span>
+
+        <button id="refresh-button" type="button">
+            Refresh now
+        </button>
+    </div>
+</header>
+<main id="gpus" th:fragment="gpus">
+    <section class="server">
+        <p class="empty" th:if="${#lists.isEmpty(gpus)}">No GPUs found in <code th:text="${sysfs}"></code>.</p>
+        <div class="table-scroll" th:unless="${#lists.isEmpty(gpus)}">
+            <table>
+                <thead>
+                <tr>
+                    <th>#</th>
+                    <th>GPU</th>
+                    <th>Load</th>
+                    <th>VRAM</th>
+                    <th>Temperature</th>
+                    <th>Power</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="g, i : ${gpus}">
+                    <td th:text="${i.index}"></td>
+                    <td><strong th:text="${g.product != null} ? ${g.product} : ${g.card}"></strong><br>
+                        <small th:text="${g.card + (g.pciSlot != null ? ' · ' + g.pciSlot : '')}"></small></td>
+                    <td><th:block th:if="${g.busyPercent != null}"><meter min="0" max="100"
+                            th:value="${g.busyPercent}"></meter> <span th:text="${g.busyPercent + '%'}"></span></th:block>
+                        <th:block th:if="${g.busyPercent == null}">–</th:block></td>
+                    <td><th:block th:if="${g.vramPercent != null}"><meter min="0" max="100" high="90"
+                            th:value="${g.vramPercent}"></meter> </th:block><span th:text="${g.vramLabel}"></span></td>
+                    <td th:text="${g.tempLabel}"></td>
+                    <td th:text="${g.powerLabel}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <small>Checked
+            <time th:text="${checkedAt}" th:attr="datetime=${checkedAt}"></time>
+        </small>
+    </section>
+</main>
+<footer># is the order by card number; ROCm and Strata usually count the dedicated GPUs the same way, but an
+    integrated GPU listed here can shift that.</footer>
+</body>
+</html>

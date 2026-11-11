@@ -68,7 +68,9 @@
                 await response.text(),
                 'text/html'
             );
-            const servers = html.getElementById('servers');
+            // The page's refreshed part: the server cards, or what data-refresh-target names (the GPUs tab).
+            const target = document.body.dataset.refreshTarget || 'servers';
+            const servers = html.getElementById(target);
 
             if (!servers) throw new Error('Invalid dashboard response');
 
@@ -112,7 +114,7 @@
                     logSources.delete(details);
                 }
             });
-            document.getElementById('servers').replaceWith(servers);
+            document.getElementById(target).replaceWith(servers);
             openLogs.forEach(([details, scrollTop]) => {
                 details.querySelector('.log-output').scrollTop = scrollTop;
             });

@@ -1,499 +1,123 @@
- Thinking...
-Here's a thinking process that leads to the suggested response:
-
-1.  **Understand the Goal**: The user wants a code review of a specific Java class `TaskProcessor` from the perspective of a senior Java developer. I need to find concurrency bugs, provide a fixed version (Java 21)
-21), write JUnit 5 tests (including a concurrent test), and explain trade-offs.
-
-2.  **Analyze the Input Code**:
-    ```java
-    import java.util.*;
-    import java.util.concurrent.*;
-
-    public class TaskProcessor {
-        // BUG 1: HashMap is not thread-safe.
-        private final Map<String, CompletableFuture<String>> cache = new HashMap<>();
-        // BUG 2: ExecutorService is not shut down properly (shutdownNow/awaitTermination missing), though 'shutdown' method exists, it's not called in the snippet context, but the main issue is the map.
-        private final ExecutorService executor = Executors.newFixedThreadPool(4);
-
-        public CompletableFuture<String> process(String id) {
-            // Race condition: Check-then-act
-            if (cache.containsKey(id)) {
-                return cache.get(id);
-            }
-            // Another thread might have inserted it here.
-            // Also, multiple threads might create futures for the same ID.
-            CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
-                try {
-                    Thread.sleep(100);
-                    return "Processed: " + id;
-                } catch (InterruptedException e) {
-                    throw new RuntimeException(e);
-                }
-            }, executor);
-            cache.put(id, future); // Not atomic with the check.
-            return future;
-        }
-
-        public void shutdown() {
-            executor.shutdown();
-        }
-    }
-    ```
-
-3.  **Identify Concurrency Bugs**:
-
-    *   *Bug 1: `HashMap` is not thread-safe.*
-        *   If two threads call `process` simultaneously with different IDs, or the same ID, concurrent modifications to `HashMap` can lead to infinite loops (resizing issues), `ConcurrentModificationException` (le
-(less likely with simple put, but structural changes are unsafe), or data corruption.
-    *   *Bug 2: Check-then-act Race Condition.*
-        *   `if (cache.containsKey(id))` followed by `cache.put`.
-        *   Scenario: Thread A checks for "X" (not found). Thread B checks for "X" (not found). Thread A creates a task and puts it. Thread B creates *another* task and puts it (overwriting A's). Result: Duplicate 
-processing of the same ID. This defeats the purpose of caching.
-    *   *Bug 3: Resource Leak / Improper Shutdown.*
-        *   While `shutdown()` exists, if the application context closes or exceptions occur, threads might hang. More importantly, inside the `supplyAsync`, `InterruptedException` is caught and wrapped in `Runtime
-`RuntimeException`. While acceptable, it stops the thread. The bigger issue is the thread pool isn't closed in a `try-finally` or try-with-resources block in a typical lifecycle, but strictly looking at the class, 
-the `HashMap` and race condition are the critical logic bugs.
-    *   *Bug 4: `CompletableFuture` Exception Handling.*
-        *   If the task throws an exception, the future completes exceptionally. Subsequent calls to `process(id)` will retrieve that *failed* future from the cache and return it. Is this desired behavior? Usually,
-Usually, yes (fail fast), but sometimes you want to retry. However, standard caching usually returns the result or the failure. The code returns the future, so this is technically okay, but worth noting.
-    *   *Bug 5: `Thread.sleep` in `supplyAsync`.*
-        *   This is a simulation, but real code shouldn't block threads in an executor without care.
-
-4.  **Formulate the Fix (Production Quality)**:
-
-    *   *Requirement*: Thread-safe map, atomic check-then-act (computeIfAbsent).
-    *   *Tool*: `ConcurrentHashMap`.
-    *   *Operation*: `computeIfAbsent` is perfect here. It guarantees that if the key is absent, the mapping function is called *only once*.
-    *   *Nuance with `computeIfAbsent`*: The mapping function (the lambda) runs inside the lock of the specific map bucket. If the lambda does expensive work (like the 100ms sleep), it blocks that bucket's access. 
-For a short sleep, it's fine. For heavy I/O, it's bad.
-    *   *Optimization*: To avoid blocking the map's bucket during the long-running task, we can store a "pending" future or use a specialized pattern. However, for a general interview/senior dev task, `computeIfAbs
-`computeIfAbsent` wrapping a `CompletableFuture` is the standard fix, but we must be careful not to block the lock with the *execution* of the task.
-    *   *Refined Strategy*:
-        1.  Use `ConcurrentHashMap`.
-        2.  Use `computeIfAbsent`.
-        3.  *Critical*: The lambda passed to `computeIfAbsent` should *create* the future but ideally *not* wait for it if the logic is heavy. However, `computeIfAbsent` requires the value to be returned. So the la
-lambda *must* return the `CompletableFuture`.
-        4.  Wait... if the lambda calls `CompletableFuture.supplyAsync(...)`, that method returns immediately. So `computeIfAbsent` will just store the *pending* future and release the lock. This is safe.
-    *   *Refined Strategy 2 (Better for Java 21)*:
-        *   Virtual Threads? The prompt asks for Java 21. Virtual threads are perfect for I/O bound tasks (simulated by sleep).
-        *   Replace `Executors.newFixedThreadPool` with a custom executor or just rely on ForkJoinPool.commonPool() (default for CF), but explicit control is better. Let's stick to a standard Executor for determini
-determinism, or maybe use `Executors.newVirtualThreadPerTaskExecutor()` if appropriate. Given it's a "processor", a fixed pool might be intended to limit concurrency, but virtual threads are the modern way. Let's s
-stick to the fixed thread pool to preserve the original intent (limiting parallelism) but fix the concurrency logic.
-    *   *Exception Handling*: The cache holds a Future. If it fails, it stays in cache. We should probably remove it or wrap it to ensure we get a result. But standard caching usually accepts failure.
-    *   *Shutdown*: Implement `AutoCloseable` or ensure `shutdown` is robust.
-
-    *Drafting the Code*:
-    ```java
-    public class TaskProcessor implements AutoCloseable {
-        // ConcurrentHashMap is thread-safe
-        private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
-        // Using a specific executor to control concurrency, preserving original intent
-        private final ExecutorService executor = Executors.newFixedThreadPool(4);
-
-        public CompletableFuture<String> process(String id) {
-            // computeIfAbsent is atomic.
-            // If id exists, returns existing future.
-            // If not, executes the lambda (creating the future), puts it, and returns it.
-            return cache.computeIfAbsent(id, key -> {
-                // Create async task. This returns immediately.
-                // The heavy lifting (sleep) happens in the executor thread,
-                // NOT in the map lock thread.
-                return CompletableFuture.supplyAsync(() -> {
-                    try {
-                        Thread.sleep(100); // Simulated work
-                        return "Processed: " + id;
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt(); // Restore interrupt status
-                        throw new RuntimeException(e);
-                    }
-                }, executor);
-            });
-        }
-
-        @Override
-        public void close() throws Exception {
-            shutdown();
-        }
-
-        public void shutdown() {
-            executor.shutdown();
-            try {
-                if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
-                    executor.shutdownNow();
-                }
-            } catch (InterruptedException e) {
-                executor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-    ```
-    *Self-Correction on `computeIfAbsent`*: Is it safe to put a `CompletableFuture` inside? Yes.
-    *Self-Correction on `Thread.sleep`*: In a real production app, blocking a thread pool thread for I/O is bad. But the prompt provides this code. I will keep the logic but maybe add a comment. Since it's Java 21,
-21, I could suggest Virtual Threads, but changing the architecture too much might deviate from "fixing" the code. I will stick to fixing the concurrency bugs primarily.
-
-5.  **Developing the Tests**:
-
-    *   *Test 1: Basic functionality.* Process an ID, wait, check result.
-    *   *Test 2: Caching.* Process ID "A", Process ID "A" again. Ensure the future returned is the *same* instance (or at least resolves to the same value without re-running logic). *Correction*: `computeIfAbsent` 
-returns the same object reference if present.
-    *   *Test 3: Concurrent execution (The Stress Test).* Multiple threads calling `process` with the same ID and different IDs.
-        *   Use `CountDownLatch` or `ExecutorService` in the test.
-        *   Verify that for a specific ID, the expensive operation (sleep) only happens once (or at least the count of completed tasks matches expectations). Actually, with `computeIfAbsent`, it guarantees exactly 
-one creation.
-        *   Verify no exceptions (ConcurrentModification).
-
-    *Refining Test 3*:
-    Spawn 10 threads. Each calls `process("same-id")`. All should return the *same* `CompletableFuture` instance.
-    Also spawn threads for different IDs to ensure map thread safety.
-
-6.  **Writing the Explanation of Bugs**:
-
-    *   **HashMap usage**: Not thread-safe. Concurrent writes cause data corruption or loops.
-    *   **Race Condition (Check-then-Act)**: `containsKey` then `put`. Two threads can pass the check and submit duplicate jobs.
-    *   **Interrupt Handling**: Swallowing `InterruptedException` is bad practice (should interrupt current thread), though less critical than the map issues.
-    *   **Resource Management**: `ExecutorService` needs proper lifecycle management.
-
-7.  **Writing the Explanation of Trade-offs**:
-
-    *   `ConcurrentHashMap` vs `synchronized` block: `CHM` has lower contention (segmented locking/stripped locking) compared to a single lock on the whole map.
-    *   `computeIfAbsent`: Atomic, but holds a lock on the map entry. Since our lambda returns immediately (creating a Future), the lock hold time is negligible.
-    *   FixedThreadPool vs VirtualThreads: FixedPool limits throughput but conserves memory. Virtual threads handle high concurrency better but change the threading model. I'll stick to FixedPool as per original co
-code but acknowledge Java 21 features.
-
-8.  **Final Code Polish (Java 21 specific features)**:
-    *   The prompt specifically asked for Java 21 implementation.
-    *   While `ConcurrentHashMap` works everywhere, in Java 21, `Thread.Builder` and Virtual Threads are hot. However, `TaskProcessor` looks like a component that might manage resources.
-    *   I will stick to `ConcurrentHashMap` as the core fix.
-    *   I will use `CompletableFuture` standard methods.
-    *   I will ensure the `shutdown` is robust.
-    *   *Self-Correction*: The original code catches `InterruptedException` and wraps it. In a production async task, if we sleep and get interrupted, we should probably signal the future exceptionally or stop. Wra
-Wrapping in RuntimeException is acceptable for a quick fix, but handling the interruption properly is better. I'll restore the interrupt flag.
-
-9.  **Structuring the Response**:
-    1.  **Analysis**: List the bugs clearly.
-    2.  **Corrected Code**: Full class with comments.
-    3.  **Tests**: JUnit 5 code.
-    4.  **Trade-offs**: Discussion.
-
-    *(Self-Correction during code writing)*: In the `computeIfAbsent` lambda, `Thread.sleep` blocks the thread running the lambda? No, `CompletableFuture.supplyAsync` hands off the work to the `executor`. The lambd
-lambda returns the `Future` immediately. So the map lock is released quickly. This is safe.
-
-    *Wait, a subtle bug in the original logic regarding Exception Handling in Cache*:
-    If `process("id")` fails (exception in supplyAsync), the `CompletableFuture` in the cache completes exceptionally. If another thread calls `process("id")` later, `computeIfAbsent` sees the entry exists and retu
-returns the *failed* future. The caller gets an exception. This is generally acceptable (caching failure), but strictly speaking, the map entry isn't "invalidated". It's fine.
-
-    *One detail on `computeIfAbsent`*: It requires the mapping function to be non-iterating. Creating a Future is non-iterating.
-
-    *One detail on `shutdown`*: The original code just called `shutdown`. I will improve it to `shutdown` + `awaitTermination`.
-
-10. **Final Review of the Plan**:
-    *   **Bugs**: HashMap thread-safety, Race condition (duplicate processing), Interrupt handling.
-    *   **Fix**: `ConcurrentHashMap.computeIfAbsent`.
-    *   **Tests**: Standard + Concurrent stress test checking object identity of the Future.
-    *   **Trade-offs**: Lock granularity, resource management.
-
-    Let's write it out.
-
-    *Refining the Test for Concurrency*:
-    To prove the race condition is fixed, we can count how many times the "expensive" operation runs.
-    We can use an `AtomicInteger` counter inside the supplier. If `computeIfAbsent` works, the counter should increment exactly once per unique ID, even under heavy concurrency.
-
-    Let's refine the Java 21 aspect. Maybe use `ExecutorService executor = Executors.newThreadPerTaskExecutor()`? No, the original code had a fixed pool of 4. Changing that changes the concurrency semantics (parall
-(parallelism limit). I should respect the original design constraint (pool of 4) but fix the safety.
-
-    **Final Code Structure**:
-    ```java
-    public class TaskProcessor implements AutoCloseable {
-        private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
-        private final ExecutorService executor = Executors.newFixedThreadPool(4);
-
-        public CompletableFuture<String> process(String id) {
-             return cache.computeIfAbsent(id, k -> CompletableFuture.supplyAsync(..., executor));
-        }
-        // ... shutdown logic
-    }
-    ```
-    This looks solid.
-
-    **Double Check `computeIfAbsent` behavior with `CompletableFuture`**:
-    If Thread A calls `computeIfAbsent("X", lambda)`.
-    Thread B calls `computeIfAbsent("X", lambda)`.
-    Thread A executes lambda. Lambda calls `supplyAsync`. `supplyAsync` returns a Future immediately. Thread A puts Future in Map. Returns Future.
-    Thread B checks map. Sees Future. Returns Future.
-    Thread B's lambda is *never* executed.
-    Perfect. This solves the duplicate processing issue.
-
-    **One Edge Case**: `computeIfAbsent` can throw `NullPointerException`. `id` is String, assume non-null based on typical usage, but good to keep in mind. The prompt doesn't specify null handling, so I'll assume 
-valid inputs or throw NPE (standard map behavior).
-
-    **InterruptedException**: `Thread.sleep` throws it. Catching it and wrapping in `RuntimeException` is okay, but inside `CompletableFuture`, uncaught exceptions cause the future to fail. Wrapping it ensures it's
-it's caught by CF machinery? Actually, if `RuntimeException` is thrown, CF captures it. If `InterruptedException` is thrown, it's a checked exception, so `supplyAsync` (which takes `Supplier<String>`) cannot propag
-propagate it directly. It *must* be caught. So the original catch block is necessary syntax-wise.
-
-    **Java 21 features**:
-    Maybe use `ThreadLocalRandom`? Not needed.
-    Maybe use `var`? Good practice.
-    Maybe use `try-with-resources` in tests? Yes.
-
-    Let's generate the response.
-
-    *Self-Correction on `shutdown`*:
-    The original code had `public void shutdown()`.
-    I will keep that method signature for compatibility but improve implementation. I will also implement `AutoCloseable` for best practices.
-
-    *Concurrent Test Logic*:
-    Run 100 threads calling `process("A")`.
-    Verify that only 1 task was actually submitted to the executor (or rather, that we only get 1 result, but since the executor pool is shared, counting submissions is hard without mocking).
-    Better verification: Check that all 100 threads receive the *exact same* `CompletableFuture` instance (reference equality).
-    And verify that the result is correct.
-    Also verify no `ConcurrentModificationException` occurred (which would happen with HashMap).
-
-    Let's go.
-
-    **Structure of the Answer**:
-    1.  **Code Analysis (Bugs)**.
-    2.  **Corrected Implementation**.
-    3.  **JUnit 5 Tests**.
-    4.  **Trade-offs & Explanation**.
-
-    *Wait, one specific Java 21 thing*: `CompletableFuture` doesn't have massive changes in 21, but the ExecutorService creation does. I'll stick to `Executors.newFixedThreadPool` as it's standard and explicit, but
-but maybe add a comment about Virtual Threads. Actually, for a "Senior" response, acknowledging Virtual Threads is a plus. But since the input code specifically created a pool of 4, changing it to Virtual Threads r
-removes the concurrency limit (throttling) the developer explicitly coded. I will stick to the pool but optimize the map.
-
-    Let's refine the "Bugs" section.
-    1.  **HashMap Concurrency Issue**: `HashMap` is not thread-safe. Concurrent writes cause infinite loops during resize or data loss.
-    2.  **Race Condition (Double Processing)**: The `containsKey` check and `put` are not atomic. Two threads can both see the key is missing and both submit a job.
-    3.  **Exception Swallowing/Handling**: `InterruptedException` handling is rough.
-    4.  **Resource Leak**: `ExecutorService` isn't guaranteed to close.
-
-    Ready to write.
-
-    *One detail on the test*: `CompletableFuture` equality. `f1 == f2`.
-    If I call `process("A")` twice sequentially, I get the same object.
-    If I call it concurrently, I must get the same object.
-    I will write a test that spawns threads, collects the futures, and asserts `Set` size is 1.
-
-    *Test 3 (Concurrent)*:
-    Use a `ConcurrentHashMap<String, List<CompletableFuture<String>>>` to collect futures returned for each ID.
-    Spawn threads.
-    Check that for ID "A", all returned futures are the same instance.
-    Check that for ID "B", all returned futures are the same instance (and different from "A").
-    Check that the map didn't crash.
-
-    Okay, proceeding.
-
-    *Note on `Thread.sleep(100)`*: In the corrected code, I will keep it to match behavior, but in a real app, this is I/O.
-
-    *Note on `shutdown`*: I will add `executor.shutdownNow()` logic.
-
-    Final check of the Prompt: "Provide a corrected, production-quality Java 21 implementation."
-    I will use modern Java syntax (var, try-with-resources) and robust concurrency primitives.
-
-    Let's produce the output.
-...done thinking.
-
-### 1. Concurrency Bug Analysis
-
-The provided implementation contains several critical concurrency and resource management issues:
-
-1.  **Non-Thread-Safe `HashMap`**: `java.util.HashMap` is not thread-safe. Concurrent modifications (reading and writing) without external synchronization can lead to infinite loops during resizing, data corruption
-corruption, or `ConcurrentModificationException`.
-2.  **Race Condition (Check-Then-Act)**: The logic `if (cache.containsKey(id))` followed by `cache.put(id, future)` is not atomic.
-    *   *Scenario*: Thread A checks for "ID1" (not found). Thread B checks for "ID1" (not found). Both threads proceed to create and submit tasks.
-    *   *Result*: Duplicate processing. "ID1" will be processed twice, wasting resources and potentially causing inconsistent results.
-3.  **Improper Resource Management**: While a `shutdown` method exists, it is not robust. It lacks `awaitTermination` or `shutdownNow` to handle scenarios where tasks do not complete or the application is forcefull
-forcefully closed. Additionally, `Thread.sleep` inside a `supplyAsync` block blocks a thread from the pool; if not handled correctly, it can lead to thread starvation.
-4.  **Interrupt Handling**: Catching `InterruptedException` and wrapping it in a `RuntimeException` is acceptable for a `CompletableFuture`, but the thread's interrupt status should ideally be restored or handled m
-more gracefully in production code.
-
----
-
-### 2. Corrected Java 21 Implementation
-
-This implementation utilizes `ConcurrentHashMap` for thread safety and `computeIfAbsent` to atomically handle the cache check and population.
-
-```java
-import java.util.concurrent.*;
-import java.util.concurrent.locks.LockSupport;
-
-public class TaskProcessor implements AutoCloseable {
-    // Thread-safe map using ConcurrentHashMap
-    private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
-    
-    // Preserving the fixed pool size as per original design intent
-    private final ExecutorService executor = Executors.newFixedThreadPool(4);
-
-    public CompletableFuture<String> process(String id) {
-        if (id == null) {
-            throw new IllegalArgumentException("ID cannot be null");
-        }
-
-        // computeIfAbsent is atomic. It ensures that the mapping function is 
-        // executed only once per key, preventing duplicate task submission.
-        return cache.computeIfAbsent(id, key -> {
-            return CompletableFuture.supplyAsync(() -> {
-                try {
-                    // Simulated I/O or heavy computation
-                    Thread.sleep(100);
-                    return "Processed: " + key;
-                } catch (InterruptedException e) {
-                    // Restore the interrupted status
-                    Thread.currentThread().interrupt();
-                    throw new RuntimeException("Task interrupted", e);
-                }
-            }, executor);
-        });
-    }
-
-    @Override
-    public void close() throws Exception {
-        shutdown();
-    }
-
-    /**
-     * Shuts down the executor, waiting for tasks to complete.
-     * If they don't complete within the timeout, they are cancelled.
-     */
-    public void shutdown() {
-        executor.shutdown();
-        try {
-            if (!executor.awaitTermination(60, TimeUnit.SECONDS)) {
-                executor.shutdownNow();
-                if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
-                    System.err.println("Executor did not terminate");
-                }
-            }
-        } catch (InterruptedException e) {
-            executor.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
-    }
-}
-```
-
----
-
-### 3. JUnit 5 Tests
-
-These tests validate basic functionality, caching efficiency, and thread safety under concurrent load.
-
-```java
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.*;
-
-class TaskProcessorTest {
-
-    private TaskProcessor processor;
-
-    @BeforeEach
-    void setUp() {
-        processor = new TaskProcessor();
-    }
-
-    @AfterEach
-    void tearDown() {
-        processor.shutdown();
-    }
-
-    @Test
-    void testBasicProcessing() throws ExecutionException, InterruptedException {
-        CompletableFuture<String> future = processor.process("test-id");
-        String result = future.get();
-        assertEquals("Processed: test-id", result);
-    }
-
-    @Test
-    void testCachingSameId() throws Exception {
-        // First call creates the future
-        CompletableFuture<String> future1 = processor.process("cache-test");
-        
-        // Second call should return the EXACT same future instance
-        CompletableFuture<String> future2 = processor.process("cache-test");
-
-        assertSame(future1, future2, "Cache should return the same Future instance for the same ID");
-        assertEquals("Processed: cache-test", future2.get());
-    }
-
-    @Test
-    void testConcurrentSafetyAndIdempotency() throws Exception {
-        int threadCount = 20;
-        ExecutorService testExecutor = Executors.newFixedThreadPool(threadCount);
-        List<Future<?>> futures = new ArrayList<>();
-        
-        // Set to track unique Future instances returned for "concurrent-id"
-        Set<CompletableFuture<String>> uniqueFuturesForId = ConcurrentHashMap.newKeySet();
-
-        // Spawn threads to call process("concurrent-id") concurrently
-        for (int i = 0; i < threadCount; i++) {
-            futures.add(testExecutor.submit(() -> {
-                CompletableFuture<String> future = processor.process("concurrent-id");
-                uniqueFuturesForId.add(future);
-                // Wait for completion to ensure no exceptions
-                future.get();
-            }));
-        }
-
-        // Wait for all test threads
-        for (Future<?> f : futures) {
-            f.get();
-        }
-        testExecutor.shutdown();
-        testExecutor.awaitTermination(10, TimeUnit.SECONDS);
-
-        // Verification: Despite 20 threads, there should only be ONE future instance 
-        // because computeIfAbsent ensures the task is submitted exactly once.
-        assertEquals(1, uniqueFuturesForId.size(), "Only one task should be submitted for the same ID");
-        
-        // Verify result is correct
-        assertEquals("Processed: concurrent-id", uniqueFuturesForId.iterator().next().get());
-    }
-}
-```
-
----
-
-### 4. Trade-offs and Explanation
-
-**1. Atomicity via `computeIfAbsent`**
-*   **Benefit**: Replaced the manual `containsKey` -> `put` check with `ConcurrentHashMap.computeIfAbsent`. This guarantees that the lambda function (which submits the task to the executor) is executed **exactly on
-once** per key, even under heavy contention. This eliminates the race condition that caused duplicate processing.
-*   **Trade-off**: `computeIfAbsent` locks the specific bucket of the map while the mapping function runs. However, since our mapping function simply *creates* a `CompletableFuture` and returns it immediately (with
-(without waiting for the result), the lock is held for a negligible amount of time, avoiding performance bottlenecks.
-
-**2. Thread Safety of `ConcurrentHashMap`**
-*   **Benefit**: Unlike `HashMap`, `ConcurrentHashMap` allows concurrent reads and writes without throwing exceptions or corrupting data. It is optimized for high throughput.
-*   **Trade-off**: Slightly higher memory overhead and complexity compared to `HashMap`, but this is standard for production-grade multi-threaded applications.
-
-**3. Resource Management**
-*   **Benefit**: The implementation implements `AutoCloseable` and improves the `shutdown` method to include `awaitTermination` and `shutdownNow`. This ensures that thread pool resources are not leaked if the appli
-application crashes or is restarted.
-*   **Trade-off**: Adds a bit more boilerplate code, but prevents critical resource leaks (threads/connections) in production environments.
-
-**4. Exception Handling**
-*   **Benefit**: The `InterruptedException` is caught, the interrupt status is restored (`Thread.currentThread().interrupt()`), and the exception is wrapped. This ensures that if the thread pool is shut down while 
-a task is sleeping, the failure is propagated correctly through the `CompletableFuture` rather than being silently swallowed.
-
-**Note on Java 21**: While Java 21 introduces Virtual Threads which are excellent for I/O-bound tasks (replacing the need for a fixed thread pool in some scenarios), this implementation preserves the original desig
-design constraint of a fixed thread pool (size 4) to respect the explicit concurrency limits set by the original author, while strictly fixing the safety and correctness bugs.
-
-total duration:       2m16.281832482s
-load duration:        5.760766438s
-prompt eval count:    275 token(s)
-prompt eval duration: 567.063ms
-prompt eval rate:     484.95 tokens/s
-eval count:           6233 token(s)
-eval duration:        2m9.950988s
-eval rate:            47.96 tokens/s
-
+pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏ 2.0 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  15 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  22 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  36 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  50 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  57 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   0% ▕                                                                                                                                                             ▏  71 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   1% ▕                                                                                                                                                             ▏  85 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   1% ▕                                                                                                                                                             ▏  92 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   1% ▕                                                                                                                                                             ▏ 107 MB/ 16 GB                  pulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 121 MB/ 16 GB  119 MB/s   2m20spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 128 MB/ 16 GB  119 MB/s   2m20spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 141 MB/ 16 GB  119 MB/s   2m20spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 156 MB/ 16 GB  119 MB/s   2m20spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 163 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 177 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 191 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 196 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕█                                                                                                                                                            ▏ 207 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕██                                                                                                                                                           ▏ 219 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕██                                                                                                                                                           ▏ 224 MB/ 16 GB  119 MB/s   2m19spulling manifest 
+pulling 415aad607fc2:   1% ▕██                                                                                                                                                           ▏ 233 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   1% ▕██                                                                                                                                                           ▏ 242 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   1% ▕██                                                                                                                                                           ▏ 246 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 255 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 262 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 266 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 273 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 279 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 282 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 287 MB/ 16 GB  113 MB/s   2m26spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 292 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 295 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 299 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 306 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 309 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕██                                                                                                                                                           ▏ 317 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 325 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 328 MB/ 16 GB   95 MB/s   2m52spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 335 MB/ 16 GB   95 MB/s   2m51spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 341 MB/ 16 GB   95 MB/s   2m51spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 344 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 347 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 351 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 355 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 362 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 370 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 374 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 381 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 388 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 391 MB/ 16 GB   85 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 394 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 398 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 400 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 404 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 412 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   2% ▕███                                                                                                                                                          ▏ 417 MB/ 16 GB   78 MB/s   3m29spulling manifest 
+pulling 415aad607fc2:   3% ▕███                                                                                                                                                          ▏ 428 MB/ 16 GB   78 MB/s   3m28spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 435 MB/ 16 GB   78 MB/s   3m28spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 441 MB/ 16 GB   78 MB/s   3m28spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 451 MB/ 16 GB   78 MB/s   3m28spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 463 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 469 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 482 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 493 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 498 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 510 MB/ 16 GB   76 MB/s   3m32spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 524 MB/ 16 GB   76 MB/s   3m31spulling manifest 
+pulling 415aad607fc2:   3% ▕████                                                                                                                                                         ▏ 531 MB/ 16 GB   76 MB/s   3m31spulling manifest 
+pulling 415aad607fc2:   3% ▕█████                                                                                                                                                        ▏ 545 MB/ 16 GB   76 MB/s   3m31spulling manifest 
+pulling 415aad607fc2:   3% ▕█████                                                                                                                                                        ▏ 559 MB/ 16 GB   76 MB/s   3m31spulling manifest 
+pulling 415aad607fc2:   3% ▕█████                                                                                                                                                        ▏ 566 MB/ 16 GB   76 MB/s   3m31spulling manifest 
+pulling 415aad607fc2:   3% ▕█████                                                                                                                                                        ▏ 578 MB/ 16 GB   81 MB/s   3m19spulling manifest 
+pulling 415aad607fc2:   3% ▕█████                                                                                                                                                        ▏ 587 MB/ 16 GB   81 MB/s   3m19spulling manifest 
+pulling 415aad607fc2:   4% ▕█████                                                                                                                                                        ▏ 593 MB/ 16 GB   81 MB/s   3m19spulling manifest 
+pulling 415aad607fc2:   4% ▕█████                                                                                                                                                        ▏ 604 MB/ 16 GB   81 MB/s   3m19spulling manifest 
+pulling 415aad607fc2:   4% ▕█████                                                                                                                                                        ▏ 616 MB/ 16 GB   81 MB/s   3m19spulling manifest 
+pulling 415aad607fc2:   4% ▕█████                                                                                                                                                        ▏ 626 MB/ 16 GB   81 MB/s   3m18spulling manifest 
+pulling 415aad607fc2:   4% ▕█████                                                                                                                                                        ▏ 639 MB/ 16 GB   81 MB/s   3m18spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 651 MB/ 16 GB   81 MB/s   3m18spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 659 MB/ 16 GB   81 MB/s   3m18spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 674 MB/ 16 GB   81 MB/s   3m18spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 685 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 692 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 705 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 717 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 722 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 730 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 736 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 740 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕██████                                                                                                                                                       ▏ 746 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕███████                                                                                                                                                      ▏ 752 MB/ 16 GB   84 MB/s   3m10spulling manifest 
+pulling 415aad607fc2:   4% ▕███████                                                                                                                                                      ▏ 754 MB/ 16 GB   83 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 763 MB/ 16 GB   83 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 771 MB/ 16 GB   83 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 776 MB/ 16 GB   83 MB/s   3m12spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 785 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 795 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 800 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 807 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 813 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 817 MB/ 16 GB   83 MB/s   3m11spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 828 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 837 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 843 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕███████                                                                                                                                                      ▏ 855 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 865 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 872 MB/ 16 GB   78 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 884 MB/ 16 GB   78 MB/s   3m22spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 895 MB/ 16 GB   78 MB/s   3m22spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 900 MB/ 16 GB   78 MB/s   3m22spulling manifest 
+pulling 415aad607fc2:   5% ▕████████                                                                                                                                                     ▏ 914 MB/ 16 GB   78 MB/s   3m22spulling manifest 
+pulling 415aad607fc2:   6% ▕████████                                                                                                                                                     ▏ 928 MB/ 16 GB   77 MB/s   3m24spulling manifest 
+pulling 415aad607fc2:   6% ▕████████                                                                                                                                                     ▏ 935 MB/ 16 GB   77 MB/s   3m24spulling manifest 
+pulling 415aad607fc2:   6% ▕████████                                                                                                                                                     ▏ 949 MB/ 16 GB   77 MB/s   3m24spulling manifest 
+pulling 415aad607fc2:   6% ▕████████                                                                                                                                                     ▏ 963 MB/ 16 GB   77 MB/s   3m24spulling manifest 
+pulling 415aad607fc2:   6% ▕█████████                                                                                                                                                    ▏ 970 MB/ 16 GB   77 MB/s   3m24spulling manifest 
+pulling 415aad607fc2:   6% ▕█████████                                                                                                                                                    ▏ 984 MB/ 16 GB   77 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   6% ▕█████████                                                                                                                                                    ▏ 997 MB/ 16 GB   77 MB/s   3m23spulling manifest 
+pulling 415aad607fc2:   6% ▕█████████                                                                                                                                                    ▏ 1.0 GB/ 16 GB   77 MB/s   3m23s^C
 === Ollama loaded models ===
-NAME           ID              SIZE     PROCESSOR    CONTEXT    RUNNER      UNTIL   
-qwen3.6:27b    bcbdbd4bcf86    24 GB    100% GPU     131072     llamacpp    Forever    
+NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL 
