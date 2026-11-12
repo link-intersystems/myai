@@ -80,3 +80,13 @@ A token written into the file is stored in plain text, so keep the file private
 (`chmod 600 ~/.myai/sbx-claude.conf`), or use `${NAME}` to take it from the environment.
 
 The sandbox's firewall must allow the server's host: `sbx policy allow network <host>`.
+
+## User CLAUDE.md and agents
+
+The sandbox has its own `~/.claude`, so `sbx-claude run` copies the host's `~/.claude/CLAUDE.md`
+and `~/.claude/agents/` (under `CLAUDE_CONFIG_DIR` if set), if any, to `.sandbox/config/claude/` on
+every start. `CLAUDE.md` is appended to Claude's system prompt (`--append-system-prompt`, with the file's text; the `-file` variant works only with `-p`), and
+the agents are loaded as the local plugin `user` (`--plugin-dir`), so an agent `reviewer` is named
+`user:reviewer`. The host's `~/.claude/rules/` is copied too and loaded through `--add-dir` (with
+`CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`). `sbx-opencode run` does the same with
+`~/.config/opencode/AGENTS.md`, `agents/` (or `agent/`) and `rules/` (added to `instructions`), copied to `.sandbox/config/opencode/` and passed as `OPENCODE_CONFIG_DIR`.

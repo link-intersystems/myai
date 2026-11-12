@@ -36,6 +36,10 @@
 # and an optional Host native section may set its other keys. Only the default MCP file
 # may be missing; Claude then starts without MCP servers.
 #
+# The user's ~/.claude/CLAUDE.md and ~/.claude/agents ($env:CLAUDE_CONFIG_DIR if set), if any,
+# are copied to .sandbox/config/claude: CLAUDE.md is appended to Claude's system prompt,
+# and the agents are loaded as the plugin user, so they are named user:NAME.
+#
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login.ps1 finds it by that name.
 [CmdletBinding(PositionalBinding = $false)]
@@ -336,6 +340,44 @@ function Invoke-Run {
     }
     Write-Host "MCP configuration: $(Select-Value $sourceMcp 'none')"
 
+    # Copy the user's CLAUDE.md and agents, if any, into the mounted workspace: CLAUDE.md is
+    # appended to the system prompt, the agents are loaded as the plugin user (user:NAME).
+    $userClaude = Select-Value $env:CLAUDE_CONFIG_DIR (Join-Path $HOME ".claude")
+    $claudeDirectory = Join-Path $resolvedPath ".sandbox/config/claude"
+    if (Test-Path -LiteralPath $claudeDirectory) {
+        Remove-Item -LiteralPath $claudeDirectory -Recurse -Force -ErrorAction Stop
+    }
+    $userClaudeMd = Join-Path $userClaude "CLAUDE.md"
+    $hasUserClaudeMd = Test-Path -LiteralPath $userClaudeMd -PathType Leaf
+    if ($hasUserClaudeMd) {
+        New-Item -ItemType Directory -Path $claudeDirectory -Force | Out-Null
+        Copy-Item -LiteralPath $userClaudeMd -Destination (Join-Path $claudeDirectory "CLAUDE.md") -Force -ErrorAction Stop
+        # CLAUDE.md links to the other Markdown files next to it: copy them too.
+        Get-ChildItem -LiteralPath $userClaude -Filter *.md -File | Copy-Item -Destination $claudeDirectory -Force -ErrorAction Stop
+    }
+    $userAgents = Join-Path $userClaude "agents"
+    $hasUserAgents = Test-Path -LiteralPath $userAgents -PathType Container
+    if ($hasUserAgents) {
+        $pluginDirectory = Join-Path $claudeDirectory "plugin"
+        $manifestDirectory = Join-Path $pluginDirectory ".claude-plugin"
+        New-Item -ItemType Directory -Path $manifestDirectory -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $manifestDirectory "plugin.json") -Value '{"name":"user"}' -Encoding ascii
+        Copy-Item -LiteralPath $userAgents -Destination (Join-Path $pluginDirectory "agents") -Recurse -Force -ErrorAction Stop
+    }
+    $userRules = Join-Path $userClaude "rules"
+    $hasUserRules = Test-Path -LiteralPath $userRules -PathType Container
+    if ($hasUserRules) {
+        # Claude loads .claude/rules of a directory added with --add-dir (see the env below).
+        $rulesHome = Join-Path $claudeDirectory "rules-home/.claude"
+        New-Item -ItemType Directory -Path $rulesHome -Force | Out-Null
+        Copy-Item -LiteralPath $userRules -Destination (Join-Path $rulesHome "rules") -Recurse -Force -ErrorAction Stop
+        # The rules link to Markdown files next to ~/.claude/rules (../NAME.md).
+        Get-ChildItem -LiteralPath $userClaude -Filter *.md -File | Copy-Item -Destination $rulesHome -Force -ErrorAction Stop
+    }
+    Write-Host "User CLAUDE.md:    $(if ($hasUserClaudeMd) { $userClaudeMd } else { 'none' })"
+    Write-Host "User agents:       $(if ($hasUserAgents) { $userAgents } else { 'none' })"
+    Write-Host "User rules:        $(if ($hasUserRules) { $userRules } else { 'none' })"
+
     $sbxArgs = @("run", "--name", $sandboxName)
     if (-not $sandboxExists) {
         foreach ($kit in $kitDirectories) {
@@ -352,6 +394,9 @@ function Invoke-Run {
             "-e", "ANTHROPIC_BASE_URL=$MyaiBaseUrl"
             "-e", "ANTHROPIC_AUTH_TOKEN=$apiToken"
         )
+    }
+    if ($hasUserRules) {
+        $sbxArgs += @("-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
     }
 
     $sbxArgs += @(
@@ -371,6 +416,18 @@ function Invoke-Run {
     }
     if ($sourceMcp) {
         $sbxArgs += @("--mcp-config", ".sandbox/config/mcp.json")
+    }
+    if ($hasUserClaudeMd) {
+        # --append-system-prompt-file works only with -p, so pass the text itself.
+        # Its relative links (./NAME.md) would point into the project, so make them point to the copies.
+        $claudeMdText = (Get-Content -LiteralPath (Join-Path $claudeDirectory "CLAUDE.md") -Raw).Replace('](./', '](.sandbox/config/claude/')
+        $sbxArgs += @("--append-system-prompt", $claudeMdText)
+    }
+    if ($hasUserAgents) {
+        $sbxArgs += @("--plugin-dir", ".sandbox/config/claude/plugin")
+    }
+    if ($hasUserRules) {
+        $sbxArgs += @("--add-dir", ".sandbox/config/claude/rules-home")
     }
 
     Push-Location $resolvedPath

@@ -41,6 +41,10 @@
 # The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers. Only
 # the default MCP file may be missing; OpenCode then starts without MCP servers.
 #
+# The user's AGENTS.md, agents (agents/ or agent/) and rules/ in ~/.config/opencode
+# ($env:XDG_CONFIG_HOME/opencode if set), if any, are copied to .sandbox/config/opencode,
+# which OpenCode reads as OPENCODE_CONFIG_DIR; the rules are added to its instructions.
+#
 # The sandbox is named opencode-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-opencode-login.ps1 finds it by that name.
 [CmdletBinding(PositionalBinding = $false)]
@@ -359,6 +363,34 @@ function Invoke-Run {
         $opencodeConfig | Add-Member -NotePropertyName provider -NotePropertyValue $provider -Force
         $opencodeModel = "myai/$opencodeModel"
     }
+    # Copy the user's AGENTS.md, agents and rules, if any, into the mounted workspace as OpenCode's
+    # OPENCODE_CONFIG_DIR.
+    $userOpencode = Join-Path (Select-Value $env:XDG_CONFIG_HOME (Join-Path $HOME ".config")) "opencode"
+    $opencodeDirectory = Join-Path $resolvedPath ".sandbox/config/opencode"
+    if (Test-Path -LiteralPath $opencodeDirectory) {
+        Remove-Item -LiteralPath $opencodeDirectory -Recurse -Force -ErrorAction Stop
+    }
+    $userFiles = @()
+    # AGENTS.md and the rules link to the other Markdown files next to them, so copy those too.
+    foreach ($markdown in Get-ChildItem -LiteralPath $userOpencode -Filter *.md -File -ErrorAction SilentlyContinue) {
+        New-Item -ItemType Directory -Path $opencodeDirectory -Force | Out-Null
+        Copy-Item -LiteralPath $markdown.FullName -Destination $opencodeDirectory -Force -ErrorAction Stop
+    }
+    foreach ($entry in 'AGENTS.md', 'agents', 'agent', 'rules') {
+        $source = Join-Path $userOpencode $entry
+        if (-not (Test-Path -LiteralPath $source)) {
+            continue
+        }
+        New-Item -ItemType Directory -Path $opencodeDirectory -Force | Out-Null
+        Copy-Item -LiteralPath $source -Destination (Join-Path $opencodeDirectory $entry) -Recurse -Force -ErrorAction Stop
+        $userFiles += $source
+    }
+    Write-Host "User files:        $(if ($userFiles) { $userFiles -join ' ' } else { 'none' })"
+
+    if (Test-Path -LiteralPath (Join-Path $opencodeDirectory "rules") -PathType Container) {
+        $opencodeConfig | Add-Member -NotePropertyName instructions -NotePropertyValue @(".sandbox/config/opencode/rules/**/*.md") -Force
+    }
+
     $configDirectory = Join-Path $resolvedPath ".sandbox/config"
     New-Item -ItemType Directory -Path $configDirectory -Force | Out-Null
     # UTF-8 without BOM, which Windows PowerShell's Set-Content -Encoding UTF8 would write.
@@ -381,6 +413,9 @@ function Invoke-Run {
                 $sbxArgs += @("-e", "$name=$value")
             }
         }
+    }
+    if ($userFiles) {
+        $sbxArgs += @("-e", "OPENCODE_CONFIG_DIR=.sandbox/config/opencode")
     }
 
     $sbxArgs += @(

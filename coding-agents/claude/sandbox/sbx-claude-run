@@ -37,6 +37,10 @@
 # and an optional Host native section may set its other keys. Only the default MCP file
 # may be missing; Claude then starts without MCP servers.
 #
+# The user's ~/.claude/CLAUDE.md, ~/.claude/agents and ~/.claude/rules ($CLAUDE_CONFIG_DIR if set), if any,
+# are copied to .sandbox/config/claude: CLAUDE.md is appended to Claude's system prompt,
+# the agents are loaded as the plugin user (user:NAME), and the rules as those of an added directory.
+#
 # The sandbox is named claude-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-claude-login finds it by that name.
 set -euo pipefail
@@ -322,6 +326,43 @@ main() {
   fi
   echo "MCP configuration: ${source_mcp:-none}"
 
+  # Copy the user's CLAUDE.md and agents, if any, into the mounted workspace: CLAUDE.md is
+  # appended to the system prompt, the agents are loaded as the plugin user (user:NAME).
+  local user_claude="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+  local claude_directory="$resolved_path/.sandbox/config/claude"
+  rm -rf "$claude_directory"
+  local user_claude_md=false user_agents=false user_rules=false
+  if [ -f "$user_claude/CLAUDE.md" ]; then
+    mkdir -p "$claude_directory"
+    cp -fL "$user_claude/CLAUDE.md" "$claude_directory/CLAUDE.md"
+    # CLAUDE.md links to the other Markdown files next to it: copy them too.
+    local md_file
+    for md_file in "$user_claude"/*.md; do
+      [ -f "$md_file" ] && cp -fL "$md_file" "$claude_directory/"
+    done
+    user_claude_md=true
+  fi
+  if [ -d "$user_claude/agents" ]; then
+    mkdir -p "$claude_directory/plugin/.claude-plugin"
+    printf '%s\n' '{"name":"user"}' >"$claude_directory/plugin/.claude-plugin/plugin.json"
+    cp -rL "$user_claude/agents" "$claude_directory/plugin/agents"
+    user_agents=true
+  fi
+  if [ -d "$user_claude/rules" ]; then
+    # Claude loads .claude/rules of a directory added with --add-dir (see the env below).
+    mkdir -p "$claude_directory/rules-home/.claude"
+    cp -rL "$user_claude/rules" "$claude_directory/rules-home/.claude/rules"
+    # The rules link to Markdown files next to ~/.claude/rules (../NAME.md).
+    local rules_md
+    for rules_md in "$user_claude"/*.md; do
+      [ -f "$rules_md" ] && cp -fL "$rules_md" "$claude_directory/rules-home/.claude/"
+    done
+    user_rules=true
+  fi
+  echo "User CLAUDE.md:    $($user_claude_md && echo "$user_claude/CLAUDE.md" || echo none)"
+  echo "User agents:       $($user_agents && echo "$user_claude/agents" || echo none)"
+  echo "User rules:        $($user_rules && echo "$user_claude/rules" || echo none)"
+
   local sbx_args=(run --name "$sandbox_name")
   if ! $sandbox_exists; then
     for kit in "${kit_directories[@]}"; do
@@ -338,6 +379,9 @@ main() {
     )
   fi
 
+  if $user_rules; then
+    sbx_args+=(-e "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
+  fi
   sbx_args+=(
     -e "API_TOKEN=$api_token"
     -e "ENABLE_TOOL_SEARCH=true"
@@ -355,6 +399,20 @@ main() {
   fi
   if [ -n "$source_mcp" ]; then
     sbx_args+=(--mcp-config .sandbox/config/mcp.json)
+  fi
+  if $user_claude_md; then
+    # --append-system-prompt-file works only with -p, so pass the text itself.
+    # Its relative links (./NAME.md) would point into the project, so make them point to the copies.
+    local claude_md_text
+    claude_md_text="$(<"$claude_directory/CLAUDE.md")"
+    claude_md_text="${claude_md_text//](.\//](.sandbox/config/claude/}"
+    sbx_args+=(--append-system-prompt "$claude_md_text")
+  fi
+  if $user_agents; then
+    sbx_args+=(--plugin-dir .sandbox/config/claude/plugin)
+  fi
+  if $user_rules; then
+    sbx_args+=(--add-dir .sandbox/config/claude/rules-home)
   fi
 
   cd "$resolved_path"

@@ -42,6 +42,10 @@
 # The MCP file is in OpenCode's format ({"mcp": {...}}), not Claude's mcpServers. Only
 # the default MCP file may be missing; OpenCode then starts without MCP servers.
 #
+# The user's AGENTS.md, agents (agents/ or agent/) and rules/ in ~/.config/opencode
+# ($XDG_CONFIG_HOME/opencode if set), if any, are copied to .sandbox/config/opencode,
+# which OpenCode reads as OPENCODE_CONFIG_DIR; the rules are added to its instructions.
+#
 # The sandbox is named opencode-<lowercased directory name>-<first 8 hex digits of
 # the SHA-256 of the lowercased path>; sbx-opencode-login finds it by that name.
 set -euo pipefail
@@ -345,6 +349,32 @@ main() {
     # Insert the provider as the first key of the configuration's object.
     opencode_config="${opencode_config%%\{*}{$provider,${opencode_config#*\{}"
   fi
+  # Copy the user's AGENTS.md, agents and rules, if any, into the mounted workspace as OpenCode's
+  # OPENCODE_CONFIG_DIR.
+  local user_opencode="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+  local opencode_directory="$resolved_path/.sandbox/config/opencode"
+  rm -rf "$opencode_directory"
+  local user_files=() entry
+  # AGENTS.md and the rules link to the other Markdown files next to them, so copy those too.
+  for entry in "$user_opencode"/*.md; do
+    [ -f "$entry" ] || continue
+    mkdir -p "$opencode_directory"
+    cp -fL "$entry" "$opencode_directory/"
+  done
+  for entry in AGENTS.md agents agent rules; do
+    [ -e "$user_opencode/$entry" ] || continue
+    mkdir -p "$opencode_directory"
+    cp -rL "$user_opencode/$entry" "$opencode_directory/$entry"
+    user_files+=("$user_opencode/$entry")
+  done
+  echo "User files:        ${user_files[*]:-none}"
+
+  if [ -d "$opencode_directory/rules" ]; then
+    # Load every rule file as an instruction, inserted as the first key of the configuration.
+    local instructions='"instructions":[".sandbox/config/opencode/rules/**/*.md"]'
+    opencode_config="${opencode_config%%\{*}{$instructions,${opencode_config#*\{}"
+  fi
+
   local config_directory="$resolved_path/.sandbox/config"
   mkdir -p "$config_directory"
   printf '%s\n' "$opencode_config" >"$config_directory/opencode.json"
@@ -361,6 +391,9 @@ main() {
   if $native; then
     [ -z "${ANTHROPIC_API_KEY:-}" ] || sbx_args+=(-e "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
     [ -z "${OPENAI_API_KEY:-}" ] || sbx_args+=(-e "OPENAI_API_KEY=$OPENAI_API_KEY")
+  fi
+  if [ ${#user_files[@]} -gt 0 ]; then
+    sbx_args+=(-e "OPENCODE_CONFIG_DIR=.sandbox/config/opencode")
   fi
 
   sbx_args+=(
