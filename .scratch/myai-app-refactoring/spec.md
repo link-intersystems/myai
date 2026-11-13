@@ -23,7 +23,7 @@ Replace the hand-maintained stack (flat `server/myai-app`, separate `server/rout
 
 Each step leaves a working system. Issues go to `issues/NN-<slug>.md`.
 
-1. **Module skeleton**: set up the new app in `server/myai/` with its hexagonal Gradle modules, empty but building, separate from the untouched old app in `server/myai-app/`; useful old code is ported in the steps that need it.
+1. **Module skeleton**: set up the new app in `server/app/` with its hexagonal Gradle modules, empty but building, separate from the untouched old app in `server/myai-app/`; useful old code is ported in the steps that need it.
 2. **Plugin API and loader**: `plugin-api` module; loading JARs from the plugin directory, API version check, first-start seeding, `.automatic-update` (`+` entries), plugin static assets.
 3. **LLM devices**: discover GPUs (identified by slot, discrete and integrated, marked as such) and the CPU; missing devices.
 4. **LLM service catalog**: persistent LLM services (type, name, plugin settings, secrets stored separately, device assignment); UI shell that hosts plugin settings fragments via the core's Thymeleaf; unknown-type LLM services.

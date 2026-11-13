@@ -1,0 +1,19 @@
+pluginManagement {
+    includeBuild("build-logic")
+}
+
+rootProject.name = "myai"
+
+listOf(
+    "domain",
+    "port/in",
+    "port/out",
+    "application",
+    "plugin-api",
+    "adapter/in/web",
+    "boot",
+).forEach { path ->
+    val name = "myai-" + path.replace('/', '-')
+    include(name)
+    project(":$name").projectDir = file(path)
+}
