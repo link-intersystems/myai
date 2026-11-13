@@ -1,0 +1,65 @@
+package com.linkintersystems.myai.adapter.web;
+
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.port.in.service.ConflictResolution;
+import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
+import com.linkintersystems.myai.port.in.service.LlmServiceCannotStartException;
+import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
+import com.linkintersystems.myai.port.in.service.StartOutcome;
+import java.util.Objects;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+@Controller
+public final class LlmServiceLifecycleController {
+
+    private final LlmServiceLifecyclePort lifecycle;
+    private final EditLlmServicePort edit;
+
+    public LlmServiceLifecycleController(LlmServiceLifecyclePort lifecycle, EditLlmServicePort edit) {
+        this.lifecycle = Objects.requireNonNull(lifecycle, "lifecycle");
+        this.edit = Objects.requireNonNull(edit, "edit");
+    }
+
+    @PostMapping("/services/{id}/start")
+    public String start(@PathVariable String id, @RequestParam(defaultValue = "ASK") ConflictResolution resolution,
+            Model model) {
+        LlmServiceId serviceId = new LlmServiceId(id);
+        try {
+            StartOutcome outcome = lifecycle.start(serviceId, resolution);
+            return switch (outcome) {
+                case StartOutcome.Started started -> "redirect:/services/" + id;
+                case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict, model);
+            };
+        } catch (LlmServiceCannotStartException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
+        }
+    }
+
+    @PostMapping("/services/{id}/stop")
+    public String stop(@PathVariable String id) {
+        lifecycle.stop(new LlmServiceId(id));
+        return "redirect:/services/" + id;
+    }
+
+    @PostMapping("/services/{id}/restart")
+    public String restart(@PathVariable String id) {
+        try {
+            lifecycle.restart(new LlmServiceId(id));
+            return "redirect:/services/" + id;
+        } catch (LlmServiceCannotStartException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
+        }
+    }
+
+    private String conflictPage(LlmServiceId id, StartOutcome.DeviceConflict conflict, Model model) {
+        model.addAttribute("service", edit.editor(id));
+        model.addAttribute("running", conflict.running());
+        return "service-conflict";
+    }
+}

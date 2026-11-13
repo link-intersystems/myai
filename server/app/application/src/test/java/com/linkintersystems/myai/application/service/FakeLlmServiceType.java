@@ -3,7 +3,8 @@ package com.linkintersystems.myai.application.service;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
-import com.linkintersystems.myai.plugin.api.LlmServiceType;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -12,7 +13,7 @@ import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.Map;
 
-final class FakeLlmServiceType implements LlmServiceType, SettingsPage<LlmServiceConfig> {
+final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig> {
 
     @Override
     public TypeId id() {
@@ -51,5 +52,14 @@ final class FakeLlmServiceType implements LlmServiceType, SettingsPage<LlmServic
         Settings settings = subject.settings().with("context", contextSize);
         String token = form.first("token").orElse("");
         return new SubmitResult.Saved(token.isEmpty() ? settings : settings.withSecret("token", new Secret(token)));
+    }
+
+    @Override
+    public ContainerSpec containerSpec(LlmServiceConfig config) {
+        ContainerSpec.Builder spec = new ContainerSpec.Builder("fake/llm:1", 8000)
+                .environment("CONTEXT", config.settings().get("context").orElse(""));
+        config.settings().secret("token").ifPresent(token -> spec.environment("TOKEN", token.reveal()));
+        config.devices().forEach(device -> device.deviceNodes().forEach(spec::deviceNode));
+        return spec.build();
     }
 }

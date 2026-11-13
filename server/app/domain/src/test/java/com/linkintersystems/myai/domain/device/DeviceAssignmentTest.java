@@ -27,6 +27,15 @@ class DeviceAssignmentTest {
     }
 
     @Test
+    void namesTheDevicesTwoAssignmentsShare() {
+        DeviceAssignment both = new DeviceAssignment(Set.of(gpu0.id(), gpu1.id(), LlmDeviceId.CPU));
+
+        assertThat(both.sharedWith(new DeviceAssignment(Set.of(gpu1.id(), LlmDeviceId.CPU))))
+                .containsExactly(gpu1.id(), LlmDeviceId.CPU);
+        assertThat(new DeviceAssignment(Set.of(gpu0.id())).sharedWith(new DeviceAssignment(Set.of(gpu1.id())))).isEmpty();
+    }
+
+    @Test
     void rejectsAGpuIdForTheCpuKind() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new LlmDevice(LlmDeviceId.CPU, LlmDeviceKind.DISCRETE_GPU, "x", List.of()));

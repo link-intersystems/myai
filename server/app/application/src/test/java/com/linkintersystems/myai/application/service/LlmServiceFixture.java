@@ -14,6 +14,8 @@ import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
@@ -21,6 +23,8 @@ import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 final class LlmServiceFixture {
 
@@ -28,6 +32,7 @@ final class LlmServiceFixture {
 
     final LlmServiceRepositoryPortMock repository = new LlmServiceRepositoryPortMock();
     final SecretStorePortMock secrets = new SecretStorePortMock();
+    final ContainerRuntimePortMock runtime = new ContainerRuntimePortMock();
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
     final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
@@ -64,15 +69,25 @@ final class LlmServiceFixture {
     }
 
     EditLlmServicePortImplementor edit() {
-        return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock());
+        return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
+                runtime);
     }
 
     ListLlmServicesPortImplementor list() {
-        return new ListLlmServicesPortImplementor(repository, types, devices);
+        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime);
     }
 
     RemoveLlmServicePortImplementor remove() {
-        return new RemoveLlmServicePortImplementor(repository, secrets);
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime);
+    }
+
+    LlmServiceLifecyclePortImplementor lifecycle() {
+        return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime);
+    }
+
+    void assign(LlmServiceId id, LlmDeviceId... assigned) {
+        edit().submit(id, new LlmServiceChanges(repository.find(id).orElseThrow().name(), Set.of(assigned),
+                Map.of("context", List.of(repository.find(id).orElseThrow().settings().get("context")))));
     }
 
     LlmServiceId createService(String name) {
@@ -80,6 +95,6 @@ final class LlmServiceFixture {
     }
 
     private LlmDevice device(String slot, LlmDeviceKind kind) {
-        return new LlmDevice(new LlmDeviceId(slot), kind, "R9700", List.of());
+        return new LlmDevice(new LlmDeviceId(slot), kind, "R9700", List.of("/dev/dri/renderD" + slot.substring(6, 7)));
     }
 }

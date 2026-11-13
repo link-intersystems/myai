@@ -7,13 +7,14 @@ import java.util.Objects;
 import java.util.Optional;
 
 public record LlmServiceSummary(LlmServiceId id, LlmServiceName name, LlmServiceTypeId type,
-        Optional<String> typeDisplayName, boolean missingDevices) {
+        Optional<String> typeDisplayName, boolean missingDevices, LlmServiceStatus status) {
 
     public LlmServiceSummary {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(typeDisplayName, "typeDisplayName");
+        Objects.requireNonNull(status, "status");
     }
 
     public boolean isUnknownType() {

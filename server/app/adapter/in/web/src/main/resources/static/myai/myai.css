@@ -11,3 +11,7 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .muted { color: var(--muted); }
 .error, .warning { color: var(--warn); }
 .saved { color: var(--accent); }
+.lifecycle { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.lifecycle form, .lifecycle p { margin: 0; }
+.running { color: var(--accent); }
+.logs { max-height: 360px; overflow: auto; padding: 8px; border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; }

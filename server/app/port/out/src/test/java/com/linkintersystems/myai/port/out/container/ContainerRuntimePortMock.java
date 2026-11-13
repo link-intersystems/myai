@@ -1,0 +1,92 @@
+package com.linkintersystems.myai.port.out.container;
+
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
+
+public class ContainerRuntimePortMock implements ContainerRuntimePort {
+
+    private final Map<String, ManagedContainer> containers = new LinkedHashMap<>();
+    private final Map<String, ContainerSpec> specs = new LinkedHashMap<>();
+    private final List<String> logs = new ArrayList<>();
+    private int created;
+
+    @Override
+    public synchronized List<ManagedContainer> containers() {
+        return List.copyOf(containers.values());
+    }
+
+    @Override
+    public synchronized ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec) {
+        if (containers.values().stream().anyMatch(container -> container.service().equals(service))) {
+            throw new IllegalStateException("A container for " + service + " exists");
+        }
+        ManagedContainer container = new ManagedContainer("c" + ++created, service, fingerprint, spec.stopTimeout(),
+                ContainerState.STOPPED);
+        containers.put(container.containerId(), container);
+        specs.put(container.containerId(), spec);
+        return container;
+    }
+
+    @Override
+    public synchronized void start(ManagedContainer container) {
+        replace(container, ContainerState.RUNNING);
+    }
+
+    @Override
+    public synchronized void stop(ManagedContainer container) {
+        replace(container, ContainerState.STOPPED);
+    }
+
+    @Override
+    public synchronized void remove(ManagedContainer container) {
+        containers.remove(existing(container).containerId());
+        specs.remove(container.containerId());
+    }
+
+    @Override
+    public void followLogs(ManagedContainer container, int tail, Predicate<String> lines) {
+        existing(container);
+        List<String> all = List.copyOf(logs);
+        for (String line : all.subList(Math.max(0, all.size() - tail), all.size())) {
+            if (!lines.test(line)) {
+                return;
+            }
+        }
+    }
+
+    public synchronized Optional<ManagedContainer> containerOf(LlmServiceId service) {
+        return containers.values().stream().filter(container -> container.service().equals(service)).findFirst();
+    }
+
+    public synchronized ContainerSpec specOf(ManagedContainer container) {
+        return specs.get(container.containerId());
+    }
+
+    public synchronized int createdContainers() {
+        return created;
+    }
+
+    public synchronized void putLog(String line) {
+        logs.add(line);
+    }
+
+    private void replace(ManagedContainer container, ContainerState state) {
+        ManagedContainer existing = existing(container);
+        containers.put(existing.containerId(), new ManagedContainer(existing.containerId(), existing.service(),
+                existing.fingerprint(), existing.stopTimeout(), state));
+    }
+
+    private ManagedContainer existing(ManagedContainer container) {
+        ManagedContainer existing = containers.get(container.containerId());
+        if (existing == null) {
+            throw new IllegalStateException("No container " + container.containerId());
+        }
+        return existing;
+    }
+}

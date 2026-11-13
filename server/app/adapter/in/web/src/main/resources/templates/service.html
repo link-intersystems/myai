@@ -9,6 +9,18 @@
     <p class="muted" th:text="${service.typeDisplayName()}">type</p>
     <p class="saved" th:if="${param.saved}">Saved.</p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
+    <section th:if="${service.status().isManaged()}" class="lifecycle">
+        <p>State: <span th:replace="~{service-state :: state(${service.status()})}"></span></p>
+        <form method="post" th:unless="${service.status().isRunning()}" th:action="@{/services/{id}/start(id=${service.id().value()})}">
+            <button type="submit">Start</button>
+        </form>
+        <form method="post" th:if="${service.status().isRunning()}" th:action="@{/services/{id}/restart(id=${service.id().value()})}">
+            <button type="submit">Restart</button>
+        </form>
+        <form method="post" th:if="${service.status().isRunning()}" th:action="@{/services/{id}/stop(id=${service.id().value()})}">
+            <button type="submit">Stop</button>
+        </form>
+    </section>
     <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
         <fieldset>
             <legend>General</legend>
@@ -31,6 +43,22 @@
         </fieldset>
         <button type="submit">Save</button>
     </form>
+    <section th:if="${service.status().isManaged()}">
+        <h3>Logs</h3>
+        <pre class="logs" id="logs" th:data-source="@{/services/{id}/logs(id=${service.id().value()})}"></pre>
+        <script>
+            (() => {
+                const logs = document.getElementById('logs');
+                const source = new EventSource(logs.dataset.source);
+                source.onmessage = event => {
+                    const atBottom = logs.scrollTop + logs.clientHeight >= logs.scrollHeight - 4;
+                    logs.append(event.data + '\n');
+                    if (atBottom) logs.scrollTop = logs.scrollHeight;
+                };
+                source.onerror = () => source.close();
+            })();
+        </script>
+    </section>
 </main>
 </body>
 </html>

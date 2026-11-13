@@ -1,0 +1,21 @@
+package com.linkintersystems.myai.port.out.container;
+
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import java.util.List;
+import java.util.function.Predicate;
+
+public interface ContainerRuntimePort {
+
+    List<ManagedContainer> containers();
+
+    ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec);
+
+    void start(ManagedContainer container);
+
+    void stop(ManagedContainer container);
+
+    void remove(ManagedContainer container);
+
+    void followLogs(ManagedContainer container, int tail, Predicate<String> lines);
+}

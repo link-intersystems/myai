@@ -20,6 +20,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceEditor;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -38,14 +39,17 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final LlmServiceTypes types;
     private final ListLlmDevicesPort devices;
     private final TemplateRenderingPort renderer;
+    private final ContainerRuntimePort runtime;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
-            LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer) {
+            LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
+            ContainerRuntimePort runtime) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
     }
 
     @Override
@@ -93,9 +97,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private LlmServiceConfig config(LlmService service, List<LlmDevice> found) {
-        Settings settings = new Settings(service.settings(), new ServiceSecrets().redacted(secrets.secretsOf(service.id())));
-        return new LlmServiceConfig(service.id().value(), service.name().value(), settings,
-                new PluginDevices().assigned(service.devices(), found));
+        return new LlmServiceConfigs(secrets).forPage(service, found);
     }
 
     private EditOutcome save(LlmService changed, Settings saved) {
@@ -105,8 +107,11 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
+        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets));
+        LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
-                deviceChoices(service.devices(), found), settings.value());
+                deviceChoices(service.devices(), found), settings.value(),
+                statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found));
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {

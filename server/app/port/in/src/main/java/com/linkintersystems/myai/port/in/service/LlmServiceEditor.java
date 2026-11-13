@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String typeDisplayName, List<DeviceChoice> devices,
-        String settingsHtml) {
+        String settingsHtml, LlmServiceStatus status) {
 
     public LlmServiceEditor {
         Objects.requireNonNull(id, "id");
@@ -14,5 +14,6 @@ public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String type
         Objects.requireNonNull(typeDisplayName, "typeDisplayName");
         devices = List.copyOf(Objects.requireNonNull(devices, "devices"));
         Objects.requireNonNull(settingsHtml, "settingsHtml");
+        Objects.requireNonNull(status, "status");
     }
 }

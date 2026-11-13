@@ -1,0 +1,193 @@
+package com.linkintersystems.myai.adapter.docker;
+
+import com.github.dockerjava.api.DockerClient;
+import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.exception.DockerException;
+import com.github.dockerjava.api.exception.NotFoundException;
+import com.github.dockerjava.api.model.AccessMode;
+import com.github.dockerjava.api.model.Bind;
+import com.github.dockerjava.api.model.Container;
+import com.github.dockerjava.api.model.Device;
+import com.github.dockerjava.api.model.Frame;
+import com.github.dockerjava.api.model.HostConfig;
+import com.github.dockerjava.api.model.Ulimit;
+import com.github.dockerjava.api.model.Volume;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.ContainerVolume;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
+
+public final class DockerContainerRuntimePortImplementor implements ContainerRuntimePort, AutoCloseable {
+
+    private static final String NAME_PREFIX = "myai-";
+    private static final String RUNNING = "running";
+
+    private final DockerClient docker;
+    private final String network;
+
+    public DockerContainerRuntimePortImplementor(String dockerHost, String network) {
+        this.docker = new DockerClients().connect(Objects.requireNonNull(dockerHost, "dockerHost"));
+        this.network = Objects.requireNonNull(network, "network");
+    }
+
+    @Override
+    public List<ManagedContainer> containers() {
+        return docker(() -> docker.listContainersCmd().withShowAll(true)
+                .withLabelFilter(Map.of(ContainerLabels.MANAGED, "true")).exec().stream()
+                .flatMap(container -> managed(container).stream())
+                .toList());
+    }
+
+    @Override
+    public ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec) {
+        return docker(() -> {
+            ensureImage(spec.image());
+            String id = createCommand(service, fingerprint, spec).exec().getId();
+            return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec.stopTimeout()), false)
+                    .orElseThrow();
+        });
+    }
+
+    @Override
+    public void start(ManagedContainer container) {
+        docker(() -> docker.startContainerCmd(container.containerId()).exec());
+    }
+
+    @Override
+    public void stop(ManagedContainer container) {
+        docker(() -> docker.stopContainerCmd(container.containerId())
+                .withTimeout(Math.toIntExact(container.stopTimeout().toSeconds())).exec());
+    }
+
+    @Override
+    public void remove(ManagedContainer container) {
+        docker(() -> docker.removeContainerCmd(container.containerId()).exec());
+    }
+
+    @Override
+    public void followLogs(ManagedContainer container, int tail, Predicate<String> lines) {
+        docker(() -> {
+            try (LogLines callback = new LogLines(lines)) {
+                docker.logContainerCmd(container.containerId()).withStdOut(true).withStdErr(true)
+                        .withFollowStream(true).withTail(tail).exec(callback).awaitCompletion();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (IOException e) {
+                throw new ContainerRuntimeException("Cannot close the log stream", e);
+            }
+        });
+    }
+
+    @Override
+    public void close() throws IOException {
+        docker.close();
+    }
+
+    private Optional<ManagedContainer> managed(Container container) {
+        return new ContainerLabels().container(container.getId(), container.getLabels(), RUNNING.equals(container.getState()));
+    }
+
+    private void ensureImage(String image) throws InterruptedException {
+        try {
+            docker.inspectImageCmd(image).exec();
+        } catch (NotFoundException e) {
+            docker.pullImageCmd(image).start().awaitCompletion();
+        }
+    }
+
+    private CreateContainerCmd createCommand(LlmServiceId service, String fingerprint, ContainerSpec spec) {
+        CreateContainerCmd command = docker.createContainerCmd(spec.image())
+                .withName(NAME_PREFIX + service.value())
+                .withLabels(new ContainerLabels().of(service, fingerprint, spec.stopTimeout()))
+                .withEnv(spec.environment().entrySet().stream().map(variable -> variable.getKey() + "=" + variable.getValue()).toList())
+                .withStopTimeout(Math.toIntExact(spec.stopTimeout().toSeconds()))
+                .withHostConfig(hostConfig(service, spec));
+        if (!spec.entrypoint().isEmpty()) {
+            command.withEntrypoint(spec.entrypoint());
+        }
+        if (!spec.command().isEmpty()) {
+            command.withCmd(spec.command());
+        }
+        return command;
+    }
+
+    private HostConfig hostConfig(LlmServiceId service, ContainerSpec spec) {
+        HostConfig host = HostConfig.newHostConfig()
+                .withNetworkMode(network)
+                .withDevices(spec.deviceNodes().stream().map(node -> new Device("rwm", node, node)).toList())
+                .withGroupAdd(spec.groups())
+                .withBinds(spec.volumes().stream().map(volume -> bind(service, volume)).toList());
+        if (spec.shmSizeBytes() > 0) {
+            host.withShmSize(spec.shmSizeBytes());
+        }
+        if (spec.unlimitedMemlock()) {
+            host.withUlimits(List.of(new Ulimit("memlock", -1L, -1L)));
+        }
+        return host;
+    }
+
+    private Bind bind(LlmServiceId service, ContainerVolume volume) {
+        String name = NAME_PREFIX + service.value() + "-" + volume.name();
+        return new Bind(name, new Volume(volume.target()), volume.readOnly() ? AccessMode.ro : AccessMode.rw);
+    }
+
+    private <T> T docker(DockerCall<T> call) {
+        try {
+            return call.run();
+        } catch (DockerException e) {
+            throw new ContainerRuntimeException("Docker: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ContainerRuntimeException("Interrupted while waiting for Docker", e);
+        } catch (RuntimeException e) {
+            throw new ContainerRuntimeException("Docker: " + e.getMessage(), e);
+        }
+    }
+
+    private void docker(Runnable call) {
+        docker(() -> {
+            call.run();
+            return null;
+        });
+    }
+
+    private interface DockerCall<T> {
+
+        T run() throws InterruptedException;
+    }
+
+    private static final class LogLines extends ResultCallback.Adapter<Frame> {
+
+        private final Predicate<String> lines;
+
+        LogLines(Predicate<String> lines) {
+            this.lines = Objects.requireNonNull(lines, "lines");
+        }
+
+        @Override
+        public void onNext(Frame frame) {
+            String payload = new String(frame.getPayload(), StandardCharsets.UTF_8);
+            if (!payload.lines().allMatch(lines)) {
+                closeStream();
+            }
+        }
+
+        private void closeStream() {
+            try {
+                close();
+            } catch (IOException e) {
+                throw new ContainerRuntimeException("Cannot close the log stream", e);
+            }
+        }
+    }
+}

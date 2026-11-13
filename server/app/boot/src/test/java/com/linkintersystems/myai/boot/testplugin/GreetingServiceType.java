@@ -3,7 +3,8 @@ package com.linkintersystems.myai.boot.testplugin;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
-import com.linkintersystems.myai.plugin.api.LlmServiceType;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -13,7 +14,7 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.HashMap;
 import java.util.Map;
 
-public final class GreetingServiceType implements LlmServiceType, SettingsPage<LlmServiceConfig> {
+public final class GreetingServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig> {
 
     @Override
     public TypeId id() {
@@ -49,6 +50,13 @@ public final class GreetingServiceType implements LlmServiceType, SettingsPage<L
         Settings settings = subject.settings().with("greeting", greeting);
         String token = form.first("token").orElse("");
         return new SubmitResult.Saved(token.isEmpty() ? settings : settings.withSecret("token", new Secret(token)));
+    }
+
+    @Override
+    public ContainerSpec containerSpec(LlmServiceConfig config) {
+        return new ContainerSpec.Builder("greeting/llm:1", 8000)
+                .environment("GREETING", config.settings().get("greeting").orElse(""))
+                .build();
     }
 
     private Html page(String greeting, LlmServiceConfig subject, PageContext context, String error) {

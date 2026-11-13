@@ -7,7 +7,7 @@
     <h2>LLM services</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <table th:unless="${services.isEmpty()}">
-        <thead><tr><th>Name</th><th>Type</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th>State</th><th></th></tr></thead>
         <tbody>
         <tr th:each="s : ${services}">
             <td>
@@ -19,6 +19,7 @@
                 <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
                 <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
             </td>
+            <td><span th:replace="~{service-state :: state(${s.status()})}"></span></td>
             <td>
                 <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}">
                     <button type="submit">Remove</button>

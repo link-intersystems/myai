@@ -19,6 +19,13 @@ public record DeviceAssignment(Set<LlmDeviceId> devices) {
                 .toList();
     }
 
+    public Set<LlmDeviceId> sharedWith(DeviceAssignment other) {
+        Objects.requireNonNull(other, "other");
+        Set<LlmDeviceId> shared = new TreeSet<>(devices);
+        shared.retainAll(other.devices);
+        return shared;
+    }
+
     public boolean hasMissingDevices(Collection<LlmDevice> found) {
         return resolveAgainst(found).stream().anyMatch(AssignedDevice::isMissing);
     }

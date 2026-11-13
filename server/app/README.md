@@ -14,3 +14,4 @@ Configuration: `myai.plugins.directory` (default `plugins`), the plugin director
 `myai.data-dir` (default `data`) holds what is edited in the UI: `llm-services.json` and, owner-only, `secrets/`.
 
 Web UI: `/services` lists the LLM services and adds one of a plugin's LLM service type; `/services/{id}` edits its name, its LLM devices and the type's own settings (the plugin's HTML fragment). Every non-GET request from another site (`Sec-Fetch-Site`, else `Origin`) is rejected.
+`myai.docker.host` (default `unix:///var/run/docker.sock`) and `myai.docker.network` (default `myai-llm`, must exist) are where managed LLM services run. A service's page starts, restarts and stops it, warns about device conflicts with running services (stop them, start anyway, cancel), shows "restart required" when its settings changed since it was started, and streams its container log (`/services/{id}/logs`, server-sent events).
