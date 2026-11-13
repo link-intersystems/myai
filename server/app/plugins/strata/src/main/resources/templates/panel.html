@@ -1,0 +1,25 @@
+<div class="strata-panel">
+    <h3>Telemetry</h3>
+    <p class="muted" th:if="${telemetry == null}" th:text="|${model}: no telemetry yet.|"></p>
+    <div th:if="${telemetry != null}">
+        <p>
+            <span th:text="|State ${telemetry.state()}|"></span> ·
+            <span th:text="|${telemetry.model()}, context ${telemetry.context()}|"></span> ·
+            <span th:text="|slots ${telemetry.active()}/${telemetry.slots()}, queued ${telemetry.queued()}|"></span> ·
+            <span th:text="${telemetry.lastSpeed()}"></span>
+        </p>
+        <p class="muted" th:text="|RAM ${#numbers.formatDecimal(telemetry.ramUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(telemetry.ramTotal() / 1073741824.0, 1, 1)} GB · ${telemetry.requests()} requests · ${telemetry.outputTokens()} output tokens|"></p>
+        <table th:unless="${telemetry.devices().isEmpty()}">
+            <thead><tr><th>GPU</th><th>VRAM</th><th>Load</th><th>Temp</th><th>Power</th></tr></thead>
+            <tbody>
+            <tr th:each="d : ${telemetry.devices()}">
+                <td th:text="${d.name()}"></td>
+                <td th:text="|${#numbers.formatDecimal(d.memoryUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(d.memoryTotal() / 1073741824.0, 1, 1)} GB|"></td>
+                <td th:text="|${d.utilization()}%|"></td>
+                <td th:text="|${#numbers.formatDecimal(d.temperature(), 1, 0)} °C|"></td>
+                <td th:text="|${#numbers.formatDecimal(d.power(), 1, 0)} W|"></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

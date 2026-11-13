@@ -81,9 +81,14 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         Optional<ManagedContainer> container = new ServiceContainers(runtime).of(service.id()).filter(ManagedContainer::isRunning);
         return types.find(service.type())
                 .filter(type -> type.type() instanceof ServicePanel)
-                .flatMap(type -> container.map(running -> new RunningPanel((ServicePanel) type.type(),
-                        new LlmServiceConfigs(secrets).forContainer(service, devices.devices()),
-                        new HttpServiceConnection(running.address(), http), type)));
+                .flatMap(type -> container.map(running -> runningPanel(service, type, running)));
+    }
+
+    private RunningPanel runningPanel(LlmService service, ProvidedLlmServiceType type, ManagedContainer running) {
+        LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service, devices.devices());
+        Map<String, String> headers = new ServiceCredentials().headersFor(type.type(), config);
+        return new RunningPanel((ServicePanel) type.type(), config,
+                new HttpServiceConnection(running.address(), headers, http), type);
     }
 
     private String escaped(String text) {

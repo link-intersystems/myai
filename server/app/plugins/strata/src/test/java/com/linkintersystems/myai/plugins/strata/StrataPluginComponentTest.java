@@ -1,0 +1,151 @@
+package com.linkintersystems.myai.plugins.strata;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.LlmDevice;
+import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
+import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.Secret;
+import com.linkintersystems.myai.plugin.api.ServicePanel;
+import com.linkintersystems.myai.plugin.api.Settings;
+import com.linkintersystems.myai.plugin.api.SubmitResult;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class StrataPluginComponentTest {
+
+    private static final LlmDevice GPU0 = new LlmDevice("0000:03:00.0", LlmDeviceKind.DISCRETE_GPU, "R9700",
+            List.of("/dev/dri/card1", "/dev/dri/renderD128"), false);
+    private static final LlmDevice GPU1 = new LlmDevice("0000:07:00.0", LlmDeviceKind.DISCRETE_GPU, "R9700",
+            List.of("/dev/dri/card2", "/dev/dri/renderD129"), false);
+    private static final LlmDevice CPU = new LlmDevice("cpu", LlmDeviceKind.CPU, "CPU", List.of(), false);
+
+    private final ManagedLlmServiceType strata = (ManagedLlmServiceType) new StrataPlugin().llmServiceTypes().getFirst();
+    private final Settings settings = strata.defaultSettings().withSecret("api-key", new Secret("k3y"));
+    private final FakeStrata service = new FakeStrata();
+    private final RecordingPageContext page = new RecordingPageContext();
+
+    @Test
+    void generatesADifferentApiKeyForEveryNewService() {
+        String first = strata.defaultSettings().secret("api-key").orElseThrow().reveal();
+        String second = strata.defaultSettings().secret("api-key").orElseThrow().reveal();
+
+        assertThat(first).hasSize(48).isNotEqualTo(second);
+    }
+
+    @Test
+    void runsTheChosenCatalogModelWithItsSettingsAsStrataEnvironment() {
+        Settings configured = settings.with("model", "swift/IQ2_XS").with("context", "327680").with("parallel", "2")
+                .with("role-0000:03:00.0", "helper").with("role-0000:07:00.0", "main");
+
+        ContainerSpec spec = strata.containerSpec(config(configured, GPU1, CPU, GPU0));
+
+        assertThat(spec.environment()).containsEntry("FAMILY", "swift").containsEntry("MODEL", "IQ2_XS")
+                .containsEntry("CONTEXT", "327680").containsEntry("PARALLEL", "3")
+                .containsEntry("GPU_ROLES", "0=helper,1=main").containsEntry("API_KEY", "k3y");
+        assertThat(spec.deviceNodes()).containsExactly("/dev/kfd", "/dev/dri/renderD128", "/dev/dri/renderD129");
+        assertThat(spec.command()).containsExactly("run");
+        assertThat(spec.apiPort()).isEqualTo(8080);
+        assertThat(spec.shmSizeBytes()).isEqualTo(2L * 1024 * 1024 * 1024);
+        assertThat(spec.unlimitedMemlock()).isTrue();
+        assertThat(spec.stopTimeout()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(spec.volumes()).singleElement().satisfies(volume -> assertThat(volume.target()).isEqualTo("/data"));
+    }
+
+    @Test
+    void makesTheFirstGpuMainByDefault() {
+        assertThat(strata.containerSpec(config(settings, GPU0, GPU1)).environment()).containsEntry("GPU_ROLES", "0=main,1=helper");
+    }
+
+    @Test
+    void keepsItsDataInTheConfiguredHostPath() {
+        ContainerSpec spec = strata.containerSpec(config(settings.with("data-path", "/ai/strata"), GPU0));
+
+        assertThat(spec.volumes()).isEmpty();
+        assertThat(spec.hostMounts()).singleElement().satisfies(mount -> assertThat(mount.hostPath()).isEqualTo("/ai/strata"));
+    }
+
+    @Test
+    void savesSettingsAndKeepsTheStoredApiKeyWhenTheFieldIsEmpty() {
+        LlmServiceConfig config = config(settings.withSecret("api-key", Secret.REDACTED), GPU0);
+
+        SubmitResult result = strata.settingsPage().submit(config, form(Map.of("context", "131072", "role-0000:03:00.0", "main")), page);
+
+        assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> {
+            assertThat(saved.settings().get("context")).contains("131072");
+            assertThat(saved.settings().secret("api-key")).contains(Secret.REDACTED);
+        });
+        SubmitResult replaced = strata.settingsPage().submit(config, form(Map.of("api-key", "n3w")), page);
+        assertThat(replaced).isInstanceOfSatisfying(SubmitResult.Saved.class,
+                saved -> assertThat(saved.settings().secret("api-key")).contains(new Secret("n3w")));
+    }
+
+    @Test
+    void keepsTheDefaultRolesOfGpusAssignedInTheSameSave() {
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(Map.of()), page);
+
+        assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
+                strata.containerSpec(config(saved.settings(), GPU0, GPU1)).environment()).containsEntry("GPU_ROLES", "0=main,1=helper"));
+    }
+
+    @Test
+    void needsAGpuAMainRoleAndACatalogModel() {
+        assertThat(errors(config(settings, CPU), Map.of())).isEqualTo(List.of("Strata needs at least one assigned GPU"));
+        assertThat(errors(config(settings, GPU0), Map.of("role-0000:03:00.0", "helper"))).isEqualTo(List.of("One GPU must have the role main"));
+        assertThat(errors(config(settings, GPU0), Map.of("model", "llama/70B"))).isEqualTo(List.of("Choose a model of the catalog"));
+    }
+
+    @Test
+    void authenticatesWithItsApiKey() {
+        assertThat(((BearerAuthenticated) strata).bearerToken(config(settings))).contains("k3y");
+    }
+
+    @Test
+    void listsTheModelItServesAndShowsItsTelemetry() {
+        service.respond("GET /v1/models", "{\"data\":[{\"id\":\"qwen3.8-flash-next\"}]}");
+        service.respond("GET /v1/telemetry", "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen3.8-flash-next\",\"context\":327680},"
+                + "\"work\":{\"active\":1,\"slots_effective\":3,\"queued\":0},\"recent\":[{\"decode_ms\":2000,\"output_tokens\":100}],"
+                + "\"ram\":{\"used\":1,\"total\":2},\"totals\":{\"requests\":7,\"output_tokens\":900},"
+                + "\"devices\":[{\"name\":\"R9700\",\"mem_used\":30,\"mem_total\":32,\"util\":97,\"temp\":71.5,\"power\":280}]}");
+
+        assertThat(strata.availableModels(config(settings, GPU0), service)).containsExactly("qwen3.8-flash-next");
+        ((ServicePanel) strata).renderPanel(config(settings, GPU0), service, page);
+
+        assertThat(page.variables().get("telemetry")).isInstanceOfSatisfying(Telemetry.class, telemetry -> {
+            assertThat(telemetry.state()).isEqualTo("ready");
+            assertThat(telemetry.lastSpeed()).isEqualTo("50.0 tok/s");
+            assertThat(telemetry.devices()).singleElement().satisfies(device -> assertThat(device.utilization()).isEqualTo(97));
+        });
+    }
+
+    @Test
+    void showsNoTelemetryWhenStrataDoesNotReportIt() {
+        ((ServicePanel) strata).renderPanel(config(settings, GPU0), service, page);
+
+        assertThat(page.variables().get("telemetry")).isNull();
+    }
+
+    private Object errors(LlmServiceConfig config, Map<String, String> fields) {
+        assertThat(strata.settingsPage().submit(config, form(fields), page)).isInstanceOf(SubmitResult.Invalid.class);
+        return page.variables().get("errors");
+    }
+
+    private LlmServiceConfig config(Settings settings, LlmDevice... devices) {
+        return new LlmServiceConfig("s1", "Strata", settings, List.of(devices));
+    }
+
+    private FormData form(Map<String, String> overrides) {
+        Map<String, String> fields = new LinkedHashMap<>(strata.defaultSettings().values());
+        fields.putAll(overrides);
+        Map<String, List<String>> form = new LinkedHashMap<>();
+        fields.forEach((key, value) -> form.put(key, List.of(value)));
+        return new FormData(form);
+    }
+}

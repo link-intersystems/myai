@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
+import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.PanelActionOutcome;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ServicePanelPortImplementorComponentTest {
@@ -45,6 +48,18 @@ class ServicePanelPortImplementorComponentTest {
 
         assertThat(outcome).isEqualTo(new PanelActionOutcome(true, "pull qwen3"));
         assertThat(fixture.http.requests()).containsExactly("POST http://c1:8000/pull {\"model\":\"qwen3\"}");
+    }
+
+    @Test
+    void authenticatesWithThePluginsBearerToken() {
+        fixture.edit().submit(ollama, new LlmServiceChanges(new LlmServiceName("Ollama"), Set.of(),
+                Map.of("context", List.of("4096"), "token", List.of("s3cret"))));
+        fixture.lifecycle().start(ollama, ConflictResolution.ASK);
+        fixture.http.respond("GET", "http://c1:8000/models", 200, "qwen3");
+
+        panels.panel(ollama);
+
+        assertThat(fixture.http.headers()).containsExactly(Map.of("Authorization", "Bearer s3cret"));
     }
 
     @Test

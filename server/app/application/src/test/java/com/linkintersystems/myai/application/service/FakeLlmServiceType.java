@@ -8,6 +8,7 @@ import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -16,8 +17,10 @@ import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
-final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
+final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
+        BearerAuthenticated {
 
     @Override
     public TypeId id() {
@@ -83,5 +86,10 @@ final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<Ll
         String model = form.first("model").orElse("");
         boolean pulled = connection.post("/" + action, "{\"model\":\"" + model + "\"}").isSuccess();
         return new ActionResult(pulled, action + " " + model);
+    }
+
+    @Override
+    public Optional<String> bearerToken(LlmServiceConfig config) {
+        return config.settings().secret("token").map(Secret::reveal);
     }
 }

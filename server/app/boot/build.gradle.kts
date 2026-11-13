@@ -25,6 +25,7 @@ val bundledPlugins by configurations.creating {
 
 dependencies {
     bundledPlugins(project(":myai-plugins-ollama"))
+    bundledPlugins(project(":myai-plugins-strata"))
 }
 
 val collectBundledPlugins by tasks.registering(Sync::class) {

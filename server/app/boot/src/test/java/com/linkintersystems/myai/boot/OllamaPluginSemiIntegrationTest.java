@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,12 +24,7 @@ class OllamaPluginSemiIntegrationTest {
 
     @BeforeEach
     void bundleTheBuiltPlugins() throws IOException {
-        Path bundled = Files.createDirectories(root.resolve("bundled"));
-        try (Stream<Path> jars = Files.list(Path.of(System.getProperty("myai.test.bundled-plugins")))) {
-            for (Path jar : jars.toList()) {
-                Files.copy(jar, bundled.resolve(jar.getFileName()));
-            }
-        }
+        new BuiltPlugins().copyTo(root.resolve("bundled"));
         Files.createDirectories(root.resolve("proc"));
     }
 

@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -26,8 +27,8 @@ public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
     }
 
     @Override
-    public HttpResult send(String method, URI uri, Optional<String> json) {
-        HttpRequest request = request(uri).timeout(requestTimeout).method(method, body(json)).build();
+    public HttpResult send(String method, URI uri, Map<String, String> headers, Optional<String> json) {
+        HttpRequest request = request(uri, headers).timeout(requestTimeout).method(method, body(json)).build();
         return call(uri, client -> {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             return new HttpResult(response.statusCode(), response.body());
@@ -35,8 +36,8 @@ public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
     }
 
     @Override
-    public HttpResult stream(URI uri, String json, Predicate<String> lines) {
-        HttpRequest request = request(uri).POST(HttpRequest.BodyPublishers.ofString(json)).build();
+    public HttpResult stream(URI uri, Map<String, String> headers, String json, Predicate<String> lines) {
+        HttpRequest request = request(uri, headers).POST(HttpRequest.BodyPublishers.ofString(json)).build();
         return call(uri, client -> {
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
@@ -49,8 +50,10 @@ public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
         });
     }
 
-    private HttpRequest.Builder request(URI uri) {
-        return HttpRequest.newBuilder(uri).header("Content-Type", "application/json");
+    private HttpRequest.Builder request(URI uri, Map<String, String> headers) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).header("Content-Type", "application/json");
+        headers.forEach(request::header);
+        return request;
     }
 
     private HttpRequest.BodyPublisher body(Optional<String> json) {
