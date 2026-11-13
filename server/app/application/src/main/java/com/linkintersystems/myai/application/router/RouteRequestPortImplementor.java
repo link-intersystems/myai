@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.router;
 
+import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.service.ServiceEndpoint;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
@@ -29,14 +30,16 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private final RouterSettingsRepositoryPort settings;
     private final RoutingStrategyTypes strategies;
     private final ServiceEndpoints endpoints;
+    private final ServiceDirectory directory;
     private final InferenceJsonPort json;
     private final ForwardingPort forwarding;
 
     public RouteRequestPortImplementor(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
-            ServiceEndpoints endpoints, InferenceJsonPort json, ForwardingPort forwarding) {
+            ServiceEndpoints endpoints, ServiceDirectory directory, InferenceJsonPort json, ForwardingPort forwarding) {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.strategies = Objects.requireNonNull(strategies, "strategies");
         this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
+        this.directory = Objects.requireNonNull(directory, "directory");
         this.json = Objects.requireNonNull(json, "json");
         this.forwarding = Objects.requireNonNull(forwarding, "forwarding");
     }
@@ -66,7 +69,7 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
         RouterSettings router = settings.load();
         return router.activeStrategy().flatMap(active -> strategies.find(active).map(type -> type.type().create(
                 new Settings(router.settingsOf(active).orElse(type.type().defaultSettings().values()), Map.of()),
-                new ServiceRoutingContext(endpoints))));
+                directory)));
     }
 
     private InferenceRequest inferenceRequest(RequestKind kind, RouterRequest request) {

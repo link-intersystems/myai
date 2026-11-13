@@ -11,7 +11,8 @@ import org.junit.jupiter.api.Test;
 class PluginPageContextTest {
 
     private final PluginResourcesMock resources = new PluginResourcesMock();
-    private final PluginPageContext context = new PluginPageContext(resources, new TemplateRenderingPortMock());
+    private final PluginPageContext context = new PluginPageContext(resources, new TemplateRenderingPortMock(),
+            ServiceDirectory.NONE);
 
     @Test
     void rendersTheNamedTemplateFromThePluginWithItsVariables() {

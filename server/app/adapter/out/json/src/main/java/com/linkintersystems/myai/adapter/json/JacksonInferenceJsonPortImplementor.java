@@ -14,6 +14,10 @@ import java.util.stream.StreamSupport;
 
 public final class JacksonInferenceJsonPortImplementor implements InferenceJsonPort {
 
+    private static final int LATEST_USER_TEXT_LIMIT = 2000;
+    private static final int RECENT_TEXT_LIMIT = 12000;
+    private static final int RECENT_MESSAGES = 4;
+
     private final ObjectMapper json = new ObjectMapper();
 
     @Override
@@ -55,11 +59,25 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
     }
 
     private String latestUserText(JsonNode messages) {
-        return StreamSupport.stream(messages.spliterator(), false)
+        List<JsonNode> all = StreamSupport.stream(messages.spliterator(), false).toList();
+        return all.reversed().stream()
                 .filter(message -> "user".equals(message.path("role").asText()))
-                .reduce((first, second) -> second)
                 .map(message -> textOf(message.path("content")))
-                .orElse("");
+                .filter(text -> !text.isBlank())
+                .findFirst()
+                .map(text -> tail(text, LATEST_USER_TEXT_LIMIT))
+                .orElseGet(() -> tail(recentText(all), RECENT_TEXT_LIMIT));
+    }
+
+    private String recentText(List<JsonNode> messages) {
+        return messages.subList(Math.max(0, messages.size() - RECENT_MESSAGES), messages.size()).stream()
+                .map(message -> textOf(message.path("content")))
+                .filter(text -> !text.isBlank())
+                .collect(Collectors.joining("\n"));
+    }
+
+    private String tail(String text, int limit) {
+        return text.length() <= limit ? text : text.substring(text.length() - limit);
     }
 
     private String textOf(JsonNode content) {

@@ -1,0 +1,32 @@
+<div class="model-based-settings">
+    <p class="muted">The model a request names picks its route: a request for a route's name goes to that route's LLM service and model (empty model: the request's own). Any other model goes to the default route. <code>/v1/models</code> lists the route names.</p>
+    <ul class="error" th:unless="${errors.isEmpty()}"><li th:each="e : ${errors}" th:text="${e}"></li></ul>
+    <table>
+        <thead><tr><th>Model name (route)</th><th>LLM service</th><th>Model</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="r : ${routes}">
+            <td><input th:name="|route-${r.index()}-name|" th:value="${r.get('name')}" placeholder="e.g. coding"></td>
+            <td>
+                <select th:name="|route-${r.index()}-service|">
+                    <option value="">(choose)</option>
+                    <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()}" th:selected="${s.id() == r.get('service')}"></option>
+                    <option th:if="${r.brokenService()}" th:value="${r.get('service')}" selected th:text="|${r.get('service')} (deleted)|"></option>
+                </select>
+                <span class="warning" th:if="${r.brokenService()}">deleted service</span>
+            </td>
+            <td><input th:name="|route-${r.index()}-model|" th:value="${r.get('model')}" placeholder="CLIENT"
+                       th:attr="list=|models-${r.get('service')}|"></td>
+            <td><label th:unless="${r.get('name').isEmpty()}"><input type="checkbox" th:name="|route-${r.index()}-delete|"> delete</label></td>
+        </tr>
+        </tbody>
+    </table>
+    <h4>Default route</h4>
+    <p><label>LLM service
+        <select name="default-service">
+            <option value="">(none: reject unknown models)</option>
+            <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()}" th:selected="${s.id() == defaultService}"></option>
+        </select></label>
+        <span class="warning" th:if="${defaultBroken}">deleted service</span>
+        <label>Model <input name="default-model" th:value="${defaultModel}" placeholder="CLIENT" th:attr="list=|models-${defaultService}|"></label></p>
+    <datalist th:each="m : ${models}" th:id="|models-${m.key}|"><option th:each="name : ${m.value}" th:value="${name}"></option></datalist>
+</div>

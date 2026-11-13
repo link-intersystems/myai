@@ -20,7 +20,11 @@ listOf(
     "adapter/out/thymeleaf",
     "boot",
     "plugins/ollama",
+    "plugins/model-based",
     "plugins/openai-compatible",
+    "plugins/passthrough",
+    "plugins/payload-based",
+    "plugins/routing-support",
     "plugins/strata",
 ).forEach { path ->
     val name = "myai-" + path.replace('/', '-')

@@ -74,6 +74,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return switch (result) {
             case SubmitResult.Saved saved -> save(changed, saved.settings());
             case SubmitResult.Invalid invalid -> new EditOutcome.Invalid(editor(changed, type, found, invalid.page()));
+            case SubmitResult.Preview preview -> new EditOutcome.Invalid(editor(changed, type, found, preview.page()));
         };
     }
 

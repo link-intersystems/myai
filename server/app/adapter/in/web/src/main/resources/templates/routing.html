@@ -15,7 +15,7 @@
         <thead><tr><th>Routing strategy</th><th></th></tr></thead>
         <tbody>
         <tr th:each="s : ${routing.strategies()}">
-            <td th:text="${s.displayName()}">name</td>
+            <td><a th:href="@{/routing/{id}(id=${s.id().value()})}" th:text="${s.displayName()}">name</a></td>
             <td>
                 <strong th:if="${s.active()}">active</strong>
                 <form method="post" th:action="@{/routing/active}" th:unless="${s.active()}">

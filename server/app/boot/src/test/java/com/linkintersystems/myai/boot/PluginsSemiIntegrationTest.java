@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.application.plugin.PluginPageContext;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
+import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.domain.plugin.PluginId;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -41,7 +42,8 @@ class PluginsSemiIntegrationTest {
         try (RunningMyai myai = new RunningMyai(root)) {
             LoadedPlugin greeting = myai.bean(PluginRegistry.class).find(GREETING).orElseThrow();
             assertThat(greeting.plugin().getClass().getClassLoader()).isNotSameAs(getClass().getClassLoader());
-            PluginPageContext page = new PluginPageContext(greeting.resources(), myai.bean(TemplateRenderingPort.class));
+            PluginPageContext page = new PluginPageContext(greeting.resources(), myai.bean(TemplateRenderingPort.class),
+                    ServiceDirectory.NONE);
             assertThat(page.render("greeting", Map.of("name", "<World>")).value()).contains("Hello &lt;World&gt;");
         }
     }

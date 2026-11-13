@@ -4,21 +4,27 @@ import com.linkintersystems.myai.adapter.file.JsonRouterSettingsRepositoryPortIm
 import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
 import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
+import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
+import com.linkintersystems.myai.application.router.EditRoutingStrategyPortImplementor;
 import com.linkintersystems.myai.application.router.ListRoutingStrategiesPortImplementor;
 import com.linkintersystems.myai.application.router.RouteRequestPortImplementor;
 import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
+import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
 import com.linkintersystems.myai.port.out.router.ForwardingPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -49,10 +55,22 @@ public class RouterConfiguration {
     }
 
     @Bean
+    ServiceDirectory serviceDirectory(ServiceEndpoints endpoints, LlmServiceRepositoryPort repository, LlmServiceTypes types,
+            ListLlmDevicesPort devices, SecretStorePort secrets, ServiceHttpPort http) {
+        return new EndpointServiceDirectory(endpoints, repository, types, devices, secrets, http);
+    }
+
+    @Bean
     RouteRequestPort routeRequestPort(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
-            ServiceEndpoints endpoints, ForwardingPort forwarding) {
-        return new RouteRequestPortImplementor(settings, strategies, endpoints, new JacksonInferenceJsonPortImplementor(),
-                forwarding);
+            ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding) {
+        return new RouteRequestPortImplementor(settings, strategies, endpoints, directory,
+                new JacksonInferenceJsonPortImplementor(), forwarding);
+    }
+
+    @Bean
+    EditRoutingStrategyPort editRoutingStrategyPort(RoutingStrategyTypes strategies, RouterSettingsRepositoryPort settings,
+            TemplateRenderingPort renderer, ServiceDirectory directory) {
+        return new EditRoutingStrategyPortImplementor(strategies, settings, renderer, directory);
     }
 
     @Bean

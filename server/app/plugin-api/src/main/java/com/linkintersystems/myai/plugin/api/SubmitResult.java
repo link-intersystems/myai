@@ -17,4 +17,11 @@ public sealed interface SubmitResult {
             Objects.requireNonNull(page, "page");
         }
     }
+
+    record Preview(Html page) implements SubmitResult {
+
+        public Preview {
+            Objects.requireNonNull(page, "page");
+        }
+    }
 }

@@ -8,5 +8,7 @@ public interface RoutingStrategyType {
 
     Settings defaultSettings();
 
+    SettingsPage<Settings> settingsPage();
+
     RoutingStrategy create(Settings settings, RoutingContext context);
 }

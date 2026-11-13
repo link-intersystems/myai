@@ -4,6 +4,7 @@ import com.linkintersystems.myai.application.device.ListLlmDevicesPortImplemento
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.service.CreateLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.EditLlmServicePortImplementor;
+import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
 import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
@@ -23,6 +24,7 @@ import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
+import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
@@ -47,6 +49,7 @@ final class RouterFixture {
     final RouterSettingsRepositoryPortMock settings = new RouterSettingsRepositoryPortMock();
     final ForwardingPortMock forwarding = new ForwardingPortMock();
     final FakeRoutingStrategyType strategy = new FakeRoutingStrategyType();
+    final ServiceHttpPortMock http = new ServiceHttpPortMock();
 
     RouterFixture() {
         installPlugins(List.of(strategy));
@@ -69,9 +72,20 @@ final class RouterFixture {
     }
 
     RouteRequestPortImplementor router() {
-        return new RouteRequestPortImplementor(settings, strategyTypes,
-                new ServiceEndpoints(repository, serviceTypes, devices, secrets, runtime), new InferenceJsonPortMock(),
+        return new RouteRequestPortImplementor(settings, strategyTypes, endpoints(), directory(), new InferenceJsonPortMock(),
                 forwarding);
+    }
+
+    EditRoutingStrategyPortImplementor editing() {
+        return new EditRoutingStrategyPortImplementor(strategyTypes, settings, new TemplateRenderingPortMock(), directory());
+    }
+
+    ServiceEndpoints endpoints() {
+        return new ServiceEndpoints(repository, serviceTypes, devices, secrets, runtime);
+    }
+
+    EndpointServiceDirectory directory() {
+        return new EndpointServiceDirectory(endpoints(), repository, serviceTypes, devices, secrets, http);
     }
 
     ActivateRoutingStrategyPortImplementor activation() {

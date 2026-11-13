@@ -122,6 +122,22 @@ class RouteRequestPortImplementorComponentTest {
     }
 
     @Test
+    void givesTheStrategyAuthenticatedConnectionsToReachableServices() throws IOException {
+        activate();
+        LlmServiceId ollama = fixture.managedService("Ollama", "s3cret");
+        LlmServiceId stopped = fixture.managedService("Stopped", "t");
+        fixture.start(ollama);
+        fixture.http.respond("POST", "http://c1:8000/v1/systemone", 200, "{\"answers\":{}}");
+
+        route("GET", "/v1/models", "");
+
+        assertThat(fixture.strategy.lastContext().connectionTo(stopped.value())).isEmpty();
+        assertThat(fixture.strategy.lastContext().connectionTo(ollama.value()).orElseThrow()
+                .post("/v1/systemone", "{}").body()).isEqualTo("{\"answers\":{}}");
+        assertThat(fixture.http.headers()).containsExactly(Map.of("Authorization", "Bearer s3cret"));
+    }
+
+    @Test
     void givesTheStrategyTheServicesItCanRouteTo() throws IOException {
         activate();
         LlmServiceId ollama = fixture.managedService("Ollama", "t");

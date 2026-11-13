@@ -24,6 +24,17 @@ class JacksonInferenceJsonPortImplementorTest {
     }
 
     @Test
+    void keepsTheEndOfLongTextAndFallsBackToTheRecentMessagesWithoutUserText() {
+        String longText = "x".repeat(3000) + "END";
+        byte[] tooLong = bytes("{\"messages\":[{\"role\":\"user\",\"content\":\"" + longText + "\"}]}");
+        byte[] toolResultsOnly = bytes("{\"messages\":[{\"role\":\"assistant\",\"content\":\"plan\"},"
+                + "{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\"}]}]}");
+
+        assertThat(json.routingText(RequestKind.MESSAGES, tooLong)).hasSize(2000).endsWith("END");
+        assertThat(json.routingText(RequestKind.MESSAGES, toolResultsOnly)).isEqualTo("plan");
+    }
+
+    @Test
     void replacesOnlyTheModel() {
         String replaced = text(json.withModel(bytes("{\"model\":\"a\",\"stream\":true,\"messages\":[]}"), "qwen3"));
 
