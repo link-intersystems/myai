@@ -8,7 +8,8 @@ myai_user: "{{ ansible_facts.env.SUDO_USER | default(ansible_facts.user_id) }}"
 # Discard local changes in the checkout (for example an edited server/.env) when updating.
 myai_repo_force: false
 
-# Compose file in server/ that is started at boot.
+# Compose file in server/ that is started at boot. compose.next.yaml is the stack after the cut-over
+# (one myai app that runs the LLM services itself); switch to it with -e myai_compose_file=compose.next.yaml.
 myai_compose_file: compose.yaml
 
 # External volumes the compose file expects to exist.
@@ -21,3 +22,5 @@ myai_data_dirs:
   - /ai/models/ollama-gpu
   - /ai/models/ollama-cpu
   - /srv/ai/open-webui
+  # The myai app's plugin directory (compose.next.yaml, MYAI_PLUGINS_DIR).
+  - /ai/myai-plugins
