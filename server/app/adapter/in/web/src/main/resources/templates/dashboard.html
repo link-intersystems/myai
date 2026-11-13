@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>myai</title>
+    <base th:href="@{/services/}">
+    <link rel="stylesheet" th:href="@{/myai/myai.css}">
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="dashboard" th:data-refresh="@{/dashboard/cards}">
+    <div th:fragment="cards" class="dashboard-cards">
+        <h2>LLM devices</h2>
+        <div class="cards">
+            <section class="card" th:each="d : ${devices}">
+                <h3 th:text="${d.name()}">device</h3>
+                <p class="muted" th:text="|${d.kind()} · ${d.id()}|"></p>
+                <table class="metrics">
+                    <tr><th>Load</th><td th:text="${d.load()}"></td></tr>
+                    <tr><th>Memory</th><td th:text="${d.memory()}"></td></tr>
+                    <tr><th>Temperature</th><td th:text="${d.temperature()}"></td></tr>
+                    <tr><th>Power</th><td th:text="${d.power()}"></td></tr>
+                </table>
+                <p class="muted">Load, last 5 minutes</p>
+                <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
+                <p class="muted">Temperature, last 5 minutes</p>
+                <div class="bars hot"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
+            </section>
+        </div>
+        <h2>LLM services</h2>
+        <p class="muted" th:if="${services.isEmpty()}">No LLM services yet: add one on the <a th:href="@{/services}">LLM services</a> page.</p>
+        <div class="cards">
+            <section class="card wide" th:each="c : ${services}">
+                <h3><a th:href="@{/services/{id}(id=${c.service().id().value()})}" th:text="${c.service().name().value()}">service</a></h3>
+                <p>
+                    <span class="muted" th:text="${c.service().typeDisplayName().orElse('unknown type')}"></span> ·
+                    <span th:replace="~{service-state :: state(${c.service().status()})}"></span>
+                    <span class="warning" th:if="${c.service().missingDevices()}">missing device</span>
+                </p>
+                <div class="panel" th:if="${c.panel().isPresent()}" th:utext="${c.panel().get()}"></div>
+            </section>
+        </div>
+    </div>
+</main>
+<script>
+    (() => {
+        const dashboard = document.getElementById('dashboard');
+        const refresh = async () => {
+            try {
+                const response = await fetch(dashboard.dataset.refresh, {cache: 'no-store'});
+                if (response.ok && !dashboard.contains(document.activeElement)) {
+                    dashboard.innerHTML = await response.text();
+                }
+            } finally {
+                setTimeout(refresh, 5000);
+            }
+        };
+        setTimeout(refresh, 5000);
+    })();
+</script>
+</body>
+</html>

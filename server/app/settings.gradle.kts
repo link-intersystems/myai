@@ -10,6 +10,7 @@ listOf(
     "port/out",
     "application",
     "plugin-api",
+    "adapter/in/scheduler",
     "adapter/in/web",
     "adapter/out/docker",
     "adapter/out/file",

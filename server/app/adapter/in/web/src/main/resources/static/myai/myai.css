@@ -15,3 +15,12 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .lifecycle form, .lifecycle p { margin: 0; }
 .running { color: var(--accent); }
 .logs { max-height: 360px; overflow: auto; padding: 8px; border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 24px; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+.card.wide { grid-column: span 2; }
+@media (max-width: 600px) { .card.wide { grid-column: span 1; } }
+.card h3 { margin: 0 0 4px; font-size: 16px; }
+.metrics th { font-weight: normal; color: var(--muted); }
+.bars { display: flex; align-items: flex-end; gap: 1px; height: 40px; border-bottom: 1px solid var(--line); }
+.bars span { flex: 1; background: var(--accent); min-height: 1px; }
+.bars.hot span { background: var(--warn); }

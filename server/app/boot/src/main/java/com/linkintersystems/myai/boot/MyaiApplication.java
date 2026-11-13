@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Import;
 
 @SpringBootApplication
 @Import({WebAdapterConfiguration.class, PluginConfiguration.class, DeviceConfiguration.class,
-        ServiceConfiguration.class, RouterConfiguration.class})
+        ServiceConfiguration.class, RouterConfiguration.class, DashboardConfiguration.class})
 public class MyaiApplication {
 
     public static void main(String[] args) {

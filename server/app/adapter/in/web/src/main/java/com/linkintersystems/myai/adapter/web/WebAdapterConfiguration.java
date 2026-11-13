@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
@@ -20,8 +21,8 @@ import org.springframework.context.annotation.Configuration;
 public class WebAdapterConfiguration {
 
     @Bean
-    ShellController shellController() {
-        return new ShellController();
+    DashboardController dashboardController(ViewDashboardPort dashboard) {
+        return new DashboardController(dashboard);
     }
 
     @Bean

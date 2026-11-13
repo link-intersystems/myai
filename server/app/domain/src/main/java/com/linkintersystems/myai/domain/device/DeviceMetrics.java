@@ -1,0 +1,22 @@
+package com.linkintersystems.myai.domain.device;
+
+import java.util.Objects;
+import java.util.Optional;
+
+public record DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed,
+        Optional<Long> memoryTotal, Optional<Double> temperature, Optional<Double> power) {
+
+    public DeviceMetrics {
+        Objects.requireNonNull(device, "device");
+        Objects.requireNonNull(loadPercent, "loadPercent");
+        Objects.requireNonNull(memoryUsed, "memoryUsed");
+        Objects.requireNonNull(memoryTotal, "memoryTotal");
+        Objects.requireNonNull(temperature, "temperature");
+        Objects.requireNonNull(power, "power");
+    }
+
+    public Optional<Integer> memoryPercent() {
+        return memoryUsed.flatMap(used -> memoryTotal.filter(total -> total > 0)
+                .map(total -> (int) Math.round(100.0 * used / total)));
+    }
+}

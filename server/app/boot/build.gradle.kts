@@ -6,6 +6,7 @@ plugins {
 
 dependencies {
     implementation(project(":myai-application"))
+    implementation(project(":myai-adapter-in-scheduler"))
     implementation(project(":myai-adapter-in-web"))
     implementation(project(":myai-adapter-out-docker"))
     implementation(project(":myai-adapter-out-file"))
