@@ -3,9 +3,9 @@
 #
 # Any command that is not defined below is passed through to `docker compose`
 # with all its arguments, e.g.:
-#   myai up --build          myai exec ollama-gpu ollama ps
-#   myai down                myai logs -f ollama-gpu
-#   myai ps                  myai restart router
+#   myai up --build          myai logs -f myai
+#   myai down                myai restart nginx
+#   myai ps                  myai exec myai ls /plugins
 #
 # Custom commands: add a function named cmd_<name> below. For tab completion,
 # map it to the compose command it wraps in COMPLETE_AS.

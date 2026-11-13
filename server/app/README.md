@@ -1,6 +1,6 @@
 # myai app
 
-The one pluggable myai app (see `GLOSSARY.md`, `docs/adr/` and `.scratch/myai-app-refactoring/spec.md` at the repo root). It replaces `server/myai-app/` and `server/router/` at the cut-over.
+The one pluggable myai app (see `GLOSSARY.md`, `docs/adr/` and `.scratch/myai-app-refactoring/spec.md` at the repo root). It replaced the former `server/myai-app/` (dashboard) and `server/router/`.
 
 Hexagonal layout per `.sandbox/config/claude/ARCHITECTURE.md`; Gradle project names are `myai-<path joined with ->`. Shared build conventions live in `build-logic/`.
 

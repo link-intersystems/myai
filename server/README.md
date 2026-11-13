@@ -1,38 +1,13 @@
-# Local AI Docker Compose
+# myai server stack
 
-Docker Compose stack for the AMD Radeon AI PRO R9700 server, Ollama included.
+`compose.yaml` runs the myai app (`app/`), Open WebUI, SearXNG (with valkey and an MCP tool), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
 
-## Architecture
-
-In `compose.yaml` (project name `myai`):
-
-- `ollama-gpu`: main Ollama (ROCm), port `11434` inside the network
-- `ollama-cpu`: Ollama for the router's classifier model, CPU-only by default
-- `strata`: Strata inference engine on the GPUs
-
-- `nginx`: LAN-facing TLS reverse proxy on ports 80/443, the only way in
-- `open-webui`: chat UI
-- `myai-app`: the myai app, with the loaded-models dashboard as its homepage
-- `router`: model router, Anthropic-compatible (`POST /v1/messages`) and
-  OpenAI-compatible (`GET /v1/models`, `POST /v1/chat/completions`), plus `GET /health`.
-  OpenAI clients such as IntelliJ use base URL `https://<NGINX_SERVER_NAME>/router/v1`
-  and model `auto`; every request is routed regardless of the model requested.
-- `searxng`, `searxng-valkey`: web search
-- `searxng-mcp`: web-search MCP tool for coding agents
-
-Routes served by nginx at `https://<NGINX_SERVER_NAME>`:
-
-| Path | Target |
+| nginx path | Goes to |
 |---|---|
-| `/` | Open WebUI |
-| `/myai/` | myai app |
-| `/router/` | router |
-| `/mcp` | SearXNG MCP tool |
-| `/ollama/` | `ollama-gpu`, unauthenticated |
-| `/ollama-router/` | `ollama-cpu`, unauthenticated |
-
-Only nginx publishes ports to the LAN. SearXNG is additionally published on
-`127.0.0.1:8081`; every other service is reachable through nginx only.
+| `/` | Open WebUI (models through the myai router) |
+| `/myai/` | the myai app: dashboard, LLM services, routing |
+| `/router/` | the router endpoint (Anthropic and OpenAI API) for coding agents and other clients |
+| `/mcp` | SearXNG web search as an MCP tool |
 
 ## Host prerequisites
 
@@ -47,65 +22,24 @@ Only nginx publishes ports to the LAN. SearXNG is additionally published on
 
 ```bash
 ./configure.sh       # asks for the DNS name, writes nginx/ssl/myai.{crt,key} and NGINX_SERVER_NAME in .env
-docker compose up -d --build
-docker compose ps
+docker compose up -d --build --remove-orphans
+docker compose logs myai | grep 'Loaded plugin'
 ```
 
 Settings live in `.env` (there is no `.env.example`). `SEARXNG_SECRET_KEY` is required
 (`openssl rand -hex 32`). The SearXNG volumes `searxng_core-data` and
-`searxng_valkey-data` are external and must already exist.
+`searxng_valkey-data` are external and must already exist. The myai app keeps its plugins in
+`MYAI_PLUGINS_DIR` (default `/ai/myai-plugins`, seeded with the bundled plugins on first start)
+and its LLM services and routing in the volume `myai-data`.
 
-To recreate every container after a change:
+Then, in the browser:
 
-```bash
-docker compose up -d --build --force-recreate --remove-orphans
-```
-
-## Configuration
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `NGINX_SERVER_NAME` | `ai.fritz.box` | DNS name nginx answers on |
-| `HTTP_BIND` | `0.0.0.0` | host address nginx binds 80/443 to |
-| `OLLAMA_GPU_DATA`, `OLLAMA_CPU_DATA` | `/ai/models/ollama-gpu`, `/ai/models/ollama-cpu` | model stores of the two Ollama containers |
-| `ROUTER_MODEL` | `tev1:4b` | classifier model on the CPU Ollama, router fallback only |
-| `MODEL_FAST`, `MODEL_CODING`, `MODEL_REASONING`, `MODEL_LARGE_CONTEXT` | see compose file | model per route, router fallback only |
-| `OPENWEBUI_DATA` | `/srv/ai/open-webui` | Open WebUI data directory |
-| `OPENWEBUI_SECRET_KEY` | empty | set a fixed value so sessions survive restarts |
-
-The dashboard's server list is in `myai-app/application.yml`.
-
-## Router configuration
-
-The routing table is edited in the myai app at `/myai/router`: the classifier model
-and its instructions, and per route a name, the model it maps to and the condition the
-classifier uses to pick it. One route is the default, used when a request has no text
-to classify.
-
-- Models are picked from dropdowns listing what is installed: routed models from the
-  server named in `router.model-server`, the classifier model from
-  `router.classifier-server` (both in `myai-app/application.yml`). Saving a model that
-  is not installed is rejected. If that Ollama server does not answer, the fields
-  become free text and are not checked.
-- The app saves it as `router-config.json` in its `/data` directory, the
-  `myai-app-data` Docker volume, so it survives recreating the containers.
-- The router fetches it from `http://myai-app:8080/api/router-config` for every
-  request, without caching, so a saved change applies to the next request.
-- If nothing is saved yet, or the app is down, slow (2 s timeout) or returns something
-  invalid, the router uses its built-in table with the `ROUTER_MODEL` / `MODEL_*`
-  values above. "Reset to router defaults" in the app deletes the saved file.
-- `/router/health` shows the table in effect and `config_source` (`myai-app` or
-  `default`).
-
-Like the rest of the app, the page and its endpoint have no authentication: anyone who
-can reach nginx can change the routing table.
-
-## Ollama containers
-
-`ollama-gpu` and `ollama-cpu` keep their models in `OLLAMA_GPU_DATA` / `OLLAMA_CPU_DATA`
-and pull whatever is listed in `ollama/models-gpu.txt` / `ollama/models-cpu.txt` and
-missing there, which is a large download on first start. The host's `ollama` CLI does
-not reach them (no port is published); use `docker exec myai-ollama-gpu-1 ollama ...`.
+1. `https://<host>/myai/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
+   the models host path `/ai/models/ollama-gpu`, Ollama (ROCm) on the CPU with
+   `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them.
+2. `https://<host>/myai/routing`: configure a routing strategy (passthrough, model-based or
+   payload-based) and activate it.
+3. Point clients at `https://<host>/router`.
 
 ## Benchmark: Docker vs native
 
@@ -146,18 +80,17 @@ ollama run qwen3-coder-next-128k --verbose \
 ## Checks
 
 ```bash
-curl -k https://ai.fritz.box/router/health      # router config
-curl -k https://ai.fritz.box/router/v1/models   # model list for OpenAI clients
-curl -k https://ai.fritz.box/ollama/api/tags    # ollama-gpu through nginx
-docker compose logs --tail 20 nginx
+curl -k https://ai.fritz.box/router/v1/models   # model list of the active routing strategy
+docker compose logs --tail 20 myai nginx
+../scripts/check-gpus.sh                         # GPU device nodes on the host and in the LLM service containers
 ```
 
 Troubleshooting:
 
 - **502 Bad Gateway, and the nginx container is only `Created`**: something on the host
   already holds port 80/443.
-- **Dashboard shows "Unavailable / Connection failed or timed out"**: the Ollama
-  container is not running or still starting (`docker compose ps`).
+- **503 from the router**: no routing strategy is active, or the chosen LLM service is not
+  running (the answer says which).
 - **IntelliJ IDEA's Claude agent fails on the first prompt of a session with
   `ACP session failed to apply model preference 'opus': ... Couldn't confirm model "<model>"`**
   (router bypassed): the model is not loaded yet, and the agent's model check times out while
@@ -179,7 +112,6 @@ See [`ansible/README.md`](ansible/README.md).
 
 ## Further reading
 
-- [`docs/2026-10-06-nginx-openwebui-searxng.md`](docs/2026-10-06-nginx-openwebui-searxng.md):
-  background on the nginx fixes, Open WebUI and the SearXNG migration.
-- `../scripts/check-gpus.sh` belongs to an earlier setup and expects a service named
-  `ollama`, which no longer exists.
+- [`app/README.md`](app/README.md): the myai app, its configuration and plugins.
+- [`docs/2026-10-06-nginx-openwebui-searxng.md`](docs/2026-10-06-nginx-openwebui-searxng.md) and
+  [`CONTEXT.md`](CONTEXT.md): history of the stack before the myai app ran the LLM services.

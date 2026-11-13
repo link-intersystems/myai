@@ -9,7 +9,7 @@ http {
 
     # Lets proxy_pass below resolve at request time (via Docker's embedded DNS)
     # instead of at config load, so nginx still starts even while open-webui /
-    # the web-search MCP helper aren't up yet.
+    # the myai app / the web-search MCP helper aren't up yet.
     resolver 127.0.0.11 valid=10s;
 
     map $http_upgrade $connection_upgrade {
@@ -51,30 +51,6 @@ http {
             proxy_send_timeout 600s;
         }
 
-        location /ollama/ {
-                proxy_pass ${NGINX_OLLAMA_URL}/;
-
-                proxy_http_version 1.1;
-                proxy_buffering off;
-                proxy_request_buffering off;
-
-                proxy_connect_timeout 60s;
-                proxy_read_timeout 3600s;
-                proxy_send_timeout 3600s;
-        }
-
-        location /ollama-router/ {
-                proxy_pass ${NGINX_OLLAMA_ROUTER_URL}/;
-
-                proxy_http_version 1.1;
-                proxy_buffering off;
-                proxy_request_buffering off;
-
-                proxy_connect_timeout 60s;
-                proxy_read_timeout 3600s;
-                proxy_send_timeout 3600s;
-        }
-
         location = /mcp {
                 # Resolved at request time so nginx can start before searxng-mcp is up.
                 set $searxng_mcp http://searxng-mcp:8000;
@@ -97,12 +73,12 @@ http {
         }
 
         location /myai/ {
-            # Resolved at request time so nginx can start before myai-app is up.
+            # Resolved at request time so nginx can start before the myai app is up.
             # The app serves at /, so strip the prefix and pass it as
             # X-Forwarded-Prefix for the app's generated links.
-            set $myai_app http://myai-app:8080;
+            set $myai http://myai:8080;
             rewrite ^/myai/(.*)$ /$1 break;
-            proxy_pass $myai_app;
+            proxy_pass $myai;
 
             proxy_http_version 1.1;
             proxy_set_header Host $host;
@@ -110,45 +86,25 @@ http {
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
             proxy_set_header X-Forwarded-Prefix /myai;
-        }
 
-        location /router/ {
-            # Resolved at request time, so a recreated router container (new IP) is found.
-            set $router http://router:8000;
-            rewrite ^/router/(.*)$ /$1 break;
-            proxy_pass $router;
-
-            proxy_http_version 1.1;
-
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-
+            # Container logs are streamed as server-sent events; image pulls and stops can take minutes.
             proxy_buffering off;
             proxy_read_timeout 3600s;
             proxy_send_timeout 3600s;
         }
 
-        location = /strata {
-            return 301 /strata/;
-        }
-
-        location /strata/ {
-            # Resolved at request time so nginx can start before strata is up.
-            # Strata serves at /, so strip the prefix.
-            set $strata http://strata:8080;
-            rewrite ^/strata/(.*)$ /$1 break;
-            proxy_pass $strata;
+        location /router/ {
+            # The myai app's router endpoint (Anthropic and OpenAI API), at the same path in the app.
+            # Resolved at request time, so a recreated container (new IP) is found.
+            set $myai http://myai:8080;
+            proxy_pass $myai;
 
             proxy_http_version 1.1;
+
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_set_header X-Forwarded-Prefix /strata;
-            proxy_set_header Upgrade $http_upgrade;
-            proxy_set_header Connection $connection_upgrade;
 
             # Answers are streamed token by token.
             proxy_buffering off;
