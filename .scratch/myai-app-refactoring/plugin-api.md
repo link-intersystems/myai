@@ -96,7 +96,8 @@ Value types (records, provided by the core):
 
 ```java
 record LlmServiceConfig(ServiceId id, String name, Settings settings, List<LlmDevice> devices) {}
-record LlmDevice(DeviceId id, Kind kind /* DISCRETE_GPU, INTEGRATED_GPU, CPU */, String slot, int index, List<Path> deviceNodes, boolean missing) {}
+record LlmDevice(LlmDeviceId id /* PCI slot or "cpu" */, LlmDeviceKind kind /* DISCRETE_GPU, INTEGRATED_GPU, CPU */, String name, List<String> deviceNodes) {}
+// missing devices: DeviceAssignment.resolveAgainst(found) -> AssignedDevice(id, Optional<LlmDevice>)
 record ContainerSpec(String image, List<String> entrypoint, List<String> command, Map<String, String> environment,
                      List<Path> deviceNodes, List<String> groups /* render, video */, List<Volume> volumes,
                      Resources resources /* shm size, memlock ulimit */, Duration stopGracePeriod,

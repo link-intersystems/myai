@@ -10,3 +10,4 @@ Hexagonal layout per `.sandbox/config/claude/ARCHITECTURE.md`; Gradle project na
 ```
 
 Configuration: `myai.plugins.directory` (default `plugins`), the plugin directory the user may mount and edit, and `myai.plugins.bundled-directory` (default `bundled-plugins`), the plugins shipped with the image, copied into the plugin directory on first start.
+`myai.devices.sys-root` (default `/sys`) and `myai.devices.proc-root` (default `/proc`) are where LLM devices are discovered; `myai.devices.integrated-gpus` lists the PCI ids (`0xvvvv:0xdddd`) of integrated GPUs.

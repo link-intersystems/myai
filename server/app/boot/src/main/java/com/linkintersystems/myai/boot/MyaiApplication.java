@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
 
 @SpringBootApplication
-@Import({WebAdapterConfiguration.class, PluginConfiguration.class})
+@Import({WebAdapterConfiguration.class, PluginConfiguration.class, DeviceConfiguration.class})
 public class MyaiApplication {
 
     public static void main(String[] args) {

@@ -12,6 +12,7 @@ listOf(
     "plugin-api",
     "adapter/in/web",
     "adapter/out/plugin-loader",
+    "adapter/out/sysfs",
     "adapter/out/thymeleaf",
     "boot",
 ).forEach { path ->
