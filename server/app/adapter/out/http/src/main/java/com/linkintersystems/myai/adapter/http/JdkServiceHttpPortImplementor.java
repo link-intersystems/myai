@@ -1,0 +1,79 @@
+package com.linkintersystems.myai.adapter.http;
+
+import com.linkintersystems.myai.plugin.api.HttpResult;
+import com.linkintersystems.myai.plugin.api.ServiceUnavailableException;
+import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
+
+public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
+
+    private final Duration requestTimeout;
+
+    public JdkServiceHttpPortImplementor(Duration requestTimeout) {
+        this.requestTimeout = Objects.requireNonNull(requestTimeout, "requestTimeout");
+    }
+
+    @Override
+    public HttpResult send(String method, URI uri, Optional<String> json) {
+        HttpRequest request = request(uri).timeout(requestTimeout).method(method, body(json)).build();
+        return call(uri, client -> {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            return new HttpResult(response.statusCode(), response.body());
+        });
+    }
+
+    @Override
+    public HttpResult stream(URI uri, String json, Predicate<String> lines) {
+        HttpRequest request = request(uri).POST(HttpRequest.BodyPublishers.ofString(json)).build();
+        return call(uri, client -> {
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                String last = "";
+                for (String line = reader.readLine(); line != null && lines.test(line); line = reader.readLine()) {
+                    last = line;
+                }
+                return new HttpResult(response.statusCode(), last);
+            }
+        });
+    }
+
+    private HttpRequest.Builder request(URI uri) {
+        return HttpRequest.newBuilder(uri).header("Content-Type", "application/json");
+    }
+
+    private HttpRequest.BodyPublisher body(Optional<String> json) {
+        return json.map(HttpRequest.BodyPublishers::ofString).orElseGet(HttpRequest.BodyPublishers::noBody);
+    }
+
+    private HttpClient client() {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    }
+
+    private HttpResult call(URI uri, HttpCall call) {
+        try (HttpClient client = client()) {
+            return call.run(client);
+        } catch (IOException e) {
+            throw new ServiceUnavailableException("Cannot reach " + uri + ": " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ServiceUnavailableException("Interrupted while calling " + uri, e);
+        }
+    }
+
+    private interface HttpCall {
+
+        HttpResult run(HttpClient client) throws IOException, InterruptedException;
+    }
+}

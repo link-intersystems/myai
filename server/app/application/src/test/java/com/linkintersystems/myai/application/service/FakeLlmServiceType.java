@@ -7,13 +7,17 @@ import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
+import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ServiceConnection;
+import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
+import java.util.List;
 import java.util.Map;
 
-final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig> {
+final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
 
     @Override
     public TypeId id() {
@@ -61,5 +65,23 @@ final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<Ll
         config.settings().secret("token").ifPresent(token -> spec.environment("TOKEN", token.reveal()));
         config.devices().forEach(device -> device.deviceNodes().forEach(spec::deviceNode));
         return spec.build();
+    }
+
+    @Override
+    public List<String> availableModels(LlmServiceConfig config, ServiceConnection connection) {
+        return List.of("fake-model");
+    }
+
+    @Override
+    public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return new Html("loaded: " + connection.get("/models").body());
+    }
+
+    @Override
+    public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
+            PageContext context) {
+        String model = form.first("model").orElse("");
+        boolean pulled = connection.post("/" + action, "{\"model\":\"" + model + "\"}").isSuccess();
+        return new ActionResult(pulled, action + " " + model);
     }
 }

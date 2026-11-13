@@ -36,7 +36,7 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
         docker = new DockerClients().connect(DOCKER_HOST);
         assumeTrue(isReachable(), "Docker at " + DOCKER_HOST + " with image " + IMAGE + " is needed");
         docker.createNetworkCmd().withName(network).exec();
-        runtime = new DockerContainerRuntimePortImplementor(DOCKER_HOST, network);
+        runtime = new DockerContainerRuntimePortImplementor(DOCKER_HOST, network, List.of("44"));
     }
 
     @AfterEach
@@ -77,6 +77,7 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
             assertThat(container.isRunning()).isTrue();
             assertThat(container.fingerprint()).isEqualTo("abc123");
             assertThat(container.stopTimeout()).isEqualTo(Duration.ofSeconds(1));
+            assertThat(container.address()).hasToString("http://myai-" + service.value() + ":8000");
         });
 
         List<String> lines = new ArrayList<>();

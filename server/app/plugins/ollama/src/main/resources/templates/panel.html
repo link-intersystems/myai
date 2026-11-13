@@ -1,0 +1,48 @@
+<div class="ollama-panel">
+    <h3>Loaded models</h3>
+    <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
+    <table th:unless="${loaded.isEmpty()}">
+        <thead><tr><th>Model</th><th>Size</th><th>On GPU</th><th>Context</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${loaded}">
+            <td th:text="${m.name()}"></td>
+            <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
+            <td th:text="${m.gpuPercent()} + '%'"></td>
+            <td th:text="${m.contextLength()}"></td>
+            <td><form method="post" th:action="|${serviceId}/actions/unload|"><input type="hidden" name="model" th:value="${m.name()}"><button>Unload</button></form></td>
+        </tr>
+        </tbody>
+    </table>
+
+    <h3>Installed models</h3>
+    <p class="muted" th:if="${installed.isEmpty()}">None.</p>
+    <table th:unless="${installed.isEmpty()}">
+        <thead><tr><th>Model</th><th>Size</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${installed}">
+            <td th:text="${m.name()}"></td>
+            <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
+            <td>
+                <form method="post" th:action="|${serviceId}/actions/load|"><input type="hidden" name="model" th:value="${m.name()}"><button>Load</button></form>
+                <form method="post" th:action="|${serviceId}/actions/variant|">
+                    <input type="hidden" name="model" th:value="${m.name()}">
+                    <input name="name" placeholder="variant name" size="18"> <input name="context-length" type="number" placeholder="context" style="width: 7em">
+                    <button>Create variant</button>
+                </form>
+                <form method="post" th:action="|${serviceId}/actions/delete|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+
+    <h3>Install a model</h3>
+    <ul th:unless="${pulls.isEmpty()}">
+        <li th:each="p : ${pulls}"><span th:text="|${p.key}: ${p.value}|"></span>
+            <form method="post" th:action="|${serviceId}/actions/dismiss|" th:if="${p.value.startsWith('error')}" style="display: inline">
+                <input type="hidden" name="model" th:value="${p.key}"><button>Dismiss</button></form>
+        </li>
+    </ul>
+    <form method="post" th:action="|${serviceId}/actions/pull|">
+        <input name="model" placeholder="e.g. qwen3-coder:30b" size="30" required> <button>Pull</button>
+    </form>
+</div>

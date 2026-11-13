@@ -12,7 +12,7 @@ final class ContainerSpecFingerprint {
 
     String of(ContainerSpec spec) {
         List<Object> canonical = List.of(spec.image(), spec.entrypoint(), spec.command(),
-                new TreeMap<>(spec.environment()), spec.deviceNodes(), spec.groups(), spec.volumes(),
+                new TreeMap<>(spec.environment()), spec.deviceNodes(), spec.groups(), spec.volumes(), spec.hostMounts(),
                 spec.shmSizeBytes(), spec.unlimitedMemlock(), spec.stopTimeout(), spec.apiPort());
         return HexFormat.of().formatHex(sha256().digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
     }

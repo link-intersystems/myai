@@ -7,11 +7,13 @@ import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
+import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class GreetingServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig> {
@@ -66,5 +68,10 @@ public final class GreetingServiceType implements ManagedLlmServiceType, Setting
         variables.put("devices", subject.devices().size());
         variables.put("error", error);
         return context.render("settings", variables);
+    }
+
+    @Override
+    public List<String> availableModels(LlmServiceConfig config, ServiceConnection connection) {
+        return List.of("fake-model");
     }
 }

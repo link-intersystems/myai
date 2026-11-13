@@ -17,6 +17,7 @@ import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
+import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
@@ -33,6 +34,7 @@ final class LlmServiceFixture {
     final LlmServiceRepositoryPortMock repository = new LlmServiceRepositoryPortMock();
     final SecretStorePortMock secrets = new SecretStorePortMock();
     final ContainerRuntimePortMock runtime = new ContainerRuntimePortMock();
+    final ServiceHttpPortMock http = new ServiceHttpPortMock();
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
     final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
@@ -79,6 +81,11 @@ final class LlmServiceFixture {
 
     RemoveLlmServicePortImplementor remove() {
         return new RemoveLlmServicePortImplementor(repository, secrets, runtime);
+    }
+
+    ServicePanelPortImplementor panel() {
+        return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http,
+                new TemplateRenderingPortMock());
     }
 
     LlmServiceLifecyclePortImplementor lifecycle() {

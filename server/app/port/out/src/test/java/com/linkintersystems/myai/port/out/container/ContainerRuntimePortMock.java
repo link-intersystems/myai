@@ -2,6 +2,7 @@ package com.linkintersystems.myai.port.out.container;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,8 +27,9 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
         if (containers.values().stream().anyMatch(container -> container.service().equals(service))) {
             throw new IllegalStateException("A container for " + service + " exists");
         }
-        ManagedContainer container = new ManagedContainer("c" + ++created, service, fingerprint, spec.stopTimeout(),
-                ContainerState.STOPPED);
+        String id = "c" + ++created;
+        ManagedContainer container = new ManagedContainer(id, service, fingerprint, spec.stopTimeout(),
+                URI.create("http://" + id + ":" + spec.apiPort()), ContainerState.STOPPED);
         containers.put(container.containerId(), container);
         specs.put(container.containerId(), spec);
         return container;
@@ -79,7 +81,7 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private void replace(ManagedContainer container, ContainerState state) {
         ManagedContainer existing = existing(container);
         containers.put(existing.containerId(), new ManagedContainer(existing.containerId(), existing.service(),
-                existing.fingerprint(), existing.stopTimeout(), state));
+                existing.fingerprint(), existing.stopTimeout(), existing.address(), state));
     }
 
     private ManagedContainer existing(ManagedContainer container) {

@@ -13,10 +13,12 @@ listOf(
     "adapter/in/web",
     "adapter/out/docker",
     "adapter/out/file",
+    "adapter/out/http",
     "adapter/out/plugin-loader",
     "adapter/out/sysfs",
     "adapter/out/thymeleaf",
     "boot",
+    "plugins/ollama",
 ).forEach { path ->
     val name = "myai-" + path.replace('/', '-')
     include(name)

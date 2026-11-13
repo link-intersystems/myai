@@ -15,6 +15,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceNameTakenException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
+import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,14 +44,16 @@ public final class LlmServicesController {
     private final CreateLlmServicePort create;
     private final EditLlmServicePort edit;
     private final RemoveLlmServicePort remove;
+    private final ServicePanelPort panels;
 
     public LlmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
-            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove) {
+            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels) {
         this.services = Objects.requireNonNull(services, "services");
         this.types = Objects.requireNonNull(types, "types");
         this.create = Objects.requireNonNull(create, "create");
         this.edit = Objects.requireNonNull(edit, "edit");
         this.remove = Objects.requireNonNull(remove, "remove");
+        this.panels = Objects.requireNonNull(panels, "panels");
     }
 
     @GetMapping("/services")
@@ -112,7 +115,10 @@ public final class LlmServicesController {
 
     private String editorPage(LlmServiceEditor editor, Model model, String error) {
         model.addAttribute("service", editor);
-        model.addAttribute("error", error);
+        model.addAttribute("panel", panels.panel(editor.id()).orElse(null));
+        if (error != null || !model.containsAttribute("error")) {
+            model.addAttribute("error", error);
+        }
         model.addAttribute("nameField", NAME_FIELD);
         model.addAttribute("devicesField", DEVICES_FIELD);
         return "service";

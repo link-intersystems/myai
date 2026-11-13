@@ -1,0 +1,14 @@
+# myai-plugins-ollama
+
+Bundled plugin `ollama` with two managed LLM service types on stock Ollama images (no custom image, no entrypoint wrapper):
+
+| Type | Image (default) | Devices passed |
+|---|---|---|
+| `ollama-rocm`, Ollama (ROCm) | `ollama/ollama:0.40.16-rocm` | `/dev/kfd` and the render nodes of the assigned GPUs; none and `ROCR_VISIBLE_DEVICES=-1` without a GPU |
+| `ollama-vulkan`, Ollama (Vulkan) | `ollama/ollama:0.40.16` | the render nodes of the assigned GPUs; `GGML_VK_VISIBLE_DEVICES=-1` without a GPU |
+
+Settings (environment): image, context length (`OLLAMA_CONTEXT_LENGTH`), parallel requests (`OLLAMA_NUM_PARALLEL`), models loaded at once (`OLLAMA_MAX_LOADED_MODELS`), keep alive, flash attention, KV cache type, and the models host path (bind-mounted at `/root/.ollama/models`, e.g. `/ai/models/ollama-gpu`; empty = a Docker volume per service).
+
+Panel of a running service: installed and loaded models (size, GPU share, context), pull (in the background, with progress), delete, load, unload, and context-size variants (`/api/create` with `num_ctx`), which replace the `target base context` lines of the old `models-*.txt`.
+
+Built by the `myai.plugin-conventions` build convention: one JAR with its manifest identity and its own dependencies (Jackson), which `boot` collects into `build/bundled-plugins`.

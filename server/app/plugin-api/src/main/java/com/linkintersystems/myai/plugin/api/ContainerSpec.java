@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 
 public record ContainerSpec(String image, List<String> entrypoint, List<String> command,
-        Map<String, String> environment, List<String> deviceNodes, List<String> groups, List<ContainerVolume> volumes,
+        Map<String, String> environment, List<String> deviceNodes, List<String> groups, List<ContainerVolume> volumes, List<HostMount> hostMounts,
         long shmSizeBytes, boolean unlimitedMemlock, Duration stopTimeout, int apiPort) {
 
     public ContainerSpec {
@@ -19,6 +19,7 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
         deviceNodes = List.copyOf(Objects.requireNonNull(deviceNodes, "deviceNodes"));
         groups = List.copyOf(Objects.requireNonNull(groups, "groups"));
         volumes = List.copyOf(Objects.requireNonNull(volumes, "volumes"));
+        hostMounts = List.copyOf(Objects.requireNonNull(hostMounts, "hostMounts"));
         Objects.requireNonNull(stopTimeout, "stopTimeout");
         if (image.isBlank() || shmSizeBytes < 0 || stopTimeout.isNegative() || apiPort < 1 || apiPort > 65535) {
             throw new IllegalArgumentException("Invalid container spec for image " + image);
@@ -35,6 +36,7 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
         private final List<String> deviceNodes = new ArrayList<>();
         private final List<String> groups = new ArrayList<>();
         private final List<ContainerVolume> volumes = new ArrayList<>();
+        private final List<HostMount> hostMounts = new ArrayList<>();
         private long shmSizeBytes;
         private boolean unlimitedMemlock;
         private Duration stopTimeout = Duration.ofSeconds(10);
@@ -74,6 +76,11 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
             return this;
         }
 
+        public Builder hostMount(HostMount mount) {
+            hostMounts.add(Objects.requireNonNull(mount, "mount"));
+            return this;
+        }
+
         public Builder shmSizeBytes(long bytes) {
             this.shmSizeBytes = bytes;
             return this;
@@ -90,7 +97,8 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
         }
 
         public ContainerSpec build() {
-            return new ContainerSpec(image, entrypoint, command, environment, deviceNodes, groups, volumes, shmSizeBytes,
+            return new ContainerSpec(image, entrypoint, command, environment, deviceNodes, groups, volumes, hostMounts,
+                    shmSizeBytes,
                     unlimitedMemlock, stopTimeout, apiPort);
         }
     }

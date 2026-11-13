@@ -16,6 +16,7 @@ import com.github.dockerjava.api.model.Volume;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
+import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 public final class DockerContainerRuntimePortImplementor implements ContainerRuntimePort, AutoCloseable {
 
@@ -34,10 +36,12 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
 
     private final DockerClient docker;
     private final String network;
+    private final List<String> deviceGroups;
 
-    public DockerContainerRuntimePortImplementor(String dockerHost, String network) {
+    public DockerContainerRuntimePortImplementor(String dockerHost, String network, List<String> deviceGroups) {
         this.docker = new DockerClients().connect(Objects.requireNonNull(dockerHost, "dockerHost"));
         this.network = Objects.requireNonNull(network, "network");
+        this.deviceGroups = List.copyOf(Objects.requireNonNull(deviceGroups, "deviceGroups"));
     }
 
     @Override
@@ -53,7 +57,7 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
         return docker(() -> {
             ensureImage(spec.image());
             String id = createCommand(service, fingerprint, spec).exec().getId();
-            return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec.stopTimeout()), false)
+            return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec), false)
                     .orElseThrow();
         });
     }
@@ -107,8 +111,8 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
 
     private CreateContainerCmd createCommand(LlmServiceId service, String fingerprint, ContainerSpec spec) {
         CreateContainerCmd command = docker.createContainerCmd(spec.image())
-                .withName(NAME_PREFIX + service.value())
-                .withLabels(new ContainerLabels().of(service, fingerprint, spec.stopTimeout()))
+                .withName(new ContainerLabels().containerName(service))
+                .withLabels(new ContainerLabels().of(service, fingerprint, spec))
                 .withEnv(spec.environment().entrySet().stream().map(variable -> variable.getKey() + "=" + variable.getValue()).toList())
                 .withStopTimeout(Math.toIntExact(spec.stopTimeout().toSeconds()))
                 .withHostConfig(hostConfig(service, spec));
@@ -125,8 +129,9 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
         HostConfig host = HostConfig.newHostConfig()
                 .withNetworkMode(network)
                 .withDevices(spec.deviceNodes().stream().map(node -> new Device("rwm", node, node)).toList())
-                .withGroupAdd(spec.groups())
-                .withBinds(spec.volumes().stream().map(volume -> bind(service, volume)).toList());
+                .withGroupAdd(groups(spec))
+                .withBinds(Stream.concat(spec.volumes().stream().map(volume -> bind(service, volume)),
+                        spec.hostMounts().stream().map(this::bind)).toList());
         if (spec.shmSizeBytes() > 0) {
             host.withShmSize(spec.shmSizeBytes());
         }
@@ -134,6 +139,15 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
             host.withUlimits(List.of(new Ulimit("memlock", -1L, -1L)));
         }
         return host;
+    }
+
+    private List<String> groups(ContainerSpec spec) {
+        Stream<String> deviceAccess = spec.deviceNodes().isEmpty() ? Stream.empty() : deviceGroups.stream();
+        return Stream.concat(spec.groups().stream(), deviceAccess).distinct().toList();
+    }
+
+    private Bind bind(HostMount mount) {
+        return new Bind(mount.hostPath(), new Volume(mount.target()), mount.readOnly() ? AccessMode.ro : AccessMode.rw);
     }
 
     private Bind bind(LlmServiceId service, ContainerVolume volume) {

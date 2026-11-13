@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
+import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -25,10 +26,18 @@ final class RunningMyai implements AutoCloseable {
     }
 
     RunningMyai(Path root, ContainerRuntimePortMock containers) {
+        this(root, containers, new ServiceHttpPortMock());
+    }
+
+    RunningMyai(Path root, ContainerRuntimePortMock containers, ServiceHttpPortMock http) {
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(containers, "containers");
+        Objects.requireNonNull(http, "http");
         this.context = new SpringApplicationBuilder(MyaiApplication.class)
-                .initializers(context -> context.getBeanFactory().registerSingleton("containerRuntimePortMock", containers))
+                .initializers(context -> {
+                    context.getBeanFactory().registerSingleton("containerRuntimePortMock", containers);
+                    context.getBeanFactory().registerSingleton("serviceHttpPortMock", http);
+                })
                 .properties("server.port=0",
                         "myai.plugins.directory=" + root.resolve("plugins"),
                         "myai.plugins.bundled-directory=" + root.resolve("bundled"),

@@ -8,6 +8,7 @@ import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
+import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -26,8 +27,13 @@ public class WebAdapterConfiguration {
 
     @Bean
     LlmServicesController llmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
-            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove) {
-        return new LlmServicesController(services, types, create, edit, remove);
+            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels) {
+        return new LlmServicesController(services, types, create, edit, remove, panels);
+    }
+
+    @Bean
+    ServicePanelController servicePanelController(ServicePanelPort panels) {
+        return new ServicePanelController(panels);
     }
 
     @Bean
