@@ -28,7 +28,7 @@
             <legend>General</legend>
             <label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label>
         </fieldset>
-        <fieldset>
+        <fieldset th:if="${service.status().isManaged()}">
             <legend>LLM devices</legend>
             <div th:each="d : ${service.devices()}">
                 <label>

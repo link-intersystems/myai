@@ -15,3 +15,5 @@ A `ManagedLlmServiceType` also returns a `ContainerSpec` (built with `ContainerS
 Templates are evaluated with Thymeleaf's standard (OGNL) dialect, outside a web context: objects passed as variables must be of public types to be read in expressions, and links must not be context-relative (`@{/…}`); a service page's actions are posted to the relative URL `|${serviceId}/actions/<action>|` (the page is `/services/<id>`).
 
 A type that implements `BearerAuthenticated` gets its `bearerToken(config)` sent as `Authorization: Bearer …` on every call the core makes to its service.
+
+An `ExternalLlmServiceType` runs elsewhere: it returns the service's `endpoint(config)`, which the core calls instead of a container (paths are appended to the endpoint, including its own path); it has no lifecycle and no LLM devices.

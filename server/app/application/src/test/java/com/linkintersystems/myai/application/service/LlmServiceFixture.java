@@ -51,13 +51,13 @@ final class LlmServiceFixture {
     }
 
     void installFakePlugin() {
-        LlmServiceType fake = new FakeLlmServiceType();
+        List<LlmServiceType> fakes = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
         PluginDescriptor descriptor = new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
                 new PluginApiVersion("1.0"));
         plugins.register(List.of(new LoadedPlugin(descriptor, new MyaiPlugin() {
             @Override
             public List<LlmServiceType> llmServiceTypes() {
-                return List.of(fake);
+                return fakes;
             }
         }, new PluginResourcesMock())));
     }

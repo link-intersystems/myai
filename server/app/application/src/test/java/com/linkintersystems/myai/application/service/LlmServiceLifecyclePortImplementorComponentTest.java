@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.LlmServiceCannotStartException;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
@@ -119,6 +120,15 @@ class LlmServiceLifecyclePortImplementorComponentTest {
 
         fixture.removeFakePlugin();
         assertThatThrownBy(() -> lifecycle.start(ollama, ConflictResolution.ASK))
+                .isInstanceOf(LlmServiceCannotStartException.class);
+    }
+
+    @Test
+    void externalServicesAreNotRunByMyai() {
+        LlmServiceId external = fixture.create().create(new LlmServiceTypeId("fake-external"), new LlmServiceName("Remote"));
+
+        assertThat(status(external)).isEqualTo(LlmServiceState.NOT_MANAGED);
+        assertThatThrownBy(() -> lifecycle.start(external, ConflictResolution.ASK))
                 .isInstanceOf(LlmServiceCannotStartException.class);
     }
 

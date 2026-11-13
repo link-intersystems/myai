@@ -14,7 +14,6 @@ import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.PanelActionOutcome;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
-import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
@@ -78,17 +77,16 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     }
 
     private Optional<RunningPanel> running(LlmService service) {
-        Optional<ManagedContainer> container = new ServiceContainers(runtime).of(service.id()).filter(ManagedContainer::isRunning);
         return types.find(service.type())
                 .filter(type -> type.type() instanceof ServicePanel)
-                .flatMap(type -> container.map(running -> runningPanel(service, type, running)));
+                .flatMap(type -> runningPanel(service, type));
     }
 
-    private RunningPanel runningPanel(LlmService service, ProvidedLlmServiceType type, ManagedContainer running) {
+    private Optional<RunningPanel> runningPanel(LlmService service, ProvidedLlmServiceType type) {
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service, devices.devices());
         Map<String, String> headers = new ServiceCredentials().headersFor(type.type(), config);
-        return new RunningPanel((ServicePanel) type.type(), config,
-                new HttpServiceConnection(running.address(), headers, http), type);
+        return new ServiceAddresses(runtime).addressOf(service, type, config).map(address -> new RunningPanel(
+                (ServicePanel) type.type(), config, new HttpServiceConnection(address, headers, http), type));
     }
 
     private String escaped(String text) {

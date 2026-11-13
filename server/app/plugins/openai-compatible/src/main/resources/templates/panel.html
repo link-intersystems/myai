@@ -1,0 +1,8 @@
+<div class="openai-panel">
+    <h3>Models</h3>
+    <p class="muted" th:text="${endpoint}"></p>
+    <p class="warning" th:if="${error}" th:text="|Not reachable: ${error}|"></p>
+    <ul th:if="${models != null}">
+        <li th:each="m : ${models}" th:text="${m}"></li>
+    </ul>
+</div>

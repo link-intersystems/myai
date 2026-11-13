@@ -46,6 +46,7 @@ final class HttpServiceConnection implements ServiceConnection {
         if (!path.startsWith("/") || path.startsWith("//")) {
             throw new IllegalArgumentException("A service path must start with a single /: " + path);
         }
-        return address.resolve(path);
+        String base = address.toString();
+        return URI.create((base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + path);
     }
 }
