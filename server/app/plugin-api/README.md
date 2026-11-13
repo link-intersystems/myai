@@ -17,3 +17,5 @@ Templates are evaluated with Thymeleaf's standard (OGNL) dialect, outside a web 
 A type that implements `BearerAuthenticated` gets its `bearerToken(config)` sent as `Authorization: Bearer …` on every call the core makes to its service.
 
 An `ExternalLlmServiceType` runs elsewhere: it returns the service's `endpoint(config)`, which the core calls instead of a container (paths are appended to the endpoint, including its own path); it has no lifecycle and no LLM devices.
+
+A `RoutingStrategyType` creates a `RoutingStrategy` from its settings and a `RoutingContext` (the LLM services and whether they are reachable). For each request it gets an `InferenceRequest` (kind: messages, chat completions, models or other; the requested model; the latest user text) and returns a `RoutingDecision`: `RouteTo(service, model)`, `ForwardUnchanged(service, replaceModel?)`, `ListModels(models)` or `Reject(status, reason)`. The core does the forwarding.

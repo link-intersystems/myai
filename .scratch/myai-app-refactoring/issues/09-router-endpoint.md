@@ -11,6 +11,13 @@ Router endpoint in the core: Anthropic `/v1/messages`, OpenAI `/v1/chat/completi
 
 ## Acceptance criteria
 
-- [ ] A fake strategy's `RouteTo` streams a response from a fake service.
-- [ ] A route to a stopped service returns a clear error.
-- [ ] With the active strategy's plugin deleted, every request is rejected.
+- [x] A fake strategy's `RouteTo` streams a response from a fake service.
+- [x] A route to a stopped service returns a clear error.
+- [x] With the active strategy's plugin deleted, every request is rejected.
+
+## Comments
+
+- Implemented in `server/app/`: plugin API `RoutingStrategyType` / `RoutingStrategy` / `RoutingDecision` (RouteTo, ForwardUnchanged, ListModels, Reject) / `InferenceRequest` / `RoutingContext`; `RouteRequestPort` with `ServiceEndpoints` (where a service is reachable, with its credentials); adapters `adapter/out/json` (Jackson) and `JdkForwardingPortImplementor` (streaming); router settings in `router.json`; web `/router/**` and the page `/routing` (activate a strategy; settings pages per strategy come with issue 11).
+- The endpoint is under `/router/` so passthrough can forward any path and it never collides with UI paths; nginx mapping in issue 13.
+- Forwarded client headers: content-type, accept, anthropic-version, anthropic-beta, openai-organization, openai-project, user-agent; then the service's credentials. No translation yet: a request goes out in the client's API (issue 10).
+- `RoutingContext.models()` (router model calls) comes with payload-based routing (issue 11).

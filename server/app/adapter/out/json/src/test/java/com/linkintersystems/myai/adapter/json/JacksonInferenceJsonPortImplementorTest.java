@@ -1,0 +1,56 @@
+package com.linkintersystems.myai.adapter.json;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.linkintersystems.myai.plugin.api.RequestKind;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class JacksonInferenceJsonPortImplementorTest {
+
+    private final JacksonInferenceJsonPortImplementor json = new JacksonInferenceJsonPortImplementor();
+
+    @Test
+    void readsTheModelAndTheLatestUserTextOfAnthropicAndOpenAiRequests() {
+        byte[] anthropic = bytes("{\"model\":\"claude\",\"system\":\"s\",\"messages\":[{\"role\":\"user\",\"content\":\"old\"},"
+                + "{\"role\":\"assistant\",\"content\":\"a\"},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"fix\"},"
+                + "{\"type\":\"image\"},{\"type\":\"text\",\"text\":\"the bug\"}]}]}");
+        byte[] openAi = bytes("{\"model\":\"gpt\",\"messages\":[{\"role\":\"system\",\"content\":\"s\"},{\"role\":\"user\",\"content\":\"hi\"}]}");
+
+        assertThat(json.model(anthropic)).contains("claude");
+        assertThat(json.routingText(RequestKind.MESSAGES, anthropic)).isEqualTo("fix\nthe bug");
+        assertThat(json.routingText(RequestKind.CHAT_COMPLETIONS, openAi)).isEqualTo("hi");
+    }
+
+    @Test
+    void replacesOnlyTheModel() {
+        String replaced = text(json.withModel(bytes("{\"model\":\"a\",\"stream\":true,\"messages\":[]}"), "qwen3"));
+
+        assertThat(replaced).isEqualTo("{\"model\":\"qwen3\",\"stream\":true,\"messages\":[]}");
+    }
+
+    @Test
+    void leavesBodiesThatAreNoJsonObjectAlone() {
+        assertThat(json.model(bytes("not json"))).isEmpty();
+        assertThat(json.withModel(bytes("[1]"), "m")).isEqualTo(bytes("[1]"));
+        assertThat(json.routingText(RequestKind.MESSAGES, new byte[0])).isEmpty();
+    }
+
+    @Test
+    void writesModelListsAndErrorsInTheClientsApi() {
+        assertThat(text(json.modelList(List.of("fast")))).isEqualTo("{\"object\":\"list\",\"data\":[{\"id\":\"fast\",\"object\":\"model\",\"owned_by\":\"myai\"}]}");
+        assertThat(text(json.error(RequestKind.MESSAGES, 503, "down")))
+                .isEqualTo("{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"down\"}}");
+        assertThat(text(json.error(RequestKind.CHAT_COMPLETIONS, 400, "bad")))
+                .isEqualTo("{\"error\":{\"message\":\"bad\",\"type\":\"invalid_request_error\",\"code\":400}}");
+    }
+
+    private byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String text(byte[] bytes) {
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+}

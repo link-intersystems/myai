@@ -2,6 +2,7 @@ package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
+import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -30,13 +31,19 @@ final class RunningMyai implements AutoCloseable {
     }
 
     RunningMyai(Path root, ContainerRuntimePortMock containers, ServiceHttpPortMock http) {
+        this(root, containers, http, new ForwardingPortMock());
+    }
+
+    RunningMyai(Path root, ContainerRuntimePortMock containers, ServiceHttpPortMock http, ForwardingPortMock forwarding) {
         Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(forwarding, "forwarding");
         Objects.requireNonNull(containers, "containers");
         Objects.requireNonNull(http, "http");
         this.context = new SpringApplicationBuilder(MyaiApplication.class)
                 .initializers(context -> {
                     context.getBeanFactory().registerSingleton("containerRuntimePortMock", containers);
                     context.getBeanFactory().registerSingleton("serviceHttpPortMock", http);
+                    context.getBeanFactory().registerSingleton("forwardingPortMock", forwarding);
                 })
                 .properties("server.port=0",
                         "myai.plugins.directory=" + root.resolve("plugins"),
@@ -71,9 +78,12 @@ final class RunningMyai implements AutoCloseable {
         context.close();
     }
 
+    String baseUrl() {
+        return "http://localhost:" + context.getEnvironment().getRequiredProperty("local.server.port");
+    }
+
     private HttpRequest.Builder request(String path) {
-        String port = context.getEnvironment().getRequiredProperty("local.server.port");
-        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        return HttpRequest.newBuilder(URI.create(baseUrl() + path));
     }
 
     private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {

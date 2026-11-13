@@ -5,4 +5,8 @@ public interface RoutingStrategyType {
     TypeId id();
 
     String displayName();
+
+    Settings defaultSettings();
+
+    RoutingStrategy create(Settings settings, RoutingContext context);
 }

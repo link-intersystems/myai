@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.boot.testplugin.GreetingPlugin;
+import com.linkintersystems.myai.boot.testplugin.GreetingRoutingStrategyType;
 import com.linkintersystems.myai.boot.testplugin.GreetingServiceType;
 import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.plugin.api.PluginManifest;
@@ -20,7 +21,8 @@ final class TestPluginJar {
 
     private static final List<String> RESOURCES = List.of("templates/greeting.html", "templates/settings.html",
             "static/greeting.css");
-    private static final List<Class<?>> CLASSES = List.of(GreetingPlugin.class, GreetingServiceType.class);
+    private static final List<Class<?>> CLASSES = List.of(GreetingPlugin.class, GreetingServiceType.class,
+            GreetingRoutingStrategyType.class);
 
     private final String apiVersion;
 

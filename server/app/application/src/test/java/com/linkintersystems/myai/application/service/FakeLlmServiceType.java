@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
+public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
         BearerAuthenticated {
 
     @Override

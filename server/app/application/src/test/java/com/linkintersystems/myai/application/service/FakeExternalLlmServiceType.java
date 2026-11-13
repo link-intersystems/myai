@@ -16,7 +16,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
-final class FakeExternalLlmServiceType implements ExternalLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
+public final class FakeExternalLlmServiceType implements ExternalLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
 
     @Override
     public TypeId id() {

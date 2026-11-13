@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -46,6 +48,17 @@ class JsonFileStoresSemiIntegrationTest {
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(secrets.getParent()))).isEqualTo("rwx------");
         assertThat(new JsonSecretStorePortImplementor(data).secretsOf(id)).containsEntry("token", "s3cret");
         assertThat(data.resolve("llm-services.json")).doesNotExist();
+    }
+
+    @Test
+    void storesAndReloadsTheRouterSettings() {
+        RoutingStrategyTypeId modelBased = new RoutingStrategyTypeId("model-based");
+        RouterSettings settings = RouterSettings.NONE.withSettings(modelBased, Map.of("default", "x")).activated(modelBased);
+
+        new JsonRouterSettingsRepositoryPortImplementor(data).save(settings);
+
+        assertThat(new JsonRouterSettingsRepositoryPortImplementor(data).load()).isEqualTo(settings);
+        assertThat(new JsonRouterSettingsRepositoryPortImplementor(data.resolve("empty")).load()).isEqualTo(RouterSettings.NONE);
     }
 
     @Test

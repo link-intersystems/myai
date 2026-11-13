@@ -1,0 +1,64 @@
+package com.linkintersystems.myai.application.service;
+
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
+import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+public final class ServiceEndpoints {
+
+    private final LlmServiceRepositoryPort repository;
+    private final LlmServiceTypes types;
+    private final ListLlmDevicesPort devices;
+    private final SecretStorePort secrets;
+    private final ContainerRuntimePort runtime;
+
+    public ServiceEndpoints(LlmServiceRepositoryPort repository, LlmServiceTypes types, ListLlmDevicesPort devices,
+            SecretStorePort secrets, ContainerRuntimePort runtime) {
+        this.repository = Objects.requireNonNull(repository, "repository");
+        this.types = Objects.requireNonNull(types, "types");
+        this.devices = Objects.requireNonNull(devices, "devices");
+        this.secrets = Objects.requireNonNull(secrets, "secrets");
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    public ServiceEndpoint endpointOf(String serviceId) {
+        Optional<LlmService> service = parsed(serviceId).flatMap(repository::find);
+        if (service.isEmpty()) {
+            return new ServiceEndpoint.Unreachable("There is no LLM service " + serviceId);
+        }
+        Optional<ProvidedLlmServiceType> type = types.find(service.get().type());
+        if (type.isEmpty()) {
+            return new ServiceEndpoint.Unreachable("No plugin provides the type of " + service.get().name());
+        }
+        LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service.get(), devices.devices());
+        return new ServiceAddresses(runtime).addressOf(service.get(), type.get(), config)
+                .<ServiceEndpoint>map(address -> new ServiceEndpoint.Reachable(service.get().name().value(), address,
+                        new ServiceCredentials().headersFor(type.get().type(), config)))
+                .orElseGet(() -> new ServiceEndpoint.Unreachable(service.get().name() + " is not running"));
+    }
+
+    public List<ReachableService> services() {
+        return repository.findAll().stream()
+                .map(service -> new ReachableService(service.id().value(), service.name().value(), service.type().value(),
+                        endpointOf(service.id().value()) instanceof ServiceEndpoint.Reachable))
+                .toList();
+    }
+
+    private Optional<LlmServiceId> parsed(String serviceId) {
+        try {
+            return Optional.of(new LlmServiceId(serviceId));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    public record ReachableService(String id, String name, String type, boolean reachable) {
+    }
+}

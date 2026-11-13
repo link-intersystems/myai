@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: myai
+  threads:
+    virtual:
+      enabled: true

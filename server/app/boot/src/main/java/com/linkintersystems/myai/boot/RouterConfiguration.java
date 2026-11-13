@@ -1,0 +1,69 @@
+package com.linkintersystems.myai.boot;
+
+import com.linkintersystems.myai.adapter.file.JsonRouterSettingsRepositoryPortImplementor;
+import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
+import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
+import com.linkintersystems.myai.application.plugin.PluginRegistry;
+import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
+import com.linkintersystems.myai.application.router.ListRoutingStrategiesPortImplementor;
+import com.linkintersystems.myai.application.router.RouteRequestPortImplementor;
+import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
+import com.linkintersystems.myai.application.service.LlmServiceTypes;
+import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
+import com.linkintersystems.myai.port.in.router.RouteRequestPort;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.router.ForwardingPort;
+import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+public class RouterConfiguration {
+
+    @Bean
+    RoutingStrategyTypes routingStrategyTypes(PluginRegistry plugins) {
+        return new RoutingStrategyTypes(plugins);
+    }
+
+    @Bean
+    RouterSettingsRepositoryPort routerSettingsRepositoryPort(ServiceProperties properties) {
+        return new JsonRouterSettingsRepositoryPortImplementor(properties.dataDir());
+    }
+
+    @Bean
+    ServiceEndpoints serviceEndpoints(LlmServiceRepositoryPort repository, LlmServiceTypes types,
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
+        return new ServiceEndpoints(repository, types, devices, secrets, runtime);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ForwardingPort.class)
+    ForwardingPort forwardingPort() {
+        return new JdkForwardingPortImplementor();
+    }
+
+    @Bean
+    RouteRequestPort routeRequestPort(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
+            ServiceEndpoints endpoints, ForwardingPort forwarding) {
+        return new RouteRequestPortImplementor(settings, strategies, endpoints, new JacksonInferenceJsonPortImplementor(),
+                forwarding);
+    }
+
+    @Bean
+    ListRoutingStrategiesPort listRoutingStrategiesPort(RoutingStrategyTypes strategies,
+            RouterSettingsRepositoryPort settings) {
+        return new ListRoutingStrategiesPortImplementor(strategies, settings);
+    }
+
+    @Bean
+    ActivateRoutingStrategyPort activateRoutingStrategyPort(RoutingStrategyTypes strategies,
+            RouterSettingsRepositoryPort settings) {
+        return new ActivateRoutingStrategyPortImplementor(strategies, settings);
+    }
+}

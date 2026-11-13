@@ -1,0 +1,108 @@
+package com.linkintersystems.myai.application.router;
+
+import com.linkintersystems.myai.application.service.ServiceEndpoint;
+import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.plugin.api.InferenceRequest;
+import com.linkintersystems.myai.plugin.api.RequestKind;
+import com.linkintersystems.myai.plugin.api.RoutingDecision;
+import com.linkintersystems.myai.plugin.api.RoutingStrategy;
+import com.linkintersystems.myai.plugin.api.Settings;
+import com.linkintersystems.myai.port.in.router.RouteRequestPort;
+import com.linkintersystems.myai.port.in.router.RouterRequest;
+import com.linkintersystems.myai.port.in.router.RouterResponse;
+import com.linkintersystems.myai.port.out.router.ForwardedRequest;
+import com.linkintersystems.myai.port.out.router.ForwardingPort;
+import com.linkintersystems.myai.port.out.router.InferenceJsonPort;
+import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.URI;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+public final class RouteRequestPortImplementor implements RouteRequestPort {
+
+    private static final Map<String, String> JSON = Map.of("Content-Type", "application/json");
+
+    private final RouterSettingsRepositoryPort settings;
+    private final RoutingStrategyTypes strategies;
+    private final ServiceEndpoints endpoints;
+    private final InferenceJsonPort json;
+    private final ForwardingPort forwarding;
+
+    public RouteRequestPortImplementor(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
+            ServiceEndpoints endpoints, InferenceJsonPort json, ForwardingPort forwarding) {
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.strategies = Objects.requireNonNull(strategies, "strategies");
+        this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
+        this.json = Objects.requireNonNull(json, "json");
+        this.forwarding = Objects.requireNonNull(forwarding, "forwarding");
+    }
+
+    @Override
+    public void route(RouterRequest request, RouterResponse response) throws IOException {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(response, "response");
+        RequestKind kind = new RequestKinds().of(request.method(), request.path());
+        Optional<RoutingStrategy> strategy = activeStrategy();
+        if (strategy.isEmpty()) {
+            error(response, kind, 503, "No routing strategy is available: choose one on the routing page");
+            return;
+        }
+        RoutingDecision decision = strategy.get().decide(inferenceRequest(kind, request));
+        switch (decision) {
+            case RoutingDecision.RouteTo routeTo ->
+                    forward(request, kind, routeTo.service(), json.withModel(request.body(), routeTo.model()), response);
+            case RoutingDecision.ForwardUnchanged unchanged ->
+                    forward(request, kind, unchanged.service(), replacedModel(request.body(), unchanged), response);
+            case RoutingDecision.ListModels list -> write(response, 200, json.modelList(list.models()));
+            case RoutingDecision.Reject reject -> error(response, kind, reject.status(), reject.reason());
+        }
+    }
+
+    private Optional<RoutingStrategy> activeStrategy() {
+        RouterSettings router = settings.load();
+        return router.activeStrategy().flatMap(active -> strategies.find(active).map(type -> type.type().create(
+                new Settings(router.settingsOf(active).orElse(type.type().defaultSettings().values()), Map.of()),
+                new ServiceRoutingContext(endpoints))));
+    }
+
+    private InferenceRequest inferenceRequest(RequestKind kind, RouterRequest request) {
+        boolean hasBody = request.body().length > 0;
+        Optional<String> model = hasBody ? json.model(request.body()) : Optional.empty();
+        boolean inference = kind == RequestKind.MESSAGES || kind == RequestKind.CHAT_COMPLETIONS;
+        String routingText = inference && hasBody ? json.routingText(kind, request.body()) : "";
+        return new InferenceRequest(kind, request.path(), model, routingText);
+    }
+
+    private byte[] replacedModel(byte[] body, RoutingDecision.ForwardUnchanged decision) {
+        boolean hasModel = body.length > 0 && json.model(body).isPresent();
+        return decision.replaceModel().filter(model -> hasModel).map(model -> json.withModel(body, model)).orElse(body);
+    }
+
+    private void forward(RouterRequest request, RequestKind kind, String service, byte[] body, RouterResponse response)
+            throws IOException {
+        switch (endpoints.endpointOf(service)) {
+            case ServiceEndpoint.Reachable reachable -> forwarding.forward(new ForwardedRequest(request.method(),
+                    URI.create(withoutTrailingSlash(reachable.address().toString()) + request.path()),
+                    new ForwardedHeaders().of(request.headers(), reachable.headers()), body), response::start);
+            case ServiceEndpoint.Unreachable unreachable -> error(response, kind, 503, unreachable.reason());
+        }
+    }
+
+    private String withoutTrailingSlash(String address) {
+        return address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
+    }
+
+    private void error(RouterResponse response, RequestKind kind, int status, String message) throws IOException {
+        write(response, status, json.error(kind, status, message));
+    }
+
+    private void write(RouterResponse response, int status, byte[] body) throws IOException {
+        try (OutputStream out = response.start(status, JSON)) {
+            out.write(body);
+        }
+    }
+}

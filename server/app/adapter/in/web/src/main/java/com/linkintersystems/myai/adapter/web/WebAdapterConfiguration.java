@@ -1,6 +1,9 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
+import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
+import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
 import com.linkintersystems.myai.port.in.service.FollowLlmServiceLogsPort;
@@ -45,6 +48,16 @@ public class WebAdapterConfiguration {
     @Bean
     LlmServiceLogsController llmServiceLogsController(FollowLlmServiceLogsPort logs) {
         return new LlmServiceLogsController(logs);
+    }
+
+    @Bean
+    RouterController routerController(RouteRequestPort router) {
+        return new RouterController(router);
+    }
+
+    @Bean
+    RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, ActivateRoutingStrategyPort activation) {
+        return new RoutingPageController(strategies, activation);
     }
 
     @Bean

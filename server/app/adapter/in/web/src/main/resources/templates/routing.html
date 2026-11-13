@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Routing')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Routing</h2>
+    <p class="muted">Clients use <code>/router</code> as their
+        Anthropic or OpenAI base URL. Exactly one routing strategy decides where each request goes.</p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p class="warning" th:if="${routing.unavailableActive().isPresent()}"
+       th:text="|The active routing strategy ${routing.unavailableActive().get().value()} has no plugin: every request is rejected until you choose another one.|"></p>
+    <p class="warning" th:if="${routing.strategies().isEmpty()}">No plugin provides a routing strategy.</p>
+    <table th:unless="${routing.strategies().isEmpty()}">
+        <thead><tr><th>Routing strategy</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${routing.strategies()}">
+            <td th:text="${s.displayName()}">name</td>
+            <td>
+                <strong th:if="${s.active()}">active</strong>
+                <form method="post" th:action="@{/routing/active}" th:unless="${s.active()}">
+                    <input type="hidden" name="strategy" th:value="${s.id().value()}">
+                    <button type="submit">Activate</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="warning" th:if="${routing.strategies().?[active()].isEmpty() and routing.unavailableActive().isEmpty()}">
+        No routing strategy is active: every request is rejected.</p>
+</main>
+</body>
+</html>

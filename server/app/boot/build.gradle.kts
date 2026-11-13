@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":myai-adapter-out-docker"))
     implementation(project(":myai-adapter-out-file"))
     implementation(project(":myai-adapter-out-http"))
+    implementation(project(":myai-adapter-out-json"))
     implementation(project(":myai-adapter-out-plugin-loader"))
     implementation(project(":myai-adapter-out-sysfs"))
     implementation(project(":myai-adapter-out-thymeleaf"))
