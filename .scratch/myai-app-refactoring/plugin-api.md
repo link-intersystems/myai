@@ -4,11 +4,11 @@ Draft for discussion. Vocabulary per `GLOSSARY.md`; decisions per ADR 0001–000
 
 ## Entry point
 
-One `ServiceLoader` entry per plugin JAR. The API version the plugin was built against is read from the JAR manifest; the core rejects incompatible ones.
+One `ServiceLoader` entry per plugin JAR. Its identity (id, version, API version) is read from the JAR manifest (`Myai-Plugin-Id`, `Myai-Plugin-Version`, `Myai-Plugin-Api-Version`), so the core can seed, update and reject plugins without loading them.
 
 ```java
 public interface MyaiPlugin {
-    PluginId id();                                    // stable, used by .automatic-update
+    String API_VERSION = "1.0";
     List<LlmServiceType> llmServiceTypes();
     List<RoutingStrategyType> routingStrategyTypes();
     List<String> assets();                            // scripts/styles under static/, served at /plugins/{id}/…

@@ -8,3 +8,5 @@ Hexagonal layout per `.sandbox/config/claude/ARCHITECTURE.md`; Gradle project na
 ./gradlew build                      # compile and test everything
 ./gradlew :myai-boot:bootRun         # run locally on http://localhost:8080
 ```
+
+Configuration: `myai.plugins.directory` (default `plugins`), the plugin directory the user may mount and edit, and `myai.plugins.bundled-directory` (default `bundled-plugins`), the plugins shipped with the image, copied into the plugin directory on first start.
