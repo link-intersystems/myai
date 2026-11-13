@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.plugin.api;
 
 import java.util.List;
+import java.util.Set;
 
 public interface LlmServiceType {
 
@@ -13,4 +14,6 @@ public interface LlmServiceType {
     SettingsPage<LlmServiceConfig> settingsPage();
 
     List<String> availableModels(LlmServiceConfig config, ServiceConnection connection);
+
+    Set<ApiFlavor> apis();
 }

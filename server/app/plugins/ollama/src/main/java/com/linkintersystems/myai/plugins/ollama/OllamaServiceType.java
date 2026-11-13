@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.plugins.ollama;
 
 import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.FormData;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
@@ -149,5 +151,10 @@ final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<Llm
         variables.put("errors", errors);
         variables.put("backend", backend.displayName());
         return context.render("settings", variables);
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
     }
 }

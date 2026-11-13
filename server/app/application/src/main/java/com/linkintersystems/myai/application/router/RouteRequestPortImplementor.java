@@ -4,6 +4,7 @@ import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.service.ServiceEndpoint;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
@@ -12,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.router.RouterRequest;
 import com.linkintersystems.myai.port.in.router.RouterResponse;
+import com.linkintersystems.myai.port.out.router.ApiTranslationPort;
 import com.linkintersystems.myai.port.out.router.ForwardedRequest;
 import com.linkintersystems.myai.port.out.router.ForwardingPort;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPort;
@@ -32,15 +34,18 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private final ServiceEndpoints endpoints;
     private final ServiceDirectory directory;
     private final InferenceJsonPort json;
+    private final ApiTranslationPort translation;
     private final ForwardingPort forwarding;
 
     public RouteRequestPortImplementor(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
-            ServiceEndpoints endpoints, ServiceDirectory directory, InferenceJsonPort json, ForwardingPort forwarding) {
+            ServiceEndpoints endpoints, ServiceDirectory directory, InferenceJsonPort json, ApiTranslationPort translation,
+            ForwardingPort forwarding) {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.strategies = Objects.requireNonNull(strategies, "strategies");
         this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
         this.directory = Objects.requireNonNull(directory, "directory");
         this.json = Objects.requireNonNull(json, "json");
+        this.translation = Objects.requireNonNull(translation, "translation");
         this.forwarding = Objects.requireNonNull(forwarding, "forwarding");
     }
 
@@ -88,11 +93,45 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private void forward(RouterRequest request, RequestKind kind, String service, byte[] body, RouterResponse response)
             throws IOException {
         switch (endpoints.endpointOf(service)) {
-            case ServiceEndpoint.Reachable reachable -> forwarding.forward(new ForwardedRequest(request.method(),
-                    URI.create(withoutTrailingSlash(reachable.address().toString()) + request.path()),
-                    new ForwardedHeaders().of(request.headers(), reachable.headers()), body), response::start);
+            case ServiceEndpoint.Reachable reachable -> forward(request, kind, reachable, body, response);
             case ServiceEndpoint.Unreachable unreachable -> error(response, kind, 503, unreachable.reason());
         }
+    }
+
+    private void forward(RouterRequest request, RequestKind kind, ServiceEndpoint.Reachable service, byte[] body,
+            RouterResponse response) throws IOException {
+        Optional<ApiFlavor> client = new ApiFlavors().ofClient(kind);
+        if (client.isEmpty() || service.apis().contains(client.get())) {
+            forwarding.forward(forwardedRequest(request, service, request.path(), body), response::start);
+            return;
+        }
+        Optional<ApiFlavor> spoken = new ApiFlavors().translatableTo(client.get(), service.apis());
+        if (spoken.isEmpty()) {
+            error(response, kind, 502, service.name() + " speaks neither the Anthropic nor the OpenAI API");
+            return;
+        }
+        String path = new ApiFlavors().pathOf(spoken.get()) + new ApiFlavors().queryOf(request.path());
+        Optional<byte[]> translated = translated(client.get(), spoken.get(), body);
+        if (translated.isEmpty()) {
+            error(response, kind, 400, "The request cannot be translated for " + service.name() + ": it is no JSON object");
+            return;
+        }
+        forwarding.forward(forwardedRequest(request, service, path, translated.get()),
+                translation.response(client.get(), spoken.get(), response::start));
+    }
+
+    private Optional<byte[]> translated(ApiFlavor client, ApiFlavor service, byte[] body) {
+        try {
+            return Optional.of(translation.request(client, service, body));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    private ForwardedRequest forwardedRequest(RouterRequest request, ServiceEndpoint.Reachable service, String path,
+            byte[] body) {
+        return new ForwardedRequest(request.method(), URI.create(withoutTrailingSlash(service.address().toString()) + path),
+                new ForwardedHeaders().of(request.headers(), service.headers()), body);
     }
 
     private String withoutTrailingSlash(String address) {

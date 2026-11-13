@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":myai-adapter-out-plugin-loader"))
     implementation(project(":myai-adapter-out-sysfs"))
     implementation(project(":myai-adapter-out-thymeleaf"))
+    implementation(project(":myai-adapter-out-translation"))
     implementation("org.springframework.boot:spring-boot-starter")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(project(":myai-port-out", configuration = "tests"))

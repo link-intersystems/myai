@@ -100,12 +100,51 @@ class RouteRequestPortImplementorComponentTest {
         fixture.strategy.decide(request -> new RoutingDecision.ForwardUnchanged(remote.value(), Optional.of("qwen3")));
 
         route("GET", "/api/tags", "");
-        route("POST", "/v1/messages", MESSAGE);
+        route("POST", "/v1/chat/completions", MESSAGE);
 
         assertThat(fixture.forwarding.forwarded()).extracting(request -> request.method() + " " + request.uri())
-                .containsExactly("GET https://ai.example/strata/api/tags", "POST https://ai.example/strata/v1/messages");
+                .containsExactly("GET https://ai.example/strata/api/tags", "POST https://ai.example/strata/v1/chat/completions");
         assertThat(fixture.forwarding.forwarded().getFirst().body()).isEmpty();
         assertThat(new String(fixture.forwarding.forwarded().getLast().body(), StandardCharsets.UTF_8)).contains("\"model\":\"qwen3\"");
+    }
+
+    @Test
+    void translatesBetweenTheApisWhenTheServiceDoesNotSpeakTheClientsOne() throws IOException {
+        activate();
+        LlmServiceId openAiOnly = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(openAiOnly.value(), "qwen3"));
+        fixture.forwarding.respond(200, Map.of("Content-Type", "application/json"), "{}");
+
+        CapturedResponse response = route("POST", "/v1/messages?beta=true", MESSAGE);
+
+        ForwardedRequest forwarded = fixture.forwarding.forwarded().getFirst();
+        assertThat(forwarded.uri()).hasToString("https://ai.example/strata/v1/chat/completions?beta=true");
+        assertThat(new String(forwarded.body(), StandardCharsets.UTF_8)).startsWith("ANTHROPIC->OPENAI {\"model\":\"qwen3\"");
+        assertThat(response.body()).isEqualTo("OPENAI->ANTHROPIC {}");
+    }
+
+    @Test
+    void rejectsRequestsThatCannotBeTranslated() throws IOException {
+        activate();
+        LlmServiceId openAiOnly = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.ForwardUnchanged(openAiOnly.value(), Optional.empty()));
+
+        CapturedResponse response = route("POST", "/v1/messages", "untranslatable");
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(fixture.forwarding.forwarded()).isEmpty();
+    }
+
+    @Test
+    void forwardsWithoutTranslationWhenTheServiceSpeaksTheClientsApi() throws IOException {
+        activate();
+        LlmServiceId remote = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(remote.value(), "qwen3"));
+
+        route("POST", "/v1/chat/completions", MESSAGE);
+
+        assertThat(fixture.forwarding.forwarded().getFirst().uri()).hasToString("https://ai.example/strata/v1/chat/completions");
+        assertThat(new String(fixture.forwarding.forwarded().getFirst().body(), StandardCharsets.UTF_8)).startsWith("{");
     }
 
     @Test

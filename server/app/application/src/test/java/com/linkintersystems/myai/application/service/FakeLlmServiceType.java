@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
@@ -18,6 +19,7 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
         BearerAuthenticated {
@@ -91,5 +93,10 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     @Override
     public Optional<String> bearerToken(LlmServiceConfig config) {
         return config.settings().secret("token").map(Secret::reveal);
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
     }
 }

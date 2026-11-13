@@ -3,6 +3,7 @@ package com.linkintersystems.myai.plugins.openaicompatible;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ExternalLlmServiceType;
 import com.linkintersystems.myai.plugin.api.FormData;
@@ -24,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 final class OpenAiCompatibleServiceType implements ExternalLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
         BearerAuthenticated {
@@ -124,5 +126,10 @@ final class OpenAiCompatibleServiceType implements ExternalLlmServiceType, Setti
         variables.put("tokenSet", settings.secret(TOKEN).isPresent());
         variables.put("error", error);
         return context.render("settings", variables);
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.OPENAI);
     }
 }

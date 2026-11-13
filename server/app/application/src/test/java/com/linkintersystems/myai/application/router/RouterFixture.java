@@ -27,6 +27,7 @@ import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
+import com.linkintersystems.myai.port.out.router.ApiTranslationPortMock;
 import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
@@ -73,7 +74,7 @@ final class RouterFixture {
 
     RouteRequestPortImplementor router() {
         return new RouteRequestPortImplementor(settings, strategyTypes, endpoints(), directory(), new InferenceJsonPortMock(),
-                forwarding);
+                new ApiTranslationPortMock(), forwarding);
     }
 
     EditRoutingStrategyPortImplementor editing() {

@@ -40,7 +40,7 @@ public final class ServiceEndpoints {
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service.get(), devices.devices());
         return new ServiceAddresses(runtime).addressOf(service.get(), type.get(), config)
                 .<ServiceEndpoint>map(address -> new ServiceEndpoint.Reachable(service.get().name().value(), address,
-                        new ServiceCredentials().headersFor(type.get().type(), config)))
+                        new ServiceCredentials().headersFor(type.get().type(), config), type.get().type().apis()))
                 .orElseGet(() -> new ServiceEndpoint.Unreachable(service.get().name() + " is not running"));
     }
 

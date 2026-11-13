@@ -57,7 +57,7 @@ class RoutingStrategyPluginsSemiIntegrationTest {
 
             send(myai, "POST", "/router/v1/messages", MESSAGE);
 
-            assertThat(forwarding.forwarded().getFirst().uri()).hasToString("https://gpu.example/v1/messages");
+            assertThat(forwarding.forwarded().getFirst().uri()).hasToString("https://gpu.example/v1/chat/completions");
             assertThat(new String(forwarding.forwarded().getFirst().body(), StandardCharsets.UTF_8)).contains("\"model\":\"qwen3-coder:30b\"");
             assertThat(send(myai, "GET", "/router/v1/models", "").body()).contains("\"id\":\"coding\"");
         }

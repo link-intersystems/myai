@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.boot.testplugin;
 
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
@@ -15,6 +16,7 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class GreetingServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig> {
 
@@ -73,5 +75,10 @@ public final class GreetingServiceType implements ManagedLlmServiceType, Setting
     @Override
     public List<String> availableModels(LlmServiceConfig config, ServiceConnection connection) {
         return List.of("fake-model");
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
     }
 }

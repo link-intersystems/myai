@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.plugins.strata;
 
 import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
@@ -24,6 +25,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 final class StrataServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
         BearerAuthenticated {
@@ -134,5 +136,10 @@ final class StrataServiceType implements ManagedLlmServiceType, SettingsPage<Llm
                 "roles", StrataSettings.ROLES,
                 "errors", errors));
         return context.render("settings", variables);
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.OPENAI);
     }
 }

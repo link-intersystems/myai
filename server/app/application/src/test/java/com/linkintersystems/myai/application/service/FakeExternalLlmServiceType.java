@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.ExternalLlmServiceType;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
@@ -15,6 +16,7 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class FakeExternalLlmServiceType implements ExternalLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
 
@@ -67,5 +69,10 @@ public final class FakeExternalLlmServiceType implements ExternalLlmServiceType,
     public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
             PageContext context) {
         return new ActionResult(false, "none");
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.OPENAI);
     }
 }

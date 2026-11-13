@@ -3,6 +3,7 @@ package com.linkintersystems.myai.boot;
 import com.linkintersystems.myai.adapter.file.JsonRouterSettingsRepositoryPortImplementor;
 import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
 import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
+import com.linkintersystems.myai.adapter.translation.JacksonApiTranslationPortImplementor;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
@@ -25,6 +26,7 @@ import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
+import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -64,7 +66,8 @@ public class RouterConfiguration {
     RouteRequestPort routeRequestPort(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
             ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding) {
         return new RouteRequestPortImplementor(settings, strategies, endpoints, directory,
-                new JacksonInferenceJsonPortImplementor(), forwarding);
+                new JacksonInferenceJsonPortImplementor(), new JacksonApiTranslationPortImplementor(Clock.systemUTC()),
+                forwarding);
     }
 
     @Bean

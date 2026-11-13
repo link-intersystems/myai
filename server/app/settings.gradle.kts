@@ -18,6 +18,7 @@ listOf(
     "adapter/out/plugin-loader",
     "adapter/out/sysfs",
     "adapter/out/thymeleaf",
+    "adapter/out/translation",
     "boot",
     "plugins/ollama",
     "plugins/model-based",
