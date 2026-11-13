@@ -1,0 +1,121 @@
+package com.linkintersystems.myai.application.service;
+
+import com.linkintersystems.myai.domain.device.AssignedDevice;
+import com.linkintersystems.myai.domain.device.DeviceAssignment;
+import com.linkintersystems.myai.domain.device.LlmDevice;
+import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.device.LlmDeviceKind;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
+import com.linkintersystems.myai.plugin.api.Settings;
+import com.linkintersystems.myai.plugin.api.SubmitResult;
+import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.service.DeviceChoice;
+import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
+import com.linkintersystems.myai.port.in.service.EditOutcome;
+import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
+import com.linkintersystems.myai.port.in.service.LlmServiceEditor;
+import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
+import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
+import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+
+public final class EditLlmServicePortImplementor implements EditLlmServicePort {
+
+    private final LlmServiceRepositoryPort repository;
+    private final SecretStorePort secrets;
+    private final LlmServiceTypes types;
+    private final ListLlmDevicesPort devices;
+    private final TemplateRenderingPort renderer;
+
+    public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
+            LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer) {
+        this.repository = Objects.requireNonNull(repository, "repository");
+        this.secrets = Objects.requireNonNull(secrets, "secrets");
+        this.types = Objects.requireNonNull(types, "types");
+        this.devices = Objects.requireNonNull(devices, "devices");
+        this.renderer = Objects.requireNonNull(renderer, "renderer");
+    }
+
+    @Override
+    public LlmServiceEditor editor(LlmServiceId id) {
+        LlmService service = service(id);
+        ProvidedLlmServiceType type = typeOf(service);
+        List<LlmDevice> found = devices.devices();
+        Html settings = type.type().settingsPage().render(config(service, found), type.pageContext(renderer));
+        return editor(service, type, found, settings);
+    }
+
+    @Override
+    public EditOutcome submit(LlmServiceId id, LlmServiceChanges changes) {
+        Objects.requireNonNull(changes, "changes");
+        LlmService service = service(id);
+        ProvidedLlmServiceType type = typeOf(service);
+        List<LlmDevice> found = devices.devices();
+        new LlmServiceNames(repository).requireUnique(changes.name(), Optional.of(id));
+        LlmService changed = service.configured(changes.name(), service.settings(), assignment(changes, service, found));
+        SubmitResult result = type.type().settingsPage()
+                .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
+        return switch (result) {
+            case SubmitResult.Saved saved -> save(changed, saved.settings());
+            case SubmitResult.Invalid invalid -> new EditOutcome.Invalid(editor(changed, type, found, invalid.page()));
+        };
+    }
+
+    private LlmService service(LlmServiceId id) {
+        Objects.requireNonNull(id, "id");
+        return repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
+    }
+
+    private ProvidedLlmServiceType typeOf(LlmService service) {
+        return types.find(service.type())
+                .orElseThrow(() -> new LlmServiceNotEditableException(service.id(), service.type()));
+    }
+
+    private DeviceAssignment assignment(LlmServiceChanges changes, LlmService service, List<LlmDevice> found) {
+        Set<LlmDeviceId> assignable = new HashSet<>(service.devices().devices());
+        found.forEach(device -> assignable.add(device.id()));
+        changes.devices().stream().filter(device -> !assignable.contains(device)).findFirst().ifPresent(device -> {
+            throw new IllegalArgumentException("Unknown LLM device " + device);
+        });
+        return new DeviceAssignment(changes.devices());
+    }
+
+    private LlmServiceConfig config(LlmService service, List<LlmDevice> found) {
+        Settings settings = new Settings(service.settings(), new ServiceSecrets().redacted(secrets.secretsOf(service.id())));
+        return new LlmServiceConfig(service.id().value(), service.name().value(), settings,
+                new PluginDevices().assigned(service.devices(), found));
+    }
+
+    private EditOutcome save(LlmService changed, Settings saved) {
+        repository.save(changed.configured(changed.name(), saved.values(), changed.devices()));
+        secrets.replace(changed.id(), new ServiceSecrets().afterSave(saved.secrets(), secrets.secretsOf(changed.id())));
+        return new EditOutcome.Saved();
+    }
+
+    private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
+        return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
+                deviceChoices(service.devices(), found), settings.value());
+    }
+
+    private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {
+        Stream<DeviceChoice> foundDevices = found.stream().map(device -> new DeviceChoice(device.id(), device.name(),
+                device.kind(), assignment.devices().contains(device.id()), false));
+        Stream<DeviceChoice> missingDevices = assignment.resolveAgainst(found).stream()
+                .filter(AssignedDevice::isMissing)
+                .map(missing -> new DeviceChoice(missing.id(), missing.id().value(),
+                        missing.id().isCpu() ? LlmDeviceKind.CPU : LlmDeviceKind.DISCRETE_GPU, true, true));
+        return Stream.concat(foundDevices, missingDevices).sorted(Comparator.comparing(DeviceChoice::id)).toList();
+    }
+}

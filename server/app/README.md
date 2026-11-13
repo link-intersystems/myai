@@ -11,3 +11,6 @@ Hexagonal layout per `.sandbox/config/claude/ARCHITECTURE.md`; Gradle project na
 
 Configuration: `myai.plugins.directory` (default `plugins`), the plugin directory the user may mount and edit, and `myai.plugins.bundled-directory` (default `bundled-plugins`), the plugins shipped with the image, copied into the plugin directory on first start.
 `myai.devices.sys-root` (default `/sys`) and `myai.devices.proc-root` (default `/proc`) are where LLM devices are discovered; `myai.devices.integrated-gpus` lists the PCI ids (`0xvvvv:0xdddd`) of integrated GPUs.
+`myai.data-dir` (default `data`) holds what is edited in the UI: `llm-services.json` and, owner-only, `secrets/`.
+
+Web UI: `/services` lists the LLM services and adds one of a plugin's LLM service type; `/services/{id}` edits its name, its LLM devices and the type's own settings (the plugin's HTML fragment). Every non-GET request from another site (`Sec-Fetch-Site`, else `Origin`) is rejected.

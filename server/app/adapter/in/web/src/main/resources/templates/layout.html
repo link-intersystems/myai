@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title}">myai</title>
+    <link rel="stylesheet" th:href="@{/myai/myai.css}">
+</head>
+<body>
+<header th:fragment="header">
+    <h1><a th:href="@{/}">myai</a></h1>
+    <nav><a th:href="@{/services}">LLM services</a></nav>
+</header>
+</body>
+</html>

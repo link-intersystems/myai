@@ -1,0 +1,60 @@
+package com.linkintersystems.myai.adapter.file;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.linkintersystems.myai.domain.device.DeviceAssignment;
+import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class JsonFileStoresSemiIntegrationTest {
+
+    @TempDir
+    private Path data;
+
+    private final LlmServiceId id = new LlmServiceId("strata-big");
+
+    @Test
+    void storesAndReloadsServices() {
+        LlmService service = new LlmService(id, new LlmServiceName("Strata big"), new LlmServiceTypeId("strata"),
+                Map.of("context", "32768"), new DeviceAssignment(Set.of(new LlmDeviceId("0000:03:00.0"), LlmDeviceId.CPU)));
+
+        new JsonLlmServiceRepositoryPortImplementor(data).save(service);
+
+        JsonLlmServiceRepositoryPortImplementor reloaded = new JsonLlmServiceRepositoryPortImplementor(data);
+        assertThat(reloaded.find(id)).contains(service);
+        reloaded.delete(id);
+        assertThat(reloaded.findAll()).isEmpty();
+    }
+
+    @Test
+    void keepsSecretsInAnOwnerOnlyFileOutsideTheServiceFile() throws IOException {
+        new JsonSecretStorePortImplementor(data).replace(id, Map.of("token", "s3cret"));
+
+        Path secrets = data.resolve("secrets/llm-service-secrets.json");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(secrets))).isEqualTo("rw-------");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(secrets.getParent()))).isEqualTo("rwx------");
+        assertThat(new JsonSecretStorePortImplementor(data).secretsOf(id)).containsEntry("token", "s3cret");
+        assertThat(data.resolve("llm-services.json")).doesNotExist();
+    }
+
+    @Test
+    void forgetsTheSecretsOfDeletedServices() {
+        JsonSecretStorePortImplementor store = new JsonSecretStorePortImplementor(data);
+        store.replace(id, Map.of("token", "s3cret"));
+
+        store.delete(id);
+
+        assertThat(store.secretsOf(id)).isEmpty();
+    }
+}

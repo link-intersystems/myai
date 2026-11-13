@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('LLM services')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>LLM services</h2>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <table th:unless="${services.isEmpty()}">
+        <thead><tr><th>Name</th><th>Type</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${services}">
+            <td>
+                <a th:unless="${s.isUnknownType()}" th:href="@{/services/{id}(id=${s.id().value()})}" th:text="${s.name().value()}">name</a>
+                <span th:if="${s.isUnknownType()}" th:text="${s.name().value()}">name</span>
+                <span class="warning" th:if="${s.missingDevices()}">missing device</span>
+            </td>
+            <td>
+                <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
+                <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
+            </td>
+            <td>
+                <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}">
+                    <button type="submit">Remove</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="muted" th:if="${services.isEmpty()}">No LLM services yet.</p>
+
+    <h3>Add an LLM service</h3>
+    <p class="muted" th:if="${types.isEmpty()}">No plugin provides an LLM service type.</p>
+    <form method="post" th:action="@{/services}" th:unless="${types.isEmpty()}">
+        <label>Type
+            <select name="type">
+                <option th:each="t : ${types}" th:value="${t.id().value()}" th:text="${t.displayName()}">type</option>
+            </select>
+        </label>
+        <label>Name <input name="name" required maxlength="64"></label>
+        <button type="submit">Add</button>
+    </form>
+</main>
+</body>
+</html>

@@ -7,3 +7,5 @@ A plugin is a JAR with:
 - manifest attributes `Myai-Plugin-Id`, `Myai-Plugin-Version` and `Myai-Plugin-Api-Version` (`PluginManifest`); the app loads it if the API version has the same major and at most the minor of `MyaiPlugin.API_VERSION`;
 - exactly one `MyaiPlugin` registered in `META-INF/services/com.linkintersystems.myai.plugin.api.MyaiPlugin`;
 - Thymeleaf templates under `templates/` (rendered via `PageContext.render(name, variables)`) and assets under `static/` (served at `/plugins/{id}/…`).
+
+An `LlmServiceType` has `defaultSettings()` and a `SettingsPage<LlmServiceConfig>`: `render` returns the type's settings fragment, `submit` gets the posted `FormData` and returns `Saved(settings)` or `Invalid(page)`. `Settings` holds plain values and `Secret`s; the core stores secrets separately. While rendering and submitting, stored secrets are `Secret.REDACTED` (`reveal()` throws), so a page can only show whether one is set; returning a redacted secret in `Saved` keeps the stored value, a new `Secret` replaces it, leaving it out deletes it.

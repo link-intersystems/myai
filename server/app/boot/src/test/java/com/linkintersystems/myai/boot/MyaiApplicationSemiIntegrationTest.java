@@ -8,7 +8,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-@SpringBootTest
+@SpringBootTest(properties = {"myai.plugins.directory=build/test-plugins", "myai.data-dir=build/test-data"})
 @AutoConfigureMockMvc
 class MyaiApplicationSemiIntegrationTest {
 

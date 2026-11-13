@@ -1,6 +1,11 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
+import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
+import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
+import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
+import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,5 +20,16 @@ public class WebAdapterConfiguration {
     @Bean
     PluginAssetController pluginAssetController(ReadPluginAssetPort assets) {
         return new PluginAssetController(assets);
+    }
+
+    @Bean
+    LlmServicesController llmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
+            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove) {
+        return new LlmServicesController(services, types, create, edit, remove);
+    }
+
+    @Bean
+    CrossSiteRequestGuard crossSiteRequestGuard() {
+        return new CrossSiteRequestGuard();
     }
 }

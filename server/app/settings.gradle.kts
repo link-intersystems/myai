@@ -11,6 +11,7 @@ listOf(
     "application",
     "plugin-api",
     "adapter/in/web",
+    "adapter/out/file",
     "adapter/out/plugin-loader",
     "adapter/out/sysfs",
     "adapter/out/thymeleaf",

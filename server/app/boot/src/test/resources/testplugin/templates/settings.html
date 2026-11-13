@@ -1,0 +1,4 @@
+<p class="error" th:if="${error}" th:text="${error}"></p>
+<label>Greeting <input name="greeting" th:value="${greeting}"></label>
+<label>Token <input name="token" type="password" th:placeholder="${tokenSet} ? 'token is set' : 'no token'"></label>
+<p th:text="|${devices} devices assigned|"></p>

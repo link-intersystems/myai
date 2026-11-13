@@ -5,6 +5,7 @@ plugins {
 dependencies {
     implementation(project(":myai-application"))
     implementation(project(":myai-adapter-in-web"))
+    implementation(project(":myai-adapter-out-file"))
     implementation(project(":myai-adapter-out-plugin-loader"))
     implementation(project(":myai-adapter-out-sysfs"))
     implementation(project(":myai-adapter-out-thymeleaf"))

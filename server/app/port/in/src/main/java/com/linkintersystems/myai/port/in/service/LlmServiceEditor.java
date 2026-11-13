@@ -1,0 +1,18 @@
+package com.linkintersystems.myai.port.in.service;
+
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.LlmServiceName;
+import java.util.List;
+import java.util.Objects;
+
+public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String typeDisplayName, List<DeviceChoice> devices,
+        String settingsHtml) {
+
+    public LlmServiceEditor {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(typeDisplayName, "typeDisplayName");
+        devices = List.copyOf(Objects.requireNonNull(devices, "devices"));
+        Objects.requireNonNull(settingsHtml, "settingsHtml");
+    }
+}

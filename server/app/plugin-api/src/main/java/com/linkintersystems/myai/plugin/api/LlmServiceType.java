@@ -5,4 +5,8 @@ public interface LlmServiceType {
     TypeId id();
 
     String displayName();
+
+    Settings defaultSettings();
+
+    SettingsPage<LlmServiceConfig> settingsPage();
 }

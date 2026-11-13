@@ -20,11 +20,12 @@ public interface MyaiPlugin {
 LLM service types and routing strategy types both have a settings page. The core stores each one's settings as an opaque `Settings` map and never interprets it, except for secrets: a plugin marks a value as secret, and the core stores it separately with restricted permissions, never renders it back into a page (templates only see whether it is set) and keeps it out of logs.
 
 ```java
-public interface Settings {
+public final class Settings {                         // immutable
     Optional<String> get(String key);
-    Optional<Secret> secret(String key);              // only plugin code can read Secret.reveal()
+    Optional<Secret> secret(String key);              // stored secrets arrive as Secret.REDACTED: reveal() throws
     Settings with(String key, String value);
-    Settings withSecret(String key, Secret value);    // an empty form field keeps the stored secret
+    Settings withSecret(String key, Secret value);    // REDACTED kept as stored, new Secret replaces, absent deletes
+    Settings without(String key);
 }
 ```
 
@@ -95,7 +96,7 @@ public interface StatusReporting {
 Value types (records, provided by the core):
 
 ```java
-record LlmServiceConfig(ServiceId id, String name, Settings settings, List<LlmDevice> devices) {}
+record LlmServiceConfig(String id, String name, Settings settings, List<LlmDevice> devices) {}  // devices = assigned, incl. missing
 record LlmDevice(LlmDeviceId id /* PCI slot or "cpu" */, LlmDeviceKind kind /* DISCRETE_GPU, INTEGRATED_GPU, CPU */, String name, List<String> deviceNodes) {}
 // missing devices: DeviceAssignment.resolveAgainst(found) -> AssignedDevice(id, Optional<LlmDevice>)
 record ContainerSpec(String image, List<String> entrypoint, List<String> command, Map<String, String> environment,

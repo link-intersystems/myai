@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${service.name().value()})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <p><a th:href="@{/services}">LLM services</a></p>
+    <h2 th:text="${service.name().value()}">name</h2>
+    <p class="muted" th:text="${service.typeDisplayName()}">type</p>
+    <p class="saved" th:if="${param.saved}">Saved.</p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
+        <fieldset>
+            <legend>General</legend>
+            <label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label>
+        </fieldset>
+        <fieldset>
+            <legend>LLM devices</legend>
+            <div th:each="d : ${service.devices()}">
+                <label>
+                    <input type="checkbox" th:name="${devicesField}" th:value="${d.id().value()}" th:checked="${d.assigned()}">
+                    <span th:text="${d.name()}">name</span>
+                    <span class="muted" th:text="${d.id().value()}">id</span>
+                    <span class="warning" th:if="${d.missing()}">missing</span>
+                </label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>Settings</legend>
+            <div th:utext="${service.settingsHtml()}"></div>
+        </fieldset>
+        <button type="submit">Save</button>
+    </form>
+</main>
+</body>
+</html>

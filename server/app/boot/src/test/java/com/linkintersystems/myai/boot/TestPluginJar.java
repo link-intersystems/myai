@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.boot.testplugin.GreetingPlugin;
+import com.linkintersystems.myai.boot.testplugin.GreetingServiceType;
 import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.plugin.api.PluginManifest;
 import java.io.IOException;
@@ -17,7 +18,9 @@ import java.util.jar.Manifest;
 
 final class TestPluginJar {
 
-    private static final List<String> RESOURCES = List.of("templates/greeting.html", "static/greeting.css");
+    private static final List<String> RESOURCES = List.of("templates/greeting.html", "templates/settings.html",
+            "static/greeting.css");
+    private static final List<Class<?>> CLASSES = List.of(GreetingPlugin.class, GreetingServiceType.class);
 
     private final String apiVersion;
 
@@ -29,7 +32,9 @@ final class TestPluginJar {
         Files.createDirectories(directory);
         Path jar = directory.resolve("greeting.jar");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest())) {
-            add(out, classFileName(), resource("/" + classFileName()));
+            for (Class<?> type : CLASSES) {
+                add(out, classFileName(type), resource("/" + classFileName(type)));
+            }
             add(out, "META-INF/services/" + MyaiPlugin.class.getName(),
                     GreetingPlugin.class.getName().getBytes(StandardCharsets.UTF_8));
             for (String resource : RESOURCES) {
@@ -49,8 +54,8 @@ final class TestPluginJar {
         return manifest;
     }
 
-    private String classFileName() {
-        return GreetingPlugin.class.getName().replace('.', '/') + ".class";
+    private String classFileName(Class<?> type) {
+        return type.getName().replace('.', '/') + ".class";
     }
 
     private byte[] resource(String name) throws IOException {
