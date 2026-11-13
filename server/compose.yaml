@@ -28,11 +28,12 @@ services:
       context: ./ollama
       dockerfile: Dockerfile
       args:
-        OLLAMA_IMAGE: ${OLLAMA_GPU_IMAGE:-ollama/ollama:rocm}
-    image: local/myai-ollama:rocm
+        OLLAMA_IMAGE: ${OLLAMA_GPU_IMAGE:-ollama/ollama:0.40.16}
+    image: local/myai-ollama:vulkan
     devices:
-      - /dev/kfd:/dev/kfd
-      - /dev/dri:/dev/dri
+      - "/dev/dri/${OLLAMA_RENDER_A:?Set OLLAMA_RENDER_A in .env}"
+      - "/dev/dri/${OLLAMA_RENDER_B:?Set OLLAMA_RENDER_B in .env}"
+      - "/dev/dri/${OLLAMA_RENDER_C:?Set OLLAMA_RENDER_C in .env}"
     volumes:
       - ${OLLAMA_GPU_DATA:-/ai/models/ollama-gpu}:/root/.ollama/models
       - ./ollama/models-gpu.txt:/etc/ollama/models.txt:ro
