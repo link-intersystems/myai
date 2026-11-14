@@ -25,6 +25,10 @@ public record User(UserName name, PasswordHash password, UserRole role, UserStat
         return new User(name, changed, role, status, apiToken);
     }
 
+    public User withRole(UserRole changed) {
+        return new User(name, password, changed, status, apiToken);
+    }
+
     public User withStatus(UserStatus changed) {
         return new User(name, password, role, changed, apiToken);
     }

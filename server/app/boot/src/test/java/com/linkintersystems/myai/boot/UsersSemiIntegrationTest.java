@@ -36,6 +36,23 @@ class UsersSemiIntegrationTest {
     }
 
     @Test
+    void givesAUserAdminAccessOnceAnAdminChangedTheRoleAndTakesItAwayAgain() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root); RunningMyai ada = admin.anotherBrowser()) {
+            admin.post("/users/registration", Map.of("mode", List.of("AUTOMATIC_APPROVAL")));
+            ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
+            ada.logIn("ada", "lovelace1");
+            assertThat(admin.get("/users").body()).contains("Make admin");
+
+            assertThat(admin.post("/users/ada/role", Map.of("role", List.of("ADMIN"))).statusCode()).isEqualTo(302);
+            assertThat(ada.get("/users").statusCode()).isEqualTo(200);
+            assertThat(ada.post("/users/ada/role", Map.of("role", List.of("USER"))).body()).contains("You cannot change your own role");
+
+            admin.post("/users/ada/role", Map.of("role", List.of("USER")));
+            assertThat(ada.get("/users").statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
     void withdrawsTheInitialAdminPasswordOnceTheAdminChangedIt() throws Exception {
         try (RunningMyai admin = new RunningMyai(root)) {
             String initial = admin.initialAdminPassword();

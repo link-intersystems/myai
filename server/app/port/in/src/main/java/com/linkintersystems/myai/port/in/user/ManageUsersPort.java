@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.port.in.user;
 
 import com.linkintersystems.myai.domain.user.RegistrationMode;
+import com.linkintersystems.myai.domain.user.UserRole;
 import java.util.List;
 
 public interface ManageUsersPort {
@@ -12,6 +13,8 @@ public interface ManageUsersPort {
     void changeRegistrationMode(RegistrationMode mode);
 
     void approve(String name);
+
+    void changeRole(String name, UserRole role, AuthenticatedUser acting);
 
     void delete(String name, AuthenticatedUser acting);
 }

@@ -79,6 +79,11 @@
             <td th:text="${u.hasApiToken()} ? 'yes' : 'no'">no</td>
             <td class="actions">
                 <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button>Approve</button></form>
+                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/role(n=${u.name()})}"
+                      th:data-confirm="${u.admin()} ? |Do you really want to take the admin role from ${u.name()}?| : |Do you really want to make ${u.name()} an admin?|">
+                    <input type="hidden" name="role" th:value="${u.admin()} ? 'USER' : 'ADMIN'">
+                    <button th:text="${u.admin()} ? 'Make user' : 'Make admin'">Make admin</button>
+                </form>
                 <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}" th:data-confirm="|Do you really want to delete the user ${u.name()}?|"><button>Delete</button></form>
             </td>
         </tr>

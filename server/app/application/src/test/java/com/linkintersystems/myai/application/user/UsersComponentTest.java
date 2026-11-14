@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.linkintersystems.myai.domain.user.RegistrationMode;
 import com.linkintersystems.myai.domain.user.RememberMeSettings;
+import com.linkintersystems.myai.domain.user.UserRole;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.in.user.RecalledLogin;
 import com.linkintersystems.myai.port.in.user.RegistrationOutcome;
@@ -150,6 +151,24 @@ class UsersComponentTest {
         assertThat(rememberMe.recall(fourth)).isEmpty();
         assertThatIllegalStateException().isThrownBy(() -> rememberMe.remember("admin"));
         assertThatIllegalArgumentException().isThrownBy(() -> new RememberMeSettings(true, Duration.ofDays(366), true));
+    }
+
+    @Test
+    void changesTheRoleOfOtherUsersButNeverOfTheActingUser() {
+        initialize.initialize();
+        settings.save(RegistrationMode.AUTOMATIC_APPROVAL);
+        registration.register("ada", "lovelace1");
+        AuthenticatedUser admin = new AuthenticatedUser("admin", true);
+
+        management.changeRole("ada", UserRole.ADMIN, admin);
+        assertThat(management.users()).extracting(user -> user.name() + " " + user.admin())
+                .containsExactly("ada true", "admin true");
+
+        management.changeRole("ada", UserRole.USER, admin);
+        assertThat(management.users()).extracting(user -> user.name() + " " + user.admin())
+                .containsExactly("ada false", "admin true");
+        assertThatIllegalArgumentException().isThrownBy(() -> management.changeRole("admin", UserRole.USER, admin));
+        assertThatIllegalArgumentException().isThrownBy(() -> management.changeRole("nobody", UserRole.ADMIN, admin));
     }
 
     @Test

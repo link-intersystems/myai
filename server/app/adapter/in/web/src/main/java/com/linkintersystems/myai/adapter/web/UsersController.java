@@ -2,6 +2,7 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.user.RegistrationMode;
 import com.linkintersystems.myai.domain.user.RememberMeSettings;
+import com.linkintersystems.myai.domain.user.UserRole;
 import com.linkintersystems.myai.domain.containerfile.ContainerFilesSettings;
 import com.linkintersystems.myai.domain.containerfile.ReadBudget;
 import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
@@ -112,6 +113,17 @@ public final class UsersController {
     public String approve(@PathVariable String name) {
         users.approve(name);
         return "redirect:/users";
+    }
+
+    @PostMapping("/users/{name}/role")
+    public String changeRole(@PathVariable String name, @RequestParam UserRole role, HttpServletRequest request, Model model) {
+        try {
+            users.changeRole(name, role, new SessionUser(request).current());
+            return "redirect:/users";
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error", e.getMessage());
+            return page(model);
+        }
     }
 
     @PostMapping("/users/{name}/delete")

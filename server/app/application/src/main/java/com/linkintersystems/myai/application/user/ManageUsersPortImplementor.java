@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.user;
 import com.linkintersystems.myai.domain.user.RegistrationMode;
 import com.linkintersystems.myai.domain.user.User;
 import com.linkintersystems.myai.domain.user.UserName;
+import com.linkintersystems.myai.domain.user.UserRole;
 import com.linkintersystems.myai.domain.user.UserStatus;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.in.user.ManageUsersPort;
@@ -49,14 +50,26 @@ public final class ManageUsersPortImplementor implements ManageUsersPort {
     }
 
     @Override
-    public synchronized void delete(String name, AuthenticatedUser acting) {
-        Objects.requireNonNull(acting, "acting");
+    public synchronized void changeRole(String name, UserRole role, AuthenticatedUser acting) {
+        Objects.requireNonNull(role, "role");
         User user = existing(name);
-        if (user.name().value().equals(acting.name())) {
-            throw new IllegalArgumentException("You cannot delete yourself");
-        }
+        requireOther(user, acting, "You cannot change your own role");
+        users.save(user.withRole(role));
+    }
+
+    @Override
+    public synchronized void delete(String name, AuthenticatedUser acting) {
+        User user = existing(name);
+        requireOther(user, acting, "You cannot delete yourself");
         users.delete(user.name());
         rememberedLogins.deleteAllOf(user.name());
+    }
+
+    private void requireOther(User user, AuthenticatedUser acting, String refusal) {
+        Objects.requireNonNull(acting, "acting");
+        if (user.name().value().equals(acting.name())) {
+            throw new IllegalArgumentException(refusal);
+        }
     }
 
     private User existing(String name) {
