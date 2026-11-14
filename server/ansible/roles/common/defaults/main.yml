@@ -5,6 +5,9 @@ common_packages:
   - git
   - htop
   - jq
+  # GPU name databases read by the myai dashboard.
+  - libdrm-common
+  - pci.ids
 
 # Site-specific additions, set in group_vars.
 common_extra_packages: []

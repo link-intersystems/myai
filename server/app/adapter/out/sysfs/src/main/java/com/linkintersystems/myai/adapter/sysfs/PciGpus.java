@@ -15,11 +15,13 @@ final class PciGpus {
 
     private final Path pciDevices;
     private final IntegratedGpus integratedGpus;
+    private final GpuNameSource names;
     private final SysfsFiles files;
 
-    PciGpus(Path pciDevices, IntegratedGpus integratedGpus, SysfsFiles files) {
+    PciGpus(Path pciDevices, IntegratedGpus integratedGpus, GpuNameSource names, SysfsFiles files) {
         this.pciDevices = Objects.requireNonNull(pciDevices, "pciDevices");
         this.integratedGpus = Objects.requireNonNull(integratedGpus, "integratedGpus");
+        this.names = Objects.requireNonNull(names, "names");
         this.files = Objects.requireNonNull(files, "files");
     }
 
@@ -39,7 +41,11 @@ final class PciGpus {
         if (nodes.stream().noneMatch(node -> node.contains("renderD"))) {
             return Optional.empty();
         }
-        return Optional.of(new LlmDevice(new LlmDeviceId(device.getFileName().toString()), kind(device), name(device), nodes));
+        LlmDeviceId id = new LlmDeviceId(device.getFileName().toString());
+        LlmDeviceKind kind = kind(device);
+        return Optional.of(names.nameOf(new PciDevice(device, files))
+                .map(name -> new LlmDevice(id, kind, name, nodes, true))
+                .orElseGet(() -> new LlmDevice(id, kind, pciIdName(device), nodes, false)));
     }
 
     private List<String> deviceNodes(Path device) {
@@ -56,9 +62,8 @@ final class PciGpus {
                 : LlmDeviceKind.DISCRETE_GPU;
     }
 
-    private String name(Path device) {
-        return files.read(device.resolve("product_name"))
-                .orElseGet(() -> "GPU " + pciId(device, "vendor") + ":" + pciId(device, "device"));
+    private String pciIdName(Path device) {
+        return "GPU " + pciId(device, "vendor") + ":" + pciId(device, "device");
     }
 
     private String pciId(Path device, String file) {

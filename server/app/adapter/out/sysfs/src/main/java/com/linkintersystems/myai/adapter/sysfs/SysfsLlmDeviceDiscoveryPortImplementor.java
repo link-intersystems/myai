@@ -12,17 +12,21 @@ public final class SysfsLlmDeviceDiscoveryPortImplementor implements LlmDeviceDi
     private final Path sysRoot;
     private final Path procRoot;
     private final IntegratedGpus integratedGpus;
+    private final GpuNameDatabases gpuNameDatabases;
 
-    public SysfsLlmDeviceDiscoveryPortImplementor(Path sysRoot, Path procRoot, IntegratedGpus integratedGpus) {
+    public SysfsLlmDeviceDiscoveryPortImplementor(Path sysRoot, Path procRoot, IntegratedGpus integratedGpus,
+            GpuNameDatabases gpuNameDatabases) {
         this.sysRoot = Objects.requireNonNull(sysRoot, "sysRoot");
         this.procRoot = Objects.requireNonNull(procRoot, "procRoot");
         this.integratedGpus = Objects.requireNonNull(integratedGpus, "integratedGpus");
+        this.gpuNameDatabases = Objects.requireNonNull(gpuNameDatabases, "gpuNameDatabases");
     }
 
     @Override
     public List<LlmDevice> discover() {
         SysfsFiles files = new SysfsFiles();
-        List<LlmDevice> gpus = new PciGpus(sysRoot.resolve("bus/pci/devices"), integratedGpus, files).gpus();
+        List<LlmDevice> gpus = new PciGpus(sysRoot.resolve("bus/pci/devices"), integratedGpus,
+                gpuNameDatabases.sources(files), files).gpus();
         LlmDevice cpu = new ProcCpu(procRoot.resolve("cpuinfo"), files).cpu();
         return Stream.concat(gpus.stream(), Stream.of(cpu)).toList();
     }

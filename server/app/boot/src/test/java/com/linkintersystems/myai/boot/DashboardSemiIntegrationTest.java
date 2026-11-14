@@ -56,10 +56,22 @@ class DashboardSemiIntegrationTest {
 
             assertThat(page).contains("<base href=\"/services/\">").contains("AMD Radeon AI PRO R9700").contains("97%")
                     .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("style=\"height: 97%\"")
-                    .contains("Ollama GPU").contains("running").contains("qwen3:8b");
+                    .contains("Ollama GPU").contains("running").contains("qwen3:8b")
+                    .doesNotContain("data-dialog=\"gpu-name-help\"");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(cards.body()).startsWith("<div class=\"dashboard-cards\">").doesNotContain("<html");
+        }
+    }
+
+    @Test
+    void offersHelpForAGpuWithoutAnIdentifiedName() throws Exception {
+        Files.delete(root.resolve("sys/bus/pci/devices/0000:03:00.0/product_name"));
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            String page = myai.get("/").body();
+
+            assertThat(page).contains("GPU 0x1002:0x7551").contains("data-dialog=\"gpu-name-help\"")
+                    .contains("<dialog id=\"gpu-name-help\"").contains("sudo apt-get install pci.ids libdrm-common");
         }
     }
 }

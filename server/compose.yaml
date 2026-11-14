@@ -22,12 +22,17 @@ services:
       MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
       # nginx strips /myai and sends X-Forwarded-Prefix, so the app's links get the prefix.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
+      MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
+      MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
     volumes:
       # LLM services, routing strategies and (owner-only) their secrets.
       - myai-data:/data
       # The plugin directory: seeded with the bundled plugins on first start; delete a plugin's JAR
       # to remove it, list plugins in .automatic-update to have them updated with the image.
       - ${MYAI_PLUGINS_DIR:-/ai/myai-plugins}:/plugins
+      # The host's GPU name databases (packages pci.ids, libdrm-common); the whole directory, so
+      # databases installed later and their relative symlinks are seen without a restart.
+      - /usr/share:/host/usr/share:ro
     networks:
       - default
       - docker-control

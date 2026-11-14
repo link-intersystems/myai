@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 final class SysfsFiles {
@@ -17,6 +18,17 @@ final class SysfsFiles {
         try {
             return Optional.of(Files.readString(file).strip()).filter(content -> !content.isEmpty());
         } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    Optional<String> search(Path file, Function<Stream<String>, Optional<String>> search) {
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        try (Stream<String> lines = Files.lines(file)) {
+            return search.apply(lines);
+        } catch (IOException | UncheckedIOException e) {
             return Optional.empty();
         }
     }

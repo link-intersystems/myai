@@ -50,7 +50,9 @@ final class RunningMyai implements AutoCloseable {
                         "myai.plugins.bundled-directory=" + root.resolve("bundled"),
                         "myai.data-dir=" + root.resolve("data"),
                         "myai.devices.sys-root=" + root.resolve("sys"),
-                        "myai.devices.proc-root=" + root.resolve("proc"))
+                        "myai.devices.proc-root=" + root.resolve("proc"),
+                        "myai.devices.amdgpu-ids=" + root.resolve("share/libdrm/amdgpu.ids"),
+                        "myai.devices.pci-ids=" + root.resolve("share/misc/pci.ids"))
                 .run();
     }
 

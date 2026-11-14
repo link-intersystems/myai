@@ -24,7 +24,8 @@ class SysfsLlmDeviceDiscoveryPortImplementorIntegrationTest {
     @BeforeEach
     void createDiscovery() {
         discovery = new SysfsLlmDeviceDiscoveryPortImplementor(root.resolve("sys"), root.resolve("proc"),
-                new IntegratedGpus(Set.of("0x1002:0x13c0")));
+                new IntegratedGpus(Set.of("0x1002:0x13c0")),
+                new GpuNameDatabases(root.resolve("share/amdgpu.ids"), root.resolve("share/pci.ids")));
     }
 
     @Test
@@ -47,13 +48,48 @@ class SysfsLlmDeviceDiscoveryPortImplementorIntegrationTest {
     }
 
     @Test
-    void namesGpusByProductNameOrPciId() throws IOException {
+    void namesGpusByProductNameOrMarksThePciIdAsUnidentifiedName() throws IOException {
         Path named = pciDevice("0000:03:00.0", "0x030000", "0x1002", "0x7551", "card1", "renderD128");
         Files.writeString(named.resolve("product_name"), "AMD Radeon AI PRO R9700\n");
         pciDevice("0000:07:00.0", "0x030000", "0x1002", "0x7551", "card2", "renderD129");
 
+        assertThat(discovery.discover()).extracting(LlmDevice::name, LlmDevice::nameIdentified)
+                .containsExactly(tuple("AMD Radeon AI PRO R9700", true), tuple("GPU 0x1002:0x7551", false), tuple("CPU", true));
+    }
+
+    @Test
+    void namesAmdGpusFromAmdgpuIdsByDeviceAndRevision() throws IOException {
+        pciDevice("0000:03:00.0", "0x030000", "0x1002", "0x7551", "card1", "renderD128");
+        Files.writeString(dir("share").resolve("amdgpu.ids"), """
+                # List of AMDGPU IDs
+                1.0.0
+                7551,	C1,	AMD Radeon AI PRO R9700S
+                7551,	C0,	AMD Radeon AI PRO R9700
+                """);
+        pciIds();
+
+        assertThat(discovery.discover().getFirst()).extracting(LlmDevice::name, LlmDevice::nameIdentified)
+                .containsExactly("AMD Radeon AI PRO R9700", true);
+    }
+
+    @Test
+    void namesGpusMissingInAmdgpuIdsByTheMarketingNameInPciIds() throws IOException {
+        pciDevice("0000:03:00.0", "0x030000", "0x1002", "0x7551", "card1", "renderD128");
+        pciDevice("0000:07:00.0", "0x030000", "0x10de", "0x2684", "card2", "renderD129");
+        Files.writeString(dir("share").resolve("amdgpu.ids"), "1.0.0\n73BF,\tC1,\tAMD Radeon RX 6900 XT\n");
+        pciIds();
+
         assertThat(discovery.discover()).extracting(LlmDevice::name)
-                .containsExactly("AMD Radeon AI PRO R9700", "GPU 0x1002:0x7551", "CPU");
+                .containsExactly("Radeon AI PRO R9700", "AD102", "CPU");
+    }
+
+    @Test
+    void marksGpusUnknownToPciIdsAsUnidentified() throws IOException {
+        pciDevice("0000:03:00.0", "0x030000", "0x1002", "0x7552", "card1", "renderD128");
+        pciIds();
+
+        assertThat(discovery.discover().getFirst()).extracting(LlmDevice::name, LlmDevice::nameIdentified)
+                .containsExactly("GPU 0x1002:0x7552", false);
     }
 
     @Test
@@ -64,11 +100,29 @@ class SysfsLlmDeviceDiscoveryPortImplementorIntegrationTest {
         assertThat(discovery.discover()).extracting(device -> device.id().value()).containsExactly("cpu");
     }
 
+    private void pciIds() throws IOException {
+        Files.writeString(dir("share").resolve("pci.ids"), """
+                # PCI ids
+                1000  Broadcom / LSI
+                \t7551  Not a GPU
+                1002  Advanced Micro Devices, Inc. [AMD/ATI]
+                \t73bf  Navi 21 [Radeon RX 6800/6800 XT / 6900 XT]
+                \t\t7551 0001  Some subsystem
+                \t7551  Navi 48 [Radeon AI PRO R9700]
+                \t\t1002 0471  Radeon AI PRO R9700
+                10de  NVIDIA Corporation
+                \t2684  AD102
+                C 03  Display controller
+                \t00  VGA compatible controller
+                """);
+    }
+
     private Path pciDevice(String slot, String type, String vendor, String device, String... drmNodes) throws IOException {
         Path pci = dir("sys/bus/pci/devices/" + slot);
         Files.writeString(pci.resolve("class"), type + "\n");
         Files.writeString(pci.resolve("vendor"), vendor + "\n");
         Files.writeString(pci.resolve("device"), device + "\n");
+        Files.writeString(pci.resolve("revision"), "0xc0\n");
         for (String node : drmNodes) {
             dir("sys/bus/pci/devices/" + slot + "/drm/" + node);
         }

@@ -20,6 +20,12 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .card.wide { grid-column: span 2; }
 @media (max-width: 600px) { .card.wide { grid-column: span 1; } }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
+.info { margin-left: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--accent); border-radius: 50%; background: none;
+    color: var(--accent); font: italic bold 12px/16px Georgia, serif; vertical-align: middle; cursor: pointer; }
+dialog { max-width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 6px; color: var(--fg); background: var(--bg); }
+dialog::backdrop { background: rgb(0 0 0 / 40%); }
+dialog h3 { margin-top: 0; }
+dialog pre { padding: 8px; border: 1px solid var(--line); overflow-x: auto; }
 .metrics th { font-weight: normal; color: var(--muted); }
 .bars { display: flex; align-items: flex-end; gap: 1px; height: 40px; border-bottom: 1px solid var(--line); }
 .bars span { flex: 1; background: var(--accent); min-height: 1px; }

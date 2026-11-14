@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.boot;
 
+import com.linkintersystems.myai.adapter.sysfs.GpuNameDatabases;
 import com.linkintersystems.myai.adapter.sysfs.IntegratedGpus;
 import com.linkintersystems.myai.adapter.sysfs.SysfsLlmDeviceDiscoveryPortImplementor;
 import com.linkintersystems.myai.application.device.ListLlmDevicesPortImplementor;
@@ -15,6 +16,7 @@ public class DeviceConfiguration {
     @Bean
     ListLlmDevicesPort listLlmDevicesPort(DeviceProperties properties) {
         return new ListLlmDevicesPortImplementor(new SysfsLlmDeviceDiscoveryPortImplementor(properties.sysRoot(),
-                properties.procRoot(), new IntegratedGpus(properties.integratedGpus())));
+                properties.procRoot(), new IntegratedGpus(properties.integratedGpus()),
+                new GpuNameDatabases(properties.amdgpuIds(), properties.pciIds())));
     }
 }

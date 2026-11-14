@@ -14,7 +14,11 @@
         <h2>LLM devices</h2>
         <div class="cards">
             <section class="card" th:each="d : ${devices}">
-                <h3 th:text="${d.name()}">device</h3>
+                <h3>
+                    <span th:text="${d.name()}">device</span>
+                    <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"
+                            title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
+                </h3>
                 <p class="muted" th:text="|${d.kind()} · ${d.id()}|"></p>
                 <table class="metrics">
                     <tr><th>Load</th><td th:text="${d.load()}"></td></tr>
@@ -43,6 +47,18 @@
         </div>
     </div>
 </main>
+<dialog id="gpu-name-help" aria-labelledby="gpu-name-help-title">
+    <h3 id="gpu-name-help-title">GPU name not found</h3>
+    <p>The GPU reports no product name, and its PCI id is in none of the GPU name databases on the myai server
+        (<code>/usr/share/libdrm/amdgpu.ids</code>, <code>/usr/share/misc/pci.ids</code>).</p>
+    <p>Install them on the myai server:</p>
+    <pre>sudo apt-get update
+sudo apt-get install pci.ids libdrm-common</pre>
+    <p>If they are installed but the GPU is newer than them, download the latest PCI id database:</p>
+    <pre>sudo update-pciids</pre>
+    <p class="muted">The dashboard shows the name at its next refresh; no restart is needed.</p>
+    <form method="dialog"><button>Close</button></form>
+</dialog>
 <script>
     (() => {
         const dashboard = document.getElementById('dashboard');
@@ -57,6 +73,12 @@
             }
         };
         setTimeout(refresh, 5000);
+        dashboard.addEventListener('click', event => {
+            const opener = event.target.closest('[data-dialog]');
+            if (opener) {
+                document.getElementById(opener.dataset.dialog).showModal();
+            }
+        });
     })();
 </script>
 </body>
