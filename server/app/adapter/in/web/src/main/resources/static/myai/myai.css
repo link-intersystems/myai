@@ -20,7 +20,12 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .cards.devices, .cards.services { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { .cards.devices, .cards.services { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .cards.devices, .cards.services { grid-template-columns: 1fr; } }
-.service-info p { margin: 4px 0 8px; }
+.service-head { display: flex; align-items: baseline; gap: 8px; }
+.service-head h3.title { flex: 1; min-width: 0; }
+.service-head .details { font-size: 13px; white-space: nowrap; }
+.card.service > p { margin: 0 0 8px; }
+.device-state { padding: 8px 0; border-top: 1px solid var(--line); }
+.device-state .readings { margin-top: 4px; }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
 .section-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .section-head h2 { margin-right: auto; }
@@ -63,6 +68,9 @@ dialog pre { padding: 8px; border: 1px solid var(--line); overflow-x: auto; }
 .form-grid p > label:first-child:has(> input[type=checkbox]:first-child) { display: block; grid-column: 2 / -1; }
 .form-grid p > :not(:first-child) { grid-column: 3; justify-self: start; }
 .form-grid p > label:first-child > :is(input, select) { justify-self: start; }
+.form-grid fieldset.rows { display: block; }
+.form-grid fieldset.rows p { display: block; margin: 0 0 8px; }
+.form-grid fieldset.rows p > label:first-child { display: inline; }
 @media (max-width: 600px) {
     .form-grid, .form-grid fieldset, .form-grid p:has(> label:first-child) { display: block; }
     .form-grid p { margin: 0 0 8px; }

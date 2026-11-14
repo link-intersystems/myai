@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import com.linkintersystems.myai.application.device.ListLlmDevicesPortImplementor;
+import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.DeviceHistories;
 import com.linkintersystems.myai.domain.device.DeviceMetrics;
 import com.linkintersystems.myai.domain.device.LlmDevice;
@@ -29,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class DashboardComponentTest {
@@ -38,8 +40,8 @@ class DashboardComponentTest {
     private final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
     private final DeviceMetricsPortMock metrics = new DeviceMetricsPortMock();
     private final DeviceHistories histories = new DeviceHistories(Duration.ofMinutes(5));
-    private final LlmServiceSummary running = summary("ollama", "Ollama", false);
-    private final LlmServiceSummary orphan = summary("orphan", "Gone", true);
+    private final LlmServiceSummary running = summary("ollama", "Ollama", false, Set.of(gpu.id()));
+    private final LlmServiceSummary orphan = summary("orphan", "Gone", true, Set.of());
     private final ServicePanelPort panels = new ServicePanelPort() {
         @Override
         public Optional<String> panel(LlmServiceId id) {
@@ -64,6 +66,19 @@ class DashboardComponentTest {
     }
 
     @Test
+    void showsTheAssignedDevicesOfEveryServiceWithTheirMetrics() {
+        discovery.put(cpu);
+        discovery.put(gpu);
+        metrics.put(new DeviceMetrics(gpu.id(), Optional.of(97), Optional.of(30L), Optional.of(32L), Optional.of(71.0), Optional.of(280.0)));
+
+        List<ServiceCard> services = dashboard.dashboard().services();
+
+        assertThat(services.getFirst().devices()).singleElement()
+                .satisfies(card -> assertThat(card.metrics()).hasValueSatisfying(measured -> assertThat(measured.loadPercent()).contains(97)));
+        assertThat(services.getLast().devices()).isEmpty();
+    }
+
+    @Test
     void showsEveryDeviceWithItsCurrentMetricsAndItsSampledHistory() {
         discovery.put(cpu);
         discovery.put(gpu);
@@ -81,8 +96,8 @@ class DashboardComponentTest {
         assertThat(devices.getLast().metrics()).isEmpty();
     }
 
-    private LlmServiceSummary summary(String id, String name, boolean unknownType) {
+    private LlmServiceSummary summary(String id, String name, boolean unknownType, Set<LlmDeviceId> devices) {
         return new LlmServiceSummary(new LlmServiceId(id), new LlmServiceName(name), new LlmServiceTypeId("t"),
-                unknownType ? Optional.empty() : Optional.of("Type"), false, new LlmServiceStatus(LlmServiceState.RUNNING, false));
+                unknownType ? Optional.empty() : Optional.of("Type"), new DeviceAssignment(devices), false, new LlmServiceStatus(LlmServiceState.RUNNING, false));
     }
 }

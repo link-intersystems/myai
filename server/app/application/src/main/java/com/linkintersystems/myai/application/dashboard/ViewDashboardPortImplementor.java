@@ -9,6 +9,7 @@ import com.linkintersystems.myai.port.in.dashboard.ServiceCard;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.device.DeviceMetricsPort;
 import java.util.List;
@@ -34,12 +35,17 @@ public final class ViewDashboardPortImplementor implements ViewDashboardPort {
 
     @Override
     public DashboardView dashboard() {
-        List<ServiceCard> serviceCards = services.services().stream()
-                .map(service -> new ServiceCard(service, service.isUnknownType() ? Optional.empty() : panels.panel(service.id())))
-                .toList();
         List<DeviceMetrics> measured = metrics.read();
         List<DeviceCard> deviceCards = devices.devices().stream().map(device -> card(device, measured)).toList();
+        List<ServiceCard> serviceCards = services.services().stream()
+                .map(service -> new ServiceCard(service, service.isUnknownType() ? Optional.empty() : panels.panel(service.id()),
+                        assigned(service, deviceCards)))
+                .toList();
         return new DashboardView(serviceCards, deviceCards);
+    }
+
+    private List<DeviceCard> assigned(LlmServiceSummary service, List<DeviceCard> deviceCards) {
+        return deviceCards.stream().filter(card -> service.devices().devices().contains(card.device().id())).toList();
     }
 
     private DeviceCard card(LlmDevice device, List<DeviceMetrics> measured) {

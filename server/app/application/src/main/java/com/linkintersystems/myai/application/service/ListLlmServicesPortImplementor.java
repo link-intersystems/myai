@@ -44,6 +44,7 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
         LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets));
         return new LlmServiceSummary(service.id(), service.name(), service.type(),
                 types.find(service.type()).map(type -> type.type().displayName()),
+                service.devices(),
                 service.devices().hasMissingDevices(found),
                 statuses.statusOf(service, new ServiceContainers(runtime).of(service.id(), containers), found));
     }

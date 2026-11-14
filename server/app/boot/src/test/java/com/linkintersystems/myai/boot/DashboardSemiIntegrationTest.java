@@ -65,6 +65,10 @@ class DashboardSemiIntegrationTest {
                     .contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
                     .contains("style=\"height: 93%\"")
                     .contains("aria-label=\"Load\"");
+            String id = service.substring("/services/".length());
+            assertThat(page).contains("(<span>Ollama (ROCm)</span>, <span><span><span class=\"running\">running</span></span></span>)</span></h3>")
+                    .contains("<a href=\"#\" class=\"details\" data-dialog=\"devices-" + id + "\">details</a>")
+                    .contains("<dialog class=\"service-devices\" id=\"devices-" + id + "\">");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(cards.body()).startsWith("<div class=\"dashboard-cards\">").doesNotContain("<html");

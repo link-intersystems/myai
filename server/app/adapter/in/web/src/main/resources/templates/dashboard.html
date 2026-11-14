@@ -54,16 +54,29 @@
         <h2>LLM services</h2>
         <p class="muted" th:if="${services.isEmpty()}">No LLM services yet: add one on the <a th:href="@{/services}">LLM services</a> page.</p>
         <div class="cards services">
-            <section class="card service" th:each="c : ${services}">
-                <div class="service-info">
-                    <h3 class="title"><a th:href="@{/services/{id}(id=${c.service().id().value()})}" th:text="${c.service().name().value()}" th:title="${c.service().name().value()}">service</a></h3>
-                    <p>
-                        <span class="muted" th:text="${c.service().typeDisplayName().orElse('unknown type')}"></span> ·
-                        <span th:replace="~{service-state :: state(${c.service().status()})}"></span>
-                        <span class="warning" th:if="${c.service().missingDevices()}">missing device</span>
-                    </p>
+            <section class="card service" th:each="c : ${services}" th:with="sid=${c.service().id().value()}">
+                <div class="service-head">
+                    <h3 class="title" th:title="${c.service().name().value()}"><a th:href="@{/services/{id}(id=${sid})}" th:text="${c.service().name().value()}">service</a>
+                        <span class="muted">(<span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span>, <span th:replace="~{service-state :: state(${c.service().status()})}"></span>)</span></h3>
+                    <a href="#" class="details" th:data-dialog="|devices-${sid}|">details</a>
                 </div>
+                <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
                 <div class="panel" th:if="${c.panel().isPresent()}" th:utext="${c.panel().get()}"></div>
+                <dialog class="service-devices" th:id="|devices-${sid}|">
+                    <h3 th:text="|${c.service().name().value()}: LLM devices|">LLM devices</h3>
+                    <p class="muted" th:if="${c.devices().isEmpty()}">No LLM devices assigned.</p>
+                    <div class="device-state" th:each="d : ${c.devices()}">
+                        <strong th:text="${d.name()}">device</strong>
+                        <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
+                        <div class="readings">
+                            <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
+                            <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
+                            <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
+                            <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
+                        </div>
+                    </div>
+                    <form method="dialog"><button>Close</button></form>
+                </dialog>
             </section>
         </div>
     </div>
@@ -86,7 +99,7 @@ sudo apt-get install pci.ids libdrm-common</pre>
         const expanded = new Set();
         const deviceCards = () => dashboard.querySelectorAll('details[data-device]');
         const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
-        const editing = () => document.querySelector('.suggestions:popover-open')
+        const editing = () => document.querySelector('.suggestions:popover-open') || dashboard.querySelector('dialog[open]')
             || dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
         const refresh = async () => {
             try {
