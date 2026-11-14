@@ -37,7 +37,12 @@ public final class SysfsDeviceMetricsPortImplementor implements DeviceMetricsPor
                 number(files, device.resolve("mem_info_vram_used")), number(files, device.resolve("mem_info_vram_total")),
                 hwmon.flatMap(dir -> number(files, dir.resolve("temp1_input"))).map(milli -> milli / 1000.0),
                 hwmon.flatMap(dir -> number(files, dir.resolve("power1_average")).or(() -> number(files, dir.resolve("power1_input"))))
-                        .map(micro -> micro / 1_000_000.0));
+                        .map(this::watts),
+                hwmon.flatMap(dir -> number(files, dir.resolve("power1_cap"))).map(this::watts));
+    }
+
+    private double watts(long microwatts) {
+        return microwatts / 1_000_000.0;
     }
 
     private DeviceMetrics cpu(SysfsFiles files) {

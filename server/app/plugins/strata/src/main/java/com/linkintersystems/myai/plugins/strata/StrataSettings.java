@@ -20,6 +20,7 @@ final class StrataSettings {
     static final String CONTEXT = "context";
     static final String PARALLEL = "parallel";
     static final String API_KEY = "api-key";
+    static final List<String> CONTEXT_LENGTHS = List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144");
     static final String DATA_PATH = "data-path";
     static final String ROLE_PREFIX = "role-";
     static final List<String> ROLES = List.of("main", "helper");

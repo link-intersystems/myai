@@ -23,6 +23,7 @@ final class OllamaSettings {
 
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
     private static final Pattern KEEP_ALIVE_FORMAT = Pattern.compile("-1|0|\\d+[smh]");
+    static final List<String> CONTEXT_LENGTHS = List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144");
     private static final List<String> KV_CACHE_TYPES = List.of("f16", "q8_0", "q4_0");
 
     private final Settings settings;
@@ -50,6 +51,7 @@ final class OllamaSettings {
     Map<String, Object> variables() {
         Map<String, Object> variables = new LinkedHashMap<>(settings.values());
         variables.put("kvCacheTypes", KV_CACHE_TYPES);
+        variables.put("contextLengths", CONTEXT_LENGTHS);
         variables.put("flashAttentionOn", flashAttention());
         return variables;
     }

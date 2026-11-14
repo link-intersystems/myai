@@ -38,6 +38,7 @@ class DashboardSemiIntegrationTest {
         Path hwmon = Files.createDirectories(gpu.resolve("hwmon/hwmon2"));
         Files.writeString(hwmon.resolve("temp1_input"), "71000");
         Files.writeString(hwmon.resolve("power1_average"), "280000000");
+        Files.writeString(hwmon.resolve("power1_cap"), "300000000");
         Files.createDirectories(root.resolve("proc"));
     }
 
@@ -58,6 +59,12 @@ class DashboardSemiIntegrationTest {
                     .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("style=\"height: 97%\"")
                     .contains("Ollama GPU").contains("running").contains("qwen3:8b")
                     .doesNotContain("data-dialog=\"gpu-name-help\"");
+            assertThat(page).contains("<details class=\"card device\" data-device=\"0000:03:00.0\">")
+                    .contains("<summary class=\"device-info\">").contains("data-cards=\"expand\"").contains("data-cards=\"collapse\"").contains("<span class=\"address\" title=\"PCI address\">0000:03:00.0</span>")
+                    .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"")
+                    .contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
+                    .contains("style=\"height: 93%\"")
+                    .contains("aria-label=\"Load\"");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(cards.body()).startsWith("<div class=\"dashboard-cards\">").doesNotContain("<html");

@@ -45,6 +45,18 @@
         </fieldset>
         <button type="submit">Save</button>
     </form>
+    <script>
+        document.addEventListener('click', event => {
+            const generate = event.target.closest('button[data-generate-secret]');
+            if (!generate) {
+                return;
+            }
+            const field = generate.form.elements.namedItem(generate.dataset.generateSecret);
+            const bytes = crypto.getRandomValues(new Uint8Array(24));
+            field.value = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            field.type = 'text';
+        });
+    </script>
     <section th:if="${service.status().isManaged()}">
         <h3>Logs</h3>
         <pre class="logs" id="logs" th:data-source="@{/services/{id}/logs(id=${service.id().value()})}"></pre>

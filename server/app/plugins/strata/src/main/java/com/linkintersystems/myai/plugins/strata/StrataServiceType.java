@@ -135,6 +135,7 @@ final class StrataServiceType implements ManagedLlmServiceType, SettingsPage<Llm
                 "gpuRoles", settings.roles(subject.devices()),
                 "roles", StrataSettings.ROLES,
                 "errors", errors));
+        variables.put("contextLengths", StrataSettings.CONTEXT_LENGTHS);
         return context.render("settings", variables);
     }
 

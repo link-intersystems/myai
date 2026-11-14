@@ -6,42 +6,63 @@
     <title>myai</title>
     <base th:href="@{/services/}">
     <link rel="stylesheet" th:href="@{/myai/myai.css}">
+    <script th:src="@{/myai/suggestions.js}" defer></script>
 </head>
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main id="dashboard" th:data-refresh="@{/dashboard/cards}">
     <div th:fragment="cards" class="dashboard-cards">
-        <h2>LLM devices</h2>
-        <div class="cards">
-            <section class="card" th:each="d : ${devices}">
-                <h3>
-                    <span th:text="${d.name()}">device</span>
-                    <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"
-                            title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
-                </h3>
-                <p class="muted" th:text="|${d.kind()} · ${d.id()}|"></p>
-                <table class="metrics">
-                    <tr><th>Load</th><td th:text="${d.load()}"></td></tr>
-                    <tr><th>Memory</th><td th:text="${d.memory()}"></td></tr>
-                    <tr><th>Temperature</th><td th:text="${d.temperature()}"></td></tr>
-                    <tr><th>Power</th><td th:text="${d.power()}"></td></tr>
-                </table>
-                <p class="muted">Load, last 5 minutes</p>
-                <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
-                <p class="muted">Temperature, last 5 minutes</p>
-                <div class="bars hot"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
-            </section>
+        <div class="section-head">
+            <h2>LLM devices</h2>
+            <button type="button" data-cards="expand">Expand all</button>
+            <button type="button" data-cards="collapse">Collapse all</button>
+        </div>
+        <div class="cards devices">
+            <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
+                <summary class="device-info">
+                    <h3>
+                        <span class="name" th:text="${d.name()}" th:title="${d.name()}">device</span>
+                        <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"
+                                title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
+                    </h3>
+                    <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
+                    <div class="readings">
+                        <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
+                        <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
+                    </div>
+                    <div class="readings">
+                        <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
+                        <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
+                    </div>
+                </summary>
+                <div class="device-history">
+                    <div class="history" title="Load, last 5 minutes">
+                        <svg th:replace="~{icons :: load}"></svg>
+                        <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" title="Temperature, last 5 minutes">
+                        <svg th:replace="~{icons :: temperature}"></svg>
+                        <div class="bars hot"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" title="Power, last 5 minutes">
+                        <svg th:replace="~{icons :: power}"></svg>
+                        <div class="bars power"><span th:each="h : ${d.powerBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                </div>
+            </details>
         </div>
         <h2>LLM services</h2>
         <p class="muted" th:if="${services.isEmpty()}">No LLM services yet: add one on the <a th:href="@{/services}">LLM services</a> page.</p>
-        <div class="cards">
-            <section class="card wide" th:each="c : ${services}">
-                <h3><a th:href="@{/services/{id}(id=${c.service().id().value()})}" th:text="${c.service().name().value()}">service</a></h3>
-                <p>
-                    <span class="muted" th:text="${c.service().typeDisplayName().orElse('unknown type')}"></span> ·
-                    <span th:replace="~{service-state :: state(${c.service().status()})}"></span>
-                    <span class="warning" th:if="${c.service().missingDevices()}">missing device</span>
-                </p>
+        <div class="cards services">
+            <section class="card service" th:each="c : ${services}">
+                <div class="service-info">
+                    <h3 class="title"><a th:href="@{/services/{id}(id=${c.service().id().value()})}" th:text="${c.service().name().value()}" th:title="${c.service().name().value()}">service</a></h3>
+                    <p>
+                        <span class="muted" th:text="${c.service().typeDisplayName().orElse('unknown type')}"></span> ·
+                        <span th:replace="~{service-state :: state(${c.service().status()})}"></span>
+                        <span class="warning" th:if="${c.service().missingDevices()}">missing device</span>
+                    </p>
+                </div>
                 <div class="panel" th:if="${c.panel().isPresent()}" th:utext="${c.panel().get()}"></div>
             </section>
         </div>
@@ -62,21 +83,37 @@ sudo apt-get install pci.ids libdrm-common</pre>
 <script>
     (() => {
         const dashboard = document.getElementById('dashboard');
+        const expanded = new Set();
+        const deviceCards = () => dashboard.querySelectorAll('details[data-device]');
+        const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
+        const editing = () => dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
         const refresh = async () => {
             try {
                 const response = await fetch(dashboard.dataset.refresh, {cache: 'no-store'});
-                if (response.ok && !dashboard.contains(document.activeElement)) {
+                if (response.ok && !editing()) {
                     dashboard.innerHTML = await response.text();
+                    restoreExpanded();
                 }
             } finally {
                 setTimeout(refresh, 5000);
             }
         };
         setTimeout(refresh, 5000);
+        dashboard.addEventListener('toggle', event => {
+            const card = event.target;
+            if (card.dataset.device) {
+                card.open ? expanded.add(card.dataset.device) : expanded.delete(card.dataset.device);
+            }
+        }, true);
         dashboard.addEventListener('click', event => {
             const opener = event.target.closest('[data-dialog]');
             if (opener) {
+                event.preventDefault();
                 document.getElementById(opener.dataset.dialog).showModal();
+            }
+            const all = event.target.closest('[data-cards]');
+            if (all) {
+                deviceCards().forEach(card => card.open = all.dataset.cards === 'expand');
             }
         });
     })();

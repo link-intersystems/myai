@@ -103,6 +103,14 @@ class StrataPluginComponentTest {
     }
 
     @Test
+    void suggestsContextLengthsOnItsSettingsPage() {
+        strata.settingsPage().render(config(settings, GPU0), page);
+
+        assertThat(page.variables()).containsEntry("contextLengths",
+                List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144"));
+    }
+
+    @Test
     void authenticatesWithItsApiKey() {
         assertThat(((BearerAuthenticated) strata).bearerToken(config(settings))).contains("k3y");
     }

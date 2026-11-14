@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 public record DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed,
-        Optional<Long> memoryTotal, Optional<Double> temperature, Optional<Double> power) {
+        Optional<Long> memoryTotal, Optional<Double> temperature, Optional<Double> power, Optional<Double> powerCap) {
 
     public DeviceMetrics {
         Objects.requireNonNull(device, "device");
@@ -13,6 +13,12 @@ public record DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, O
         Objects.requireNonNull(memoryTotal, "memoryTotal");
         Objects.requireNonNull(temperature, "temperature");
         Objects.requireNonNull(power, "power");
+        Objects.requireNonNull(powerCap, "powerCap");
+    }
+
+    public DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed, Optional<Long> memoryTotal,
+            Optional<Double> temperature, Optional<Double> power) {
+        this(device, loadPercent, memoryUsed, memoryTotal, temperature, power, Optional.empty());
     }
 
     public Optional<Integer> memoryPercent() {

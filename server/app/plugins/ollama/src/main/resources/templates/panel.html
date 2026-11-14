@@ -1,6 +1,7 @@
 <div class="ollama-panel">
     <h3>Loaded models</h3>
     <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
+    <datalist th:id="|context-lengths-${serviceId}|"><option th:each="c : ${contextLengths}" th:value="${c}"></option></datalist>
     <table th:unless="${loaded.isEmpty()}">
         <thead><tr><th>Model</th><th>Size</th><th>On GPU</th><th>Context</th><th></th></tr></thead>
         <tbody>
@@ -26,7 +27,7 @@
                 <form method="post" th:action="|${serviceId}/actions/load|"><input type="hidden" name="model" th:value="${m.name()}"><button>Load</button></form>
                 <form method="post" th:action="|${serviceId}/actions/variant|">
                     <input type="hidden" name="model" th:value="${m.name()}">
-                    <input name="name" placeholder="variant name" size="18"> <input name="context-length" type="number" placeholder="context" style="width: 7em">
+                    <input name="name" placeholder="variant name" size="18"> <input name="context-length" th:attr="list=|context-lengths-${serviceId}|" inputmode="numeric" pattern="\d+" placeholder="context" style="width: 7em">
                     <button>Create variant</button>
                 </form>
                 <form method="post" th:action="|${serviceId}/actions/delete|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>

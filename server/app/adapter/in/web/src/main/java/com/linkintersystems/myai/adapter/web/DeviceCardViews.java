@@ -21,7 +21,8 @@ final class DeviceCardViews {
                 metrics.flatMap(DeviceMetrics::temperature).map(temperature -> String.format(Locale.ROOT, "%.0f °C", temperature)).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::power).map(power -> String.format(Locale.ROOT, "%.0f W", power)).orElse(NONE),
                 card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList(),
-                card.history().stream().map(this::temperatureHeight).toList());
+                card.history().stream().map(this::temperatureHeight).toList(),
+                powerBars(card));
     }
 
     private String kind(DeviceCard card) {
@@ -39,6 +40,18 @@ final class DeviceCardViews {
 
     private int temperatureHeight(MetricSample sample) {
         return sample.temperature().map(temperature -> (int) Math.min(100, Math.round(100 * temperature / HOTTEST))).orElse(0);
+    }
+
+    private List<Integer> powerBars(DeviceCard card) {
+        double scale = card.metrics().flatMap(DeviceMetrics::powerCap).filter(cap -> cap > 0).orElseGet(() -> highestPower(card));
+        return card.history().stream()
+                .map(sample -> sample.power().map(power -> (int) Math.min(100, Math.round(100 * power / scale))).orElse(0))
+                .toList();
+    }
+
+    private double highestPower(DeviceCard card) {
+        return card.history().stream().flatMap(sample -> sample.power().stream()).mapToDouble(Double::doubleValue)
+                .filter(power -> power > 0).max().orElse(1.0);
     }
 
     List<DeviceCardView> of(List<DeviceCard> cards) {

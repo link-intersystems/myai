@@ -101,7 +101,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<Llm
     public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
         OllamaApi api = new OllamaApi(connection);
         return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
-                "loaded", api.loaded(), "pulls", pulls.progressOf(config.id())));
+                "loaded", api.loaded(), "pulls", pulls.progressOf(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS));
     }
 
     @Override

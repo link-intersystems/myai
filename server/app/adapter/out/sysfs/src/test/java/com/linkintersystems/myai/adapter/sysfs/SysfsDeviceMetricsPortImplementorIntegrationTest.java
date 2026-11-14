@@ -27,6 +27,7 @@ class SysfsDeviceMetricsPortImplementorIntegrationTest {
         Path hwmon = Files.createDirectories(gpu.resolve("hwmon/hwmon3"));
         write(hwmon.resolve("temp1_input"), "71000");
         write(hwmon.resolve("power1_average"), "280000000");
+        write(hwmon.resolve("power1_cap"), "300000000");
         Path k10temp = Files.createDirectories(root.resolve("sys/class/hwmon/hwmon1"));
         write(k10temp.resolve("name"), "k10temp");
         write(k10temp.resolve("temp1_input"), "55500");
@@ -39,7 +40,7 @@ class SysfsDeviceMetricsPortImplementorIntegrationTest {
 
         assertThat(metrics).containsExactly(
                 new DeviceMetrics(new LlmDeviceId("0000:03:00.0"), Optional.of(97), Optional.of(32212254720L), Optional.of(34359738368L),
-                        Optional.of(71.0), Optional.of(280.0)),
+                        Optional.of(71.0), Optional.of(280.0), Optional.of(300.0)),
                 new DeviceMetrics(LlmDeviceId.CPU, Optional.of(50), Optional.of(49152000L * 1024), Optional.of(65536000L * 1024),
                         Optional.of(55.5), Optional.empty()));
     }

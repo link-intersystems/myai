@@ -6,7 +6,8 @@
         <select name="model">
             <option th:each="m : ${catalog}" th:value="${m.key()}" th:text="${m.label()}" th:selected="${m.key() == model}"></option>
         </select></label> <span class="muted">A model not in Strata's data yet is downloaded on the next start (66-76 GB).</span></p>
-    <p><label>Context <input name="context" type="number" min="4096" th:value="${context}"></label> tokens</p>
+    <p><label>Context <input name="context" list="context-lengths" inputmode="numeric" pattern="\d+" th:value="${context}"></label> tokens</p>
+    <datalist id="context-lengths"><option th:each="c : ${contextLengths}" th:value="${c}"></option></datalist>
     <p><label>Parallel requests beside the first <input name="parallel" type="number" min="0" max="7" th:value="${parallel}"></label></p>
     <fieldset>
         <legend>GPU roles</legend>
@@ -19,7 +20,8 @@
         </p>
     </fieldset>
     <p><label>API key <input name="api-key" type="password" autocomplete="new-password"
-                             th:placeholder="${apiKeySet} ? 'set, leave empty to keep it' : 'not set'"></label></p>
+                             th:placeholder="${apiKeySet} ? 'set, leave empty to keep it' : 'not set'"></label>
+        <button type="button" data-generate-secret="api-key">Generate</button></p>
     <p><label>Image <input name="image" th:value="${image}" size="50"></label></p>
     <p><label>Data host path <input name="data-path" th:value="${dataPath}" size="40" placeholder="empty: a Docker volume"></label></p>
 </div>

@@ -3,7 +3,9 @@
         <li th:each="e : ${errors}" th:text="${e}"></li>
     </ul>
     <p><label>Image <input name="image" th:value="${image}" size="40"></label></p>
-    <p><label>Context length <input name="context-length" type="number" th:value="${#ctx.getVariable('context-length')}"></label></p>
+    <p><label>Context length <input name="context-length" list="context-lengths" inputmode="numeric" pattern="\d+"
+            th:value="${#ctx.getVariable('context-length')}"></label></p>
+    <datalist id="context-lengths"><option th:each="c : ${contextLengths}" th:value="${c}"></option></datalist>
     <p><label>Parallel requests <input name="parallel" type="number" min="1" max="16" th:value="${#ctx.getVariable('parallel')}"></label></p>
     <p><label>Models loaded at once <input name="max-loaded-models" type="number" min="1" max="8" th:value="${#ctx.getVariable('max-loaded-models')}"></label></p>
     <p><label>Keep alive <input name="keep-alive" th:value="${#ctx.getVariable('keep-alive')}"></label> <span class="muted">-1 forever, 0 unload at once, or e.g. 30m</span></p>
