@@ -21,6 +21,7 @@ final class FakeRoutingStrategyType implements RoutingStrategyType, SettingsPage
 
     private final List<InferenceRequest> requests = new ArrayList<>();
     private final List<RoutingContext> contexts = new ArrayList<>();
+    private final List<Settings> settings = new ArrayList<>();
     private Function<InferenceRequest, RoutingDecision> decisions = request -> new RoutingDecision.Reject(400, "no decision");
 
     @Override
@@ -61,6 +62,7 @@ final class FakeRoutingStrategyType implements RoutingStrategyType, SettingsPage
     @Override
     public RoutingStrategy create(Settings settings, RoutingContext context) {
         contexts.add(context);
+        this.settings.add(settings);
         return request -> {
             requests.add(request);
             return decisions.apply(request);
@@ -73,6 +75,10 @@ final class FakeRoutingStrategyType implements RoutingStrategyType, SettingsPage
 
     List<InferenceRequest> requests() {
         return requests;
+    }
+
+    Settings lastSettings() {
+        return settings.getLast();
     }
 
     RoutingContext lastContext() {

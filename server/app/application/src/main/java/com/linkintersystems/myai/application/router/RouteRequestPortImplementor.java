@@ -3,7 +3,6 @@ package com.linkintersystems.myai.application.router;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.service.ServiceEndpoint;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
-import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
@@ -56,7 +55,7 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
         RequestKind kind = new RequestKinds().of(request.method(), request.path());
         Optional<RoutingStrategy> strategy = activeStrategy();
         if (strategy.isEmpty()) {
-            error(response, kind, 503, "No routing strategy is available: choose one on the routing page");
+            error(response, kind, 503, unavailableReason());
             return;
         }
         RoutingDecision decision = strategy.get().decide(inferenceRequest(kind, request));
@@ -71,10 +70,15 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     }
 
     private Optional<RoutingStrategy> activeStrategy() {
-        RouterSettings router = settings.load();
-        return router.activeStrategy().flatMap(active -> strategies.find(active).map(type -> type.type().create(
-                new Settings(router.settingsOf(active).orElse(type.type().defaultSettings().values()), Map.of()),
-                directory)));
+        return settings.load().active().flatMap(active -> strategies.find(active.type())
+                .map(type -> type.type().create(new Settings(active.settings(), Map.of()), directory)));
+    }
+
+    private String unavailableReason() {
+        return settings.load().active()
+                .map(active -> "The plugin of the active routing strategy " + active.name()
+                        + " is missing: activate another one on the routing page")
+                .orElse("No routing strategy is active: activate one on the routing page");
     }
 
     private InferenceRequest inferenceRequest(RequestKind kind, RouterRequest request) {

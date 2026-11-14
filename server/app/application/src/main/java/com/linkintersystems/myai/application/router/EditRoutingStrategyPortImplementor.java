@@ -2,21 +2,22 @@ package com.linkintersystems.myai.application.router;
 
 import com.linkintersystems.myai.application.plugin.PluginPageContext;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
-import com.linkintersystems.myai.domain.routing.RouterSettings;
-import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyChanges;
 import com.linkintersystems.myai.port.in.router.RoutingStrategyEditor;
 import com.linkintersystems.myai.port.in.router.StrategyEditOutcome;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class EditRoutingStrategyPortImplementor implements EditRoutingStrategyPort {
 
@@ -34,42 +35,44 @@ public final class EditRoutingStrategyPortImplementor implements EditRoutingStra
     }
 
     @Override
-    public RoutingStrategyEditor editor(RoutingStrategyTypeId id) {
-        ProvidedRoutingStrategyType type = type(id);
-        Html page = type.type().settingsPage().render(stored(type), pageContext(type));
-        return editor(type, page);
+    public RoutingStrategyEditor editor(RoutingStrategyId id) {
+        RoutingStrategyConfig strategy = strategies().require(id);
+        ProvidedRoutingStrategyType type = types.require(strategy.type());
+        Html page = type.type().settingsPage().render(stored(strategy), pageContext(type));
+        return editor(strategy, type, page);
     }
 
     @Override
-    public synchronized StrategyEditOutcome submit(RoutingStrategyTypeId id, Map<String, List<String>> form) {
-        Objects.requireNonNull(form, "form");
-        ProvidedRoutingStrategyType type = type(id);
-        SubmitResult result = type.type().settingsPage().submit(stored(type), new FormData(form), pageContext(type));
+    public synchronized StrategyEditOutcome submit(RoutingStrategyId id, RoutingStrategyChanges changes) {
+        Objects.requireNonNull(changes, "changes");
+        RoutingStrategyConfig strategy = strategies().require(id);
+        ProvidedRoutingStrategyType type = types.require(strategy.type());
+        strategies().requireUniqueName(changes.name(), Optional.of(id));
+        SubmitResult result = type.type().settingsPage()
+                .submit(stored(strategy), new FormData(changes.pluginFields()), pageContext(type));
         return switch (result) {
-            case SubmitResult.Saved saved -> save(type, saved.settings());
-            case SubmitResult.Invalid invalid -> new StrategyEditOutcome.Shown(editor(type, invalid.page()));
-            case SubmitResult.Preview preview -> new StrategyEditOutcome.Shown(editor(type, preview.page()));
+            case SubmitResult.Saved saved -> save(strategy, changes, saved.settings());
+            case SubmitResult.Invalid invalid -> new StrategyEditOutcome.Shown(editor(strategy, type, invalid.page()));
+            case SubmitResult.Preview preview -> new StrategyEditOutcome.Shown(editor(strategy, type, preview.page()));
         };
     }
 
-    private ProvidedRoutingStrategyType type(RoutingStrategyTypeId id) {
-        return types.find(Objects.requireNonNull(id, "id"))
-                .orElseThrow(() -> new IllegalArgumentException("No plugin provides the routing strategy " + id));
+    private ConfiguredStrategies strategies() {
+        return new ConfiguredStrategies(settings);
     }
 
-    private Settings stored(ProvidedRoutingStrategyType type) {
-        return new Settings(settings.load().settingsOf(type.id()).orElse(type.type().defaultSettings().values()), Map.of());
+    private Settings stored(RoutingStrategyConfig strategy) {
+        return new Settings(strategy.settings(), Map.of());
     }
 
-    private StrategyEditOutcome save(ProvidedRoutingStrategyType type, Settings saved) {
-        RouterSettings router = settings.load();
-        settings.save(router.withSettings(type.id(), saved.values()));
+    private StrategyEditOutcome save(RoutingStrategyConfig strategy, RoutingStrategyChanges changes, Settings saved) {
+        settings.save(settings.load().with(strategy.configured(changes.name(), saved.values())));
         return new StrategyEditOutcome.Saved();
     }
 
-    private RoutingStrategyEditor editor(ProvidedRoutingStrategyType type, Html page) {
-        boolean active = settings.load().activeStrategy().filter(type.id()::equals).isPresent();
-        return new RoutingStrategyEditor(type.id(), type.type().displayName(), active, page.value());
+    private RoutingStrategyEditor editor(RoutingStrategyConfig strategy, ProvidedRoutingStrategyType type, Html page) {
+        return new RoutingStrategyEditor(strategy.id(), strategy.name(), type.type().displayName(),
+                settings.load().isActive(strategy.id()), page.value());
     }
 
     private PageContext pageContext(ProvidedRoutingStrategyType type) {

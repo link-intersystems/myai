@@ -3,12 +3,14 @@ package com.linkintersystems.myai.application.router;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
-import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.port.in.router.RouterRequest;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyChanges;
 import com.linkintersystems.myai.port.out.router.ForwardedRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -29,7 +31,7 @@ class RouteRequestPortImplementorComponentTest {
         CapturedResponse response = route("POST", "/v1/messages", MESSAGE);
 
         assertThat(response.status()).isEqualTo(503);
-        assertThat(response.body()).contains("No routing strategy is available");
+        assertThat(response.body()).contains("No routing strategy is active");
         assertThat(fixture.forwarding.forwarded()).isEmpty();
     }
 
@@ -38,7 +40,33 @@ class RouteRequestPortImplementorComponentTest {
         activate();
         fixture.installPlugins(List.of());
 
-        assertThat(route("POST", "/v1/messages", MESSAGE).status()).isEqualTo(503);
+        CapturedResponse response = route("POST", "/v1/messages", MESSAGE);
+
+        assertThat(response.status()).isEqualTo(503);
+        assertThat(response.body()).contains("The plugin of the active routing strategy Fake is missing");
+    }
+
+    @Test
+    void rejectsEveryRequestAgainOnceTheActiveStrategyIsDeactivated() throws IOException {
+        activate();
+        fixture.activation().deactivate();
+
+        assertThat(route("POST", "/v1/messages", MESSAGE).body()).contains("No routing strategy is active");
+    }
+
+    @Test
+    void decidesWithTheSettingsOfTheActiveOfSeveralStrategiesOfOneType() throws IOException {
+        RoutingStrategyId careful = fixture.fakeStrategy("Careful");
+        RoutingStrategyId fast = fixture.fakeStrategy("Fast");
+        fixture.editing().submit(fast, new RoutingStrategyChanges(new RoutingStrategyName("Fast"), Map.of("level", List.of("9"))));
+        fixture.activation().activate(fast);
+
+        route("POST", "/v1/messages", MESSAGE);
+        assertThat(fixture.strategy.lastSettings().get("level")).contains("9");
+
+        fixture.activation().activate(careful);
+        route("POST", "/v1/messages", MESSAGE);
+        assertThat(fixture.strategy.lastSettings().get("level")).contains("1");
     }
 
     @Test
@@ -190,7 +218,7 @@ class RouteRequestPortImplementorComponentTest {
     }
 
     private void activate() {
-        fixture.activation().activate(new RoutingStrategyTypeId("fake-routing"));
+        fixture.activation().activate(fixture.fakeStrategy("Fake"));
     }
 
     private CapturedResponse route(String method, String path, String body) throws IOException {

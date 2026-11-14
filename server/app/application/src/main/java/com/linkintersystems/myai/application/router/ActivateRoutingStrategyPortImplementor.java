@@ -1,7 +1,7 @@
 package com.linkintersystems.myai.application.router;
 
-import com.linkintersystems.myai.domain.routing.RouterSettings;
-import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import java.util.Objects;
@@ -17,12 +17,14 @@ public final class ActivateRoutingStrategyPortImplementor implements ActivateRou
     }
 
     @Override
-    public synchronized void activate(RoutingStrategyTypeId strategy) {
-        ProvidedRoutingStrategyType type = types.find(Objects.requireNonNull(strategy, "strategy"))
-                .orElseThrow(() -> new IllegalArgumentException("No plugin provides the routing strategy " + strategy));
-        RouterSettings router = settings.load();
-        RouterSettings configured = router.settingsOf(strategy).isPresent() ? router
-                : router.withSettings(strategy, type.type().defaultSettings().values());
-        settings.save(configured.activated(strategy));
+    public synchronized void activate(RoutingStrategyId strategy) {
+        RoutingStrategyConfig config = new ConfiguredStrategies(settings).require(strategy);
+        types.require(config.type());
+        settings.save(settings.load().activated(strategy));
+    }
+
+    @Override
+    public synchronized void deactivate() {
+        settings.save(settings.load().deactivated());
     }
 }

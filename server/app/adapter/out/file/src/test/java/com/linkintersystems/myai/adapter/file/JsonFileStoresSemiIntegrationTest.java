@@ -7,6 +7,9 @@ import com.linkintersystems.myai.domain.containerfile.ReadBudget;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
@@ -86,13 +89,28 @@ class JsonFileStoresSemiIntegrationTest {
 
     @Test
     void storesAndReloadsTheRouterSettings() {
-        RoutingStrategyTypeId modelBased = new RoutingStrategyTypeId("model-based");
-        RouterSettings settings = RouterSettings.NONE.withSettings(modelBased, Map.of("default", "x")).activated(modelBased);
+        RoutingStrategyConfig coding = new RoutingStrategyConfig(new RoutingStrategyId("coding"), new RoutingStrategyName("Coding"),
+                new RoutingStrategyTypeId("model-based"), Map.of("default", "x"));
+        RoutingStrategyConfig direct = new RoutingStrategyConfig(new RoutingStrategyId("direct"), new RoutingStrategyName("Direct"),
+                new RoutingStrategyTypeId("passthrough"), Map.of());
+        RouterSettings settings = RouterSettings.NONE.with(coding).with(direct).activated(coding.id());
 
         new JsonRouterSettingsRepositoryPortImplementor(data).save(settings);
 
         assertThat(new JsonRouterSettingsRepositoryPortImplementor(data).load()).isEqualTo(settings);
         assertThat(new JsonRouterSettingsRepositoryPortImplementor(data.resolve("empty")).load()).isEqualTo(RouterSettings.NONE);
+    }
+
+    @Test
+    void turnsTheSettingsPerStrategyTypeOfEarlierVersionsIntoOneStrategyPerType() throws IOException {
+        Files.writeString(data.resolve("router.json"), """
+                {"activeStrategy": "model-based", "strategies": {"model-based": {"default": "x"}, "passthrough": {}}}""");
+
+        RouterSettings settings = new JsonRouterSettingsRepositoryPortImplementor(data).load();
+
+        assertThat(settings.strategies()).extracting(strategy -> strategy.name().value() + " " + strategy.type() + " "
+                + strategy.settings()).containsExactlyInAnyOrder("model-based model-based {default=x}", "passthrough passthrough {}");
+        assertThat(settings.active()).hasValueSatisfying(active -> assertThat(active.type().value()).isEqualTo("model-based"));
     }
 
     @Test

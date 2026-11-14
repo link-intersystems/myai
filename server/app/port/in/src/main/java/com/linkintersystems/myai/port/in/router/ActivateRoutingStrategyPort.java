@@ -1,8 +1,10 @@
 package com.linkintersystems.myai.port.in.router;
 
-import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 
 public interface ActivateRoutingStrategyPort {
 
-    void activate(RoutingStrategyTypeId strategy);
+    void activate(RoutingStrategyId strategy);
+
+    void deactivate();
 }

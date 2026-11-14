@@ -3,8 +3,10 @@ package com.linkintersystems.myai.adapter.web;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
+import com.linkintersystems.myai.port.in.router.RemoveRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
@@ -77,9 +79,9 @@ public class WebAdapterConfiguration {
     }
 
     @Bean
-    RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, ActivateRoutingStrategyPort activation,
-            EditRoutingStrategyPort editing) {
-        return new RoutingPageController(strategies, activation, editing);
+    RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
+            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation) {
+        return new RoutingPageController(strategies, creation, editing, removal, activation);
     }
 
     @Bean

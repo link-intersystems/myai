@@ -1,11 +1,15 @@
 package com.linkintersystems.myai.adapter.file;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,9 +35,11 @@ public final class JsonRouterSettingsRepositoryPortImplementor implements Router
     }
 
     private StoredRouterSettings stored(RouterSettings settings) {
-        Map<String, Map<String, String>> strategies = new LinkedHashMap<>();
-        settings.strategySettings().forEach((id, values) -> strategies.put(id.value(), values));
-        return new StoredRouterSettings(settings.activeStrategy().map(RoutingStrategyTypeId::value).orElse(null), strategies);
+        List<StoredRoutingStrategy> strategies = settings.strategies().stream()
+                .map(strategy -> new StoredRoutingStrategy(strategy.id().value(), strategy.name().value(),
+                        strategy.type().value(), strategy.settings()))
+                .toList();
+        return new StoredRouterSettings(settings.activeStrategy().map(RoutingStrategyId::value).orElse(null), strategies, null);
     }
 
     private JsonFile<StoredRouterSettings> file() {
@@ -41,14 +47,36 @@ public final class JsonRouterSettingsRepositoryPortImplementor implements Router
         });
     }
 
-    record StoredRouterSettings(String activeStrategy, Map<String, Map<String, String>> strategies) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record StoredRouterSettings(String activeStrategy, List<StoredRoutingStrategy> routingStrategies,
+            Map<String, Map<String, String>> strategies) {
 
         RouterSettings toDomain() {
-            Map<RoutingStrategyTypeId, Map<String, String>> settings = new LinkedHashMap<>();
-            if (strategies != null) {
-                strategies.forEach((id, values) -> settings.put(new RoutingStrategyTypeId(id), values));
+            List<RoutingStrategyConfig> configs = routingStrategies == null ? typeSettings() : configured();
+            Optional<RoutingStrategyId> active = Optional.ofNullable(activeStrategy).map(RoutingStrategyId::new)
+                    .filter(id -> configs.stream().anyMatch(config -> config.id().equals(id)));
+            return new RouterSettings(active, configs);
+        }
+
+        private List<RoutingStrategyConfig> configured() {
+            return routingStrategies.stream().map(StoredRoutingStrategy::toDomain).toList();
+        }
+
+        private List<RoutingStrategyConfig> typeSettings() {
+            if (strategies == null) {
+                return List.of();
             }
-            return new RouterSettings(Optional.ofNullable(activeStrategy).map(RoutingStrategyTypeId::new), settings);
+            return strategies.entrySet().stream()
+                    .map(type -> new StoredRoutingStrategy(type.getKey(), type.getKey(), type.getKey(), type.getValue()).toDomain())
+                    .toList();
+        }
+    }
+
+    record StoredRoutingStrategy(String id, String name, String type, Map<String, String> settings) {
+
+        RoutingStrategyConfig toDomain() {
+            return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name),
+                    new RoutingStrategyTypeId(type), settings == null ? Map.of() : settings);
         }
     }
 }

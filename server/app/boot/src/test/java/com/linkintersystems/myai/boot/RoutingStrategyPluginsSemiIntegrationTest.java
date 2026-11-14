@@ -41,9 +41,13 @@ class RoutingStrategyPluginsSemiIntegrationTest {
         try (RunningMyai myai = running()) {
             assertThat(myai.get("/routing").body()).contains("Passthrough").contains("Model-based").contains("Payload-based");
 
-            assertThat(myai.get("/routing/passthrough").body()).contains("name=\"service\"");
-            assertThat(myai.get("/routing/model-based").body()).contains("name=\"route-0-name\"").contains("name=\"default-service\"");
-            assertThat(myai.get("/routing/payload-based").body()).contains("large_context").contains("Test without saving");
+            assertThat(myai.get(myai.routingStrategy("passthrough", "Direct")).body()).contains("name=\"service\"");
+            assertThat(myai.get(myai.routingStrategy("model-based", "By model")).body()).contains("name=\"route-0-name\"")
+                    .contains("name=\"default-service\"");
+            assertThat(myai.get(myai.routingStrategy("payload-based", "By content")).body()).contains("large_context")
+                    .contains("Test without saving");
+            assertThat(myai.get("/routing").body())
+                    .contains("data-confirm=\"Do you really want to remove the routing strategy By content?\"");
         }
     }
 
@@ -51,9 +55,10 @@ class RoutingStrategyPluginsSemiIntegrationTest {
     void routesByTheRequestedModelOnceConfigured() throws Exception {
         try (RunningMyai myai = running()) {
             String remote = addRemote(myai, "https://gpu.example");
-            assertThat(myai.post("/routing/model-based", Map.of("route-0-name", List.of("coding"), "route-0-service", List.of(remote),
-                    "route-0-model", List.of("qwen3-coder:30b"))).statusCode()).isEqualTo(302);
-            myai.post("/routing/active", Map.of("strategy", List.of("model-based")));
+            String strategy = myai.routingStrategy("model-based", "By model");
+            assertThat(myai.post(strategy, Map.of("strategy-name", List.of("By model"), "route-0-name", List.of("coding"),
+                    "route-0-service", List.of(remote), "route-0-model", List.of("qwen3-coder:30b"))).statusCode()).isEqualTo(302);
+            myai.post(strategy + "/activate", Map.of());
 
             send(myai, "POST", "/router/v1/messages", MESSAGE);
 
@@ -67,8 +72,12 @@ class RoutingStrategyPluginsSemiIntegrationTest {
     void passthroughForwardsModelListsUnchanged() throws Exception {
         try (RunningMyai myai = running()) {
             String remote = addRemote(myai, "https://strata.example");
-            myai.post("/routing/passthrough", Map.of("service", List.of(remote), "model", List.of("")));
-            myai.post("/routing/active", Map.of("strategy", List.of("passthrough")));
+            assertThat(myai.get("/services").body())
+                    .contains("data-confirm=\"Do you really want to remove the LLM service https://strata.example?\"");
+            assertThat(myai.get("/myai-assets/confirm.js").body()).contains("window.confirm");
+            String strategy = myai.routingStrategy("passthrough", "Direct");
+            myai.post(strategy, Map.of("strategy-name", List.of("Direct"), "service", List.of(remote), "model", List.of("")));
+            myai.post(strategy + "/activate", Map.of());
 
             send(myai, "GET", "/router/v1/models", "");
 
@@ -89,10 +98,13 @@ class RoutingStrategyPluginsSemiIntegrationTest {
             form.put("test", List.of("on"));
             form.put("test-prompt", List.of("fix a typo"));
 
-            String page = myai.post("/routing/payload-based", form).body();
+            String strategy = myai.routingStrategy("payload-based", "By content");
+            form.put("strategy-name", List.of("By content"));
+
+            String page = myai.post(strategy, form).body();
 
             assertThat(page).contains("Route: fast").contains("fast: 0.75").contains("confidence 0.75");
-            assertThat(myai.get("/routing/payload-based").body()).contains("large_context");
+            assertThat(myai.get(strategy).body()).contains("large_context");
         }
     }
 

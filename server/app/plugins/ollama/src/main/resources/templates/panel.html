@@ -33,7 +33,7 @@
                     </select>
                     <button>Create variant</button>
                 </form>
-                <form method="post" th:action="|${serviceId}/actions/delete|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>
+                <form method="post" th:action="|${serviceId}/actions/delete|" th:data-confirm="|Do you really want to delete the model ${m.name()}?|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>
             </td>
         </tr>
         </tbody>

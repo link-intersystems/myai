@@ -8,8 +8,10 @@ import com.linkintersystems.myai.adapter.translation.JacksonApiTranslationPortIm
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
+import com.linkintersystems.myai.application.router.CreateRoutingStrategyPortImplementor;
 import com.linkintersystems.myai.application.router.EditRoutingStrategyPortImplementor;
 import com.linkintersystems.myai.application.router.ListRoutingStrategiesPortImplementor;
+import com.linkintersystems.myai.application.router.RemoveRoutingStrategyPortImplementor;
 import com.linkintersystems.myai.application.router.RouteRequestPortImplementor;
 import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
@@ -19,8 +21,10 @@ import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.application.service.WebInterfaceFramingPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
+import com.linkintersystems.myai.port.in.router.RemoveRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
@@ -95,6 +99,17 @@ public class RouterConfiguration {
     ListRoutingStrategiesPort listRoutingStrategiesPort(RoutingStrategyTypes strategies,
             RouterSettingsRepositoryPort settings) {
         return new ListRoutingStrategiesPortImplementor(strategies, settings);
+    }
+
+    @Bean
+    CreateRoutingStrategyPort createRoutingStrategyPort(RoutingStrategyTypes strategies,
+            RouterSettingsRepositoryPort settings) {
+        return new CreateRoutingStrategyPortImplementor(strategies, settings);
+    }
+
+    @Bean
+    RemoveRoutingStrategyPort removeRoutingStrategyPort(RouterSettingsRepositoryPort settings) {
+        return new RemoveRoutingStrategyPortImplementor(settings);
     }
 
     @Bean

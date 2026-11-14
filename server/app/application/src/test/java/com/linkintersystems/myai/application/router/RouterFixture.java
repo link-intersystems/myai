@@ -15,6 +15,9 @@ import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
 import com.linkintersystems.myai.domain.plugin.PluginVersion;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
@@ -100,6 +103,18 @@ final class RouterFixture {
 
     ListRoutingStrategiesPortImplementor list() {
         return new ListRoutingStrategiesPortImplementor(strategyTypes, settings);
+    }
+
+    CreateRoutingStrategyPortImplementor creation() {
+        return new CreateRoutingStrategyPortImplementor(strategyTypes, settings);
+    }
+
+    RemoveRoutingStrategyPortImplementor removal() {
+        return new RemoveRoutingStrategyPortImplementor(settings);
+    }
+
+    RoutingStrategyId fakeStrategy(String name) {
+        return creation().create(new RoutingStrategyTypeId("fake-routing"), new RoutingStrategyName(name));
     }
 
     LlmServiceId managedService(String name, String token) {

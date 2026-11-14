@@ -79,7 +79,7 @@
             <td th:text="${u.hasApiToken()} ? 'yes' : 'no'">no</td>
             <td class="actions">
                 <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button>Approve</button></form>
-                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}"><button>Delete</button></form>
+                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}" th:data-confirm="|Do you really want to delete the user ${u.name()}?|"><button>Delete</button></form>
             </td>
         </tr>
         </tbody>

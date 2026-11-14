@@ -24,4 +24,9 @@ public final class RoutingStrategyTypes {
     Optional<ProvidedRoutingStrategyType> find(RoutingStrategyTypeId id) {
         return all().stream().filter(type -> type.id().equals(id)).findFirst();
     }
+
+    ProvidedRoutingStrategyType require(RoutingStrategyTypeId id) {
+        return find(Objects.requireNonNull(id, "id"))
+                .orElseThrow(() -> new IllegalArgumentException("No plugin provides the routing strategy type " + id));
+    }
 }

@@ -21,7 +21,8 @@
             </td>
             <td><span th:replace="~{service-state :: state(${s.status()})}"></span></td>
             <td>
-                <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}">
+                <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}"
+                      th:data-confirm="|Do you really want to remove the LLM service ${s.name().value()}?|">
                     <button type="submit">Remove</button>
                 </form>
             </td>

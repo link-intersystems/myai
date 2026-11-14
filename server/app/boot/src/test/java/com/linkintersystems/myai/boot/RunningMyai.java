@@ -113,6 +113,12 @@ final class RunningMyai implements AutoCloseable {
         return token.group(1);
     }
 
+    String routingStrategy(String type, String name) throws IOException, InterruptedException {
+        String location = post("/routing", Map.of("type", List.of(type), "name", List.of(name))).headers().firstValue("Location")
+                .orElseThrow(() -> new IllegalStateException("No routing strategy of type " + type + " was created"));
+        return location.substring(location.indexOf("/routing/"));
+    }
+
     <T> T bean(Class<T> type) {
         return context.getBean(type);
     }

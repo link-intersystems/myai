@@ -42,7 +42,7 @@ class RouterSemiIntegrationTest {
             HttpResponse<String> response = send(myai, "POST", "/router/v1/messages", MESSAGE);
 
             assertThat(response.statusCode()).isEqualTo(503);
-            assertThat(response.body()).startsWith("{\"type\":\"error\"").contains("No routing strategy is available");
+            assertThat(response.body()).startsWith("{\"type\":\"error\"").contains("No routing strategy is active");
             assertThat(myai.get("/routing").body()).contains("Greeting routing").contains("No routing strategy is active");
         }
     }
@@ -53,7 +53,8 @@ class RouterSemiIntegrationTest {
         try (RunningMyai myai = running()) {
             String service = add(myai);
             myai.post(service + "/start", Map.of());
-            assertThat(myai.post("/routing/active", Map.of("strategy", List.of("greeting-routing"))).statusCode()).isEqualTo(302);
+            assertThat(myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of()).statusCode())
+                    .isEqualTo(302);
 
             HttpResponse<String> response = send(myai, "POST", "/router/v1/messages?beta=true", MESSAGE);
 
@@ -70,7 +71,7 @@ class RouterSemiIntegrationTest {
     @Test
     void listsTheStrategysModelsInOpenAiFormat() throws Exception {
         try (RunningMyai myai = running()) {
-            myai.post("/routing/active", Map.of("strategy", List.of("greeting-routing")));
+            myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());
 
             assertThat(send(myai, "GET", "/router/v1/models", "").body())
                     .isEqualTo("{\"object\":\"list\",\"data\":[{\"id\":\"greeted\",\"object\":\"model\",\"owned_by\":\"myai\"}]}");
@@ -78,14 +79,27 @@ class RouterSemiIntegrationTest {
     }
 
     @Test
+    void rejectsRequestsAgainOnceTheActiveStrategyIsDeactivated() throws Exception {
+        try (RunningMyai myai = running()) {
+            myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());
+
+            assertThat(myai.post("/routing/deactivate", Map.of()).statusCode()).isEqualTo(302);
+
+            assertThat(send(myai, "GET", "/router/v1/models", "").statusCode()).isEqualTo(503);
+            assertThat(myai.get("/routing").body()).contains("No routing strategy is active");
+        }
+    }
+
+    @Test
     void rejectsEveryRequestOnceThePluginOfTheActiveStrategyIsDeleted() throws Exception {
         try (RunningMyai myai = running()) {
-            myai.post("/routing/active", Map.of("strategy", List.of("greeting-routing")));
+            myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());
         }
         Files.delete(root.resolve("plugins/greeting-1.0.jar"));
 
         try (RunningMyai myai = running()) {
             assertThat(send(myai, "POST", "/router/v1/chat/completions", MESSAGE).statusCode()).isEqualTo(503);
+            assertThat(myai.get("/routing").body()).contains("Greeting").contains("unknown type greeting-routing");
             assertThat(myai.get("/routing").body()).contains("has no plugin");
         }
     }

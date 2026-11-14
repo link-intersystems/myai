@@ -1,14 +1,16 @@
 package com.linkintersystems.myai.port.in.router;
 
-import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
-public record RoutingStrategiesView(List<RoutingStrategyView> strategies, Optional<RoutingStrategyTypeId> unavailableActive) {
+public record RoutingStrategiesView(List<RoutingStrategyView> strategies, List<RoutingStrategyTypeView> types) {
 
     public RoutingStrategiesView {
         strategies = List.copyOf(Objects.requireNonNull(strategies, "strategies"));
-        Objects.requireNonNull(unavailableActive, "unavailableActive");
+        types = List.copyOf(Objects.requireNonNull(types, "types"));
+    }
+
+    public boolean noneActive() {
+        return strategies.stream().noneMatch(RoutingStrategyView::active);
     }
 }

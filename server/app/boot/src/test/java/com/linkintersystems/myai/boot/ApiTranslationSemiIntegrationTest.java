@@ -40,8 +40,9 @@ class ApiTranslationSemiIntegrationTest {
                         + "data: [DONE]\n\n");
         try (RunningMyai myai = new RunningMyai(root, new ContainerRuntimePortMock(), new ServiceHttpPortMock(), forwarding)) {
             String strata = addRemote(myai, "https://strata.example");
-            myai.post("/routing/passthrough", Map.of("service", List.of(strata), "model", List.of("")));
-            myai.post("/routing/active", Map.of("strategy", List.of("passthrough")));
+            String strategy = myai.routingStrategy("passthrough", "Direct");
+            myai.post(strategy, Map.of("strategy-name", List.of("Direct"), "service", List.of(strata), "model", List.of("")));
+            myai.post(strategy + "/activate", Map.of());
 
             HttpResponse<String> response = send(myai, "{\"model\":\"claude-opus-5-5\",\"max_tokens\":100,\"stream\":true,"
                     + "\"system\":\"Be brief.\",\"messages\":[{\"role\":\"user\",\"content\":\"hello\"}]}");

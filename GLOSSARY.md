@@ -83,8 +83,8 @@ A model selection in which the user chooses one model from the model catalog of 
 ### Routing
 
 **Routing strategy**:
-The way the router chooses the LLM service and model for a request; exactly one is active at a time.
-_Avoid_: Router mode
+A named, configured way the router chooses the LLM service and model for a request, of one routing strategy type; there can be several, also of the same type, and at most one is active at a time. While none is active, the router rejects every request.
+_Avoid_: Router mode, router instance
 
 **Routing strategy type**:
 The kind of a routing strategy, such as payload-based routing, model-based routing or passthrough, contributed by a plugin.
@@ -124,7 +124,7 @@ The route used when no other route applies: the request cannot be classified, or
 _Avoid_: Fallback route
 
 **Router configuration**:
-The settings of the routing strategies and which one is active, taken together.
+The routing strategies with their settings and which one, if any, is active, taken together.
 _Avoid_: Router settings
 
 **Revision**:
