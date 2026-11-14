@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.application.plugin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 
 import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
@@ -9,6 +10,7 @@ import com.linkintersystems.myai.domain.plugin.PluginVersion;
 import com.linkintersystems.myai.port.in.plugin.PluginLoadReport;
 import com.linkintersystems.myai.port.out.plugin.BundledPluginsPortMock;
 import com.linkintersystems.myai.port.out.plugin.PluginArchive;
+import com.linkintersystems.myai.port.out.plugin.PluginArchiveDigest;
 import com.linkintersystems.myai.port.out.plugin.PluginClassLoadingPortMock;
 import com.linkintersystems.myai.port.out.plugin.PluginDirectoryPortMock;
 import com.linkintersystems.myai.port.out.plugin.UnreadablePluginArchive;
@@ -38,6 +40,26 @@ class LoadPluginsPortImplementorComponentTest {
     }
 
     @Test
+    void firstStartListsTheBundledPluginsForAutomaticUpdates() {
+        bundled.put(archive("bundled", "ollama", "1.0"));
+        bundled.put(archive("bundled", "strata", "1.0"));
+
+        loader.loadPlugins();
+
+        assertThat(directory.automaticUpdateEntries()).containsExactly("ollama", "strata");
+    }
+
+    @Test
+    void firstStartKeepsAnExistingAutomaticUpdateList() {
+        directory.putAutomaticUpdateEntry("+strata");
+        bundled.put(archive("bundled", "ollama", "1.0"));
+
+        loader.loadPlugins();
+
+        assertThat(directory.automaticUpdateEntries()).containsExactly("+strata");
+    }
+
+    @Test
     void laterStartDoesNotReinstallDeletedPlugins() {
         directory.initialize();
         bundled.put(archive("bundled", "ollama", "1.0"));
@@ -55,6 +77,22 @@ class LoadPluginsPortImplementorComponentTest {
         loader.loadPlugins();
 
         assertThat(directory.archives()).extracting(a -> a.descriptor().version()).containsExactly(new PluginVersion("1.1"));
+    }
+
+    @Test
+    void plainEntryUpdatesPresentPluginRebuiltWithTheSameVersion() {
+        directory.initialize();
+        directory.put(archive("plugins", "ollama", "1.0", "old build"));
+        directory.put(archive("plugins", "strata", "1.0", "same build"));
+        bundled.put(archive("bundled", "ollama", "1.0", "new build"));
+        bundled.put(archive("bundled", "strata", "1.0", "same build"));
+        directory.putAutomaticUpdateEntry("ollama");
+        directory.putAutomaticUpdateEntry("strata");
+
+        loader.loadPlugins();
+
+        assertThat(directory.archives()).extracting(a -> a.file().getParent().toString(), a -> a.digest().value())
+                .containsExactlyInAnyOrder(tuple("plugins", "same build"), tuple("bundled", "new build"));
     }
 
     @Test
@@ -85,7 +123,7 @@ class LoadPluginsPortImplementorComponentTest {
     @Test
     void rejectsPluginsBuiltAgainstAnIncompatibleApi() {
         directory.initialize();
-        directory.put(new PluginArchive(descriptor("future", "1.0", "1.3"), Path.of("plugins/future.jar")));
+        directory.put(new PluginArchive(descriptor("future", "1.0", "1.3"), Path.of("plugins/future.jar"), new PluginArchiveDigest("future")));
 
         PluginLoadReport report = loader.loadPlugins();
 
@@ -99,7 +137,7 @@ class LoadPluginsPortImplementorComponentTest {
         directory.initialize();
         PluginArchive broken = archive("plugins", "broken", "1.0");
         directory.put(archive("plugins", "ollama", "1.0"));
-        directory.put(new PluginArchive(descriptor("ollama", "1.1", "1.0"), Path.of("plugins/ollama-copy.jar")));
+        directory.put(new PluginArchive(descriptor("ollama", "1.1", "1.0"), Path.of("plugins/ollama-copy.jar"), new PluginArchiveDigest("copy")));
         directory.put(broken);
         directory.putUnreadable(new UnreadablePluginArchive(Path.of("plugins/garbage.jar"), "no manifest"));
         classLoading.failOn(broken);
@@ -112,7 +150,12 @@ class LoadPluginsPortImplementorComponentTest {
     }
 
     private PluginArchive archive(String directory, String id, String version) {
-        return new PluginArchive(descriptor(id, version, "1.0"), Path.of(directory, id + "-" + version + ".jar"));
+        return archive(directory, id, version, id + "-" + version);
+    }
+
+    private PluginArchive archive(String directory, String id, String version, String digest) {
+        return new PluginArchive(descriptor(id, version, "1.0"), Path.of(directory, id + "-" + version + ".jar"),
+                new PluginArchiveDigest(digest));
     }
 
     private PluginDescriptor descriptor(String id, String version, String apiVersion) {

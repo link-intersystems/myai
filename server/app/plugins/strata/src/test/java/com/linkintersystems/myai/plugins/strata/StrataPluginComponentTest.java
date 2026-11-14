@@ -107,7 +107,8 @@ class StrataPluginComponentTest {
         strata.settingsPage().render(config(settings, GPU0), page);
 
         assertThat(page.variables()).containsEntry("contextLengths",
-                List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144"));
+                List.of("32768", "65536", "98304", "131072", "163840", "196608", "229376", "262144",
+                        "327680", "393216", "458752", "524288"));
     }
 
     @Test

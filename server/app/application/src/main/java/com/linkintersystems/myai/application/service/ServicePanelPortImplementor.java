@@ -51,7 +51,9 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
             try {
                 return panel.panel().renderPanel(panel.config(), panel.connection(), panel.pageContext(renderer)).value();
             } catch (ServiceUnavailableException e) {
-                return "<p class=\"warning\">The service does not answer yet: " + escaped(e.getMessage()) + "</p>";
+                return "<p class=\"warning\">The service does not answer yet. See its <a href=\"" + escaped(id.value())
+                        + "#logs\">log</a> for what it is doing.<br><span class=\"muted\">" + escaped(e.getMessage())
+                        + "</span></p>";
             }
         });
     }
@@ -90,7 +92,7 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     }
 
     private String escaped(String text) {
-        return String.valueOf(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return String.valueOf(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
     private record RunningPanel(ServicePanel panel, LlmServiceConfig config, ServiceConnection connection,

@@ -111,7 +111,8 @@ class OllamaPluginComponentTest {
         assertThat(page.variables().get("loaded")).asInstanceOf(InstanceOfAssertFactories.LIST).singleElement()
                 .satisfies(model -> assertThat(((LoadedModel) model).gpuPercent()).isEqualTo(75));
         assertThat(page.variables()).containsEntry("serviceId", "s1")
-                .containsEntry("contextLengths", List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144"));
+                .containsEntry("contextLengths", List.of("32768", "65536", "98304", "131072", "163840", "196608", "229376", "262144",
+                        "327680", "393216", "458752", "524288"));
     }
 
     @Test

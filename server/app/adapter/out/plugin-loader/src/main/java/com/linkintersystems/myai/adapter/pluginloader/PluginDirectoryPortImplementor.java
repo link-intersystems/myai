@@ -54,6 +54,17 @@ public final class PluginDirectoryPortImplementor implements PluginDirectoryPort
     }
 
     @Override
+    public void createAutomaticUpdateEntries(List<String> entries) {
+        Path file = directory.resolve(AUTOMATIC_UPDATE_FILE);
+        write(() -> {
+            if (!Files.exists(file)) {
+                Files.createDirectories(directory);
+                Files.write(file, entries);
+            }
+        });
+    }
+
+    @Override
     public void install(PluginArchive bundled) {
         write(() -> copyIntoDirectory(bundled));
     }

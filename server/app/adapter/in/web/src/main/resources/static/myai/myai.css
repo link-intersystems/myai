@@ -54,7 +54,49 @@ dialog pre { padding: 8px; border: 1px solid var(--line); overflow-x: auto; }
 .bars.hot span { background: var(--warn); }
 .bars.power span { background: var(--power); }
 
-input[list] {
-    padding-right: 1.4em;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 0.4em center;
+.form-grid, .form-grid fieldset { display: grid; grid-template-columns: max-content auto 1fr; gap: 8px 12px; align-items: center; }
+.form-grid > div, .form-grid > div > div { display: contents; }
+.form-grid > *, .form-grid > div > div > *, .form-grid fieldset > * { grid-column: 1 / -1; margin: 0; }
+.form-grid fieldset { grid-template-columns: subgrid; }
+.form-grid p:has(> label:first-child) { display: grid; grid-template-columns: subgrid; }
+.form-grid p > label:first-child { display: contents; }
+.form-grid p > label:first-child:has(> input[type=checkbox]:first-child) { display: block; grid-column: 2 / -1; }
+.form-grid p > :not(:first-child) { grid-column: 3; justify-self: start; }
+.form-grid p > label:first-child > :is(input, select) { justify-self: start; }
+@media (max-width: 600px) {
+    .form-grid, .form-grid fieldset, .form-grid p:has(> label:first-child) { display: block; }
+    .form-grid p { margin: 0 0 8px; }
+    .form-grid p > label:first-child { display: block; }
+}
+
+button.suggest {
+    width: 1.9em;
+    padding: 0;
+    vertical-align: middle;
+}
+
+button.suggest::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    vertical-align: middle;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1 2h2v2H1zM5 2h8v2H5zM1 6h2v2H1zM5 6h8v2H5zM1 10h2v2H1zM5 10h8v2H5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.suggestions {
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}
+
+.suggestions:popover-open {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 4px;
 }

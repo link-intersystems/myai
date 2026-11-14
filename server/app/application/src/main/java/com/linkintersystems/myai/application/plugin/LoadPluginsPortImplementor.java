@@ -58,6 +58,9 @@ public final class LoadPluginsPortImplementor implements LoadPluginsPort {
 
     private void seed(List<PluginArchive> bundled) {
         bundled.forEach(pluginDirectory::install);
+        pluginDirectory.createAutomaticUpdateEntries(bundled.stream()
+                .map(archive -> archive.descriptor().id().value())
+                .toList());
         pluginDirectory.markInitialized();
     }
 

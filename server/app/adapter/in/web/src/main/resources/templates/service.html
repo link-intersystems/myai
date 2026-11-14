@@ -24,9 +24,9 @@
     </section>
     <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
     <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
-        <fieldset>
+        <fieldset class="form-grid">
             <legend>General</legend>
-            <label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label>
+            <p><label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label></p>
         </fieldset>
         <fieldset th:if="${service.status().isManaged()}">
             <legend>LLM devices</legend>
@@ -39,7 +39,7 @@
                 </label>
             </div>
         </fieldset>
-        <fieldset>
+        <fieldset class="form-grid">
             <legend>Settings</legend>
             <div th:utext="${service.settingsHtml()}"></div>
         </fieldset>

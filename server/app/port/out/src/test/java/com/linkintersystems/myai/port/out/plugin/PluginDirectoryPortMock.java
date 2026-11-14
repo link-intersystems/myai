@@ -31,6 +31,13 @@ public class PluginDirectoryPortMock implements PluginDirectoryPort {
     }
 
     @Override
+    public void createAutomaticUpdateEntries(List<String> entries) {
+        if (automaticUpdateEntries.isEmpty()) {
+            automaticUpdateEntries.addAll(entries);
+        }
+    }
+
+    @Override
     public void install(PluginArchive bundled) {
         archives.add(bundled);
     }

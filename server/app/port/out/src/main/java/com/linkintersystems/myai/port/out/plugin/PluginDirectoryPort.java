@@ -12,6 +12,8 @@ public interface PluginDirectoryPort {
 
     List<String> automaticUpdateEntries();
 
+    void createAutomaticUpdateEntries(List<String> entries);
+
     void install(PluginArchive bundled);
 
     void replace(PluginArchive installed, PluginArchive bundled);

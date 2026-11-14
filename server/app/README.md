@@ -9,7 +9,7 @@ Hexagonal layout per `.sandbox/config/claude/ARCHITECTURE.md`; Gradle project na
 ./gradlew :myai-boot:bootRun         # run locally on http://localhost:8080
 ```
 
-Configuration: `myai.plugins.directory` (default `plugins`), the plugin directory the user may mount and edit, and `myai.plugins.bundled-directory` (default `bundled-plugins`), the plugins shipped with the image, copied into the plugin directory on first start.
+Configuration: `myai.plugins.directory` (default `plugins`), the plugin directory the user may mount and edit, and `myai.plugins.bundled-directory` (default `bundled-plugins`), the plugins shipped with the image, copied into the plugin directory on first start together with a `.automatic-update` that lists them (one plugin id per line; `+id` also installs a missing one), so they are updated when the image brings a newer version or a rebuild of the same version (a different SHA-256); the user may edit or delete it.
 `myai.devices.sys-root` (default `/sys`) and `myai.devices.proc-root` (default `/proc`) are where LLM devices are discovered; `myai.devices.integrated-gpus` lists the PCI ids (`0xvvvv:0xdddd`) of integrated GPUs. `myai.devices.amdgpu-ids` (default `/usr/share/libdrm/amdgpu.ids`, package `libdrm-common`) and `myai.devices.pci-ids` (default `/usr/share/misc/pci.ids`, package `pci.ids`) are the GPU name databases; in `compose.yaml` they are read from the host's `/usr/share`. A GPU found in neither gets an info icon on the dashboard that explains how to install them.
 `myai.data-dir` (default `data`) holds what is edited in the UI: `llm-services.json` and, owner-only, `secrets/`.
 

@@ -25,8 +25,17 @@ final class PluginSynchronization {
     }
 
     private Optional<PluginInstallation> update(PluginArchive installed, PluginArchive bundled) {
-        boolean bundledIsNewer = bundled.descriptor().version().isNewerThan(installed.descriptor().version());
-        return bundledIsNewer ? Optional.of(new PluginInstallation.Replace(installed, bundled)) : Optional.empty();
+        return isNewer(bundled, installed) || isRebuilt(bundled, installed)
+                ? Optional.of(new PluginInstallation.Replace(installed, bundled)) : Optional.empty();
+    }
+
+    private boolean isNewer(PluginArchive bundled, PluginArchive installed) {
+        return bundled.descriptor().version().isNewerThan(installed.descriptor().version());
+    }
+
+    private boolean isRebuilt(PluginArchive bundled, PluginArchive installed) {
+        return bundled.descriptor().version().equals(installed.descriptor().version())
+                && !bundled.digest().equals(installed.digest());
     }
 
     private Optional<PluginInstallation> installIfAllowed(UpdateRule rule, PluginArchive bundled) {

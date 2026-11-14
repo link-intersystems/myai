@@ -34,10 +34,13 @@ class ServicePanelPortImplementorComponentTest {
     }
 
     @Test
-    void showsThatTheServiceDoesNotAnswerInsteadOfFailing() {
+    void pointsToTheLogWhenTheServiceDoesNotAnswerInsteadOfFailing() {
         fixture.lifecycle().start(ollama, ConflictResolution.ASK);
 
-        assertThat(panels.panel(ollama)).hasValueSatisfying(html -> assertThat(html).contains("does not answer"));
+        assertThat(panels.panel(ollama)).hasValueSatisfying(html -> assertThat(html)
+                .contains("does not answer yet")
+                .contains("<a href=\"" + ollama.value() + "#logs\">log</a>")
+                .contains("<span class=\"muted\">No response for GET"));
     }
 
     @Test

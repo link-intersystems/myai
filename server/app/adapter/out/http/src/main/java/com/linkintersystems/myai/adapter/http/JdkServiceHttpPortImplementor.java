@@ -7,10 +7,13 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
@@ -68,11 +71,20 @@ public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
         try (HttpClient client = client()) {
             return call.run(client);
         } catch (IOException e) {
-            throw new ServiceUnavailableException("Cannot reach " + uri + ": " + e.getMessage(), e);
+            throw new ServiceUnavailableException("Cannot reach " + uri + ": " + reason(e), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ServiceUnavailableException("Interrupted while calling " + uri, e);
         }
+    }
+
+    private String reason(IOException e) {
+        return switch (e) {
+            case ConnectException ignored -> "connection refused, the service is not listening yet";
+            case HttpConnectTimeoutException ignored -> "no connection within 5 seconds";
+            case HttpTimeoutException ignored -> "no answer in time";
+            default -> Optional.ofNullable(e.getMessage()).orElse(e.getClass().getSimpleName());
+        };
     }
 
     private interface HttpCall {

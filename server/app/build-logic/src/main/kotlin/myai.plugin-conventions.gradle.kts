@@ -29,4 +29,6 @@ tasks.named<Jar>("jar") {
             "META-INF/versions/*/module-info.class")
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

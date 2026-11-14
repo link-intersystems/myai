@@ -23,7 +23,8 @@ final class OllamaSettings {
 
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
     private static final Pattern KEEP_ALIVE_FORMAT = Pattern.compile("-1|0|\\d+[smh]");
-    static final List<String> CONTEXT_LENGTHS = List.of("4096", "8192", "16384", "32768", "65536", "131072", "262144");
+    static final List<String> CONTEXT_LENGTHS = List.of("32768", "65536", "98304", "131072", "163840", "196608", "229376", "262144",
+            "327680", "393216", "458752", "524288");
     private static final List<String> KV_CACHE_TYPES = List.of("f16", "q8_0", "q4_0");
 
     private final Settings settings;

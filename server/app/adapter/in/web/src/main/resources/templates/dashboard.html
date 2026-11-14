@@ -86,7 +86,8 @@ sudo apt-get install pci.ids libdrm-common</pre>
         const expanded = new Set();
         const deviceCards = () => dashboard.querySelectorAll('details[data-device]');
         const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
-        const editing = () => dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
+        const editing = () => document.querySelector('.suggestions:popover-open')
+            || dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
         const refresh = async () => {
             try {
                 const response = await fetch(dashboard.dataset.refresh, {cache: 'no-store'});
