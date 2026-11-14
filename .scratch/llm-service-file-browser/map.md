@@ -1,6 +1,7 @@
 # Container file browser
 
 Labels: wayfinder:map
+Status: resolved (destination reached 2026-11-14)
 
 ## Destination
 
@@ -28,12 +29,14 @@ Admins can browse the container files of any managed LLM service (running or sto
 - [What are the viewer's limits: tail size, text or binary, very large directories?](issues/05-viewer-limits.md): admin settings for preview size (default 256 KB) and entries shown (default 1 000, then "N more not shown"); text = no NUL and valid UTF-8.
 - [Build: browse and view container files through the archive call](issues/06-slice-browse-through-archive.md): built and green; split-view page, settings on `/users`, archive adapter verified against real Docker; download and exec follow.
 - [Build: download container files](issues/07-slice-download.md): built and green; streamed download endpoint with Download button, verified against real Docker.
+- [Build: list and tail through exec on running containers](issues/08-slice-exec-fast-path.md): built and green; exec `find`/`stat`/`tail` on running containers with archive fallback, checked with busybox and GNU tools.
 
 ## Not yet specified
 
-- Whether plugins should suggest interesting paths (e.g. Ollama's log directory) as shortcuts; a later, optional decision.
 
 ## Out of scope
+
+- Plugin-suggested shortcuts to interesting paths (e.g. Ollama's log directory): the destination is reached without them; a fresh effort if wanted (decided 2026-11-14).
 
 - Writing to container files (upload, edit, delete): the feature is read-only.
 - Downloading whole directories as an archive: size risk.
