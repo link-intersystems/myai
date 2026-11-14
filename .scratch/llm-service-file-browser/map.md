@@ -24,10 +24,10 @@ Admins can browse the container files of any managed LLM service (running or sto
 - [How can the core list a directory and read a file of a container through the Docker API?](issues/01-docker-mechanism-for-listing-and-reading.md): `GET …/archive` through docker-java's raw HTTP client (works stopped, streams files, stat via the header then abort); listing a directory costs its whole subtree; exec only on running containers; proxy needs `archive` in `-allowGET`.
 - [How do the file browser page and the file viewer look?](issues/03-file-browser-page-prototype.md): split view (variant B): compact list (name, size) on the left, sticky preview with download on the right, stacking on phones.
 - [How does the browser list a directory: archive with a budget, exec, or both?](issues/04-directory-listing-strategy.md): exec (`find`/`tail`, no shell) on running containers, archive with an admin-set budget (default 5 s / 1 GB) as fallback, partial listings marked incomplete; downloads unbudgeted.
+- [How do the ports and domain types for container files look?](issues/02-container-files-ports-and-domain.md): out `ContainerFilesPort` (adapter picks exec/archive); in `BrowseContainerFilesPort`, `DownloadContainerFilePort`, `ContainerFilesSettingsPort`; domain `domain/containerfile` (`ContainerPath`, `DirectoryListing`, `ReadBudget`, sealed `FilePreview`); failures as page states; admin-only in `AuthenticationFilter`.
 
 ## Not yet specified
 
-- Implementation slices (tracer bullets through port, adapter, page): graduate once the port design and the page look are settled.
 - Whether plugins should suggest interesting paths (e.g. Ollama's log directory) as shortcuts; a later, optional decision.
 
 ## Out of scope

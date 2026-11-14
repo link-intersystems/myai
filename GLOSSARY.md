@@ -34,6 +34,12 @@ _Avoid_: Dirty, pending
 The files inside the container of a managed LLM service, running or stopped, that an admin can browse, view and download, but not change.
 _Avoid_: Service files
 
+**Read budget**:
+The most time and data the myai app spends reading a directory or the end of a file in a container whose files it cannot read directly, such as a stopped one, before it shows what it has; an admin sets it.
+
+**Incomplete listing**:
+The entries of a directory in container files as far as the read budget allowed; entries may be missing anywhere in it.
+
 **External LLM service**:
 An LLM service that runs elsewhere and that the myai app only sends requests to; it has an address and credentials, but no lifecycle and no device assignment.
 _Avoid_: Remote server
