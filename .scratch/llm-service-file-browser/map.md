@@ -1,0 +1,34 @@
+# Container file browser
+
+Labels: wayfinder:map
+
+## Destination
+
+Admins can browse the container files of any managed LLM service (running or stopped) in myai, view text files and download any file, e.g. log files for debugging. The feature is built and merged, not just specified.
+
+## Notes
+
+- Domain: the myai app (`server/app/`), hexagonal; vocabulary in `GLOSSARY.md` (**Container files**). Plugins decide, the core acts (ADR 0002): this is a core feature for every managed LLM service, no plugin capability.
+- Execution is carried into this map: once the decision tickets are resolved, implementation tickets graduate from the fog and are worked here too (skills `tdd`, `implement`; repo conventions in `CLAUDE.md`, `.sandbox/config/claude/CODING_CONVENTIONS.md`, `TESTING.md`).
+- Settled while charting (2026-11-14):
+  - Read-only: browse, view, download. No upload, edit or delete.
+  - Admins only (`/users` rules), because it exposes everything in the container.
+  - Works on running and stopped containers; "no container" when none exists.
+  - UI: a "Files" link on the service page and in the dashboard card details opens `/services/{id}/files?path=/`, one directory per page with breadcrumbs (name, size, modified, type); a shortcut to the container's working directory.
+  - Viewer: text files inline, tail-first (last N KB, "show from the start" toggle; N decided later); every file, text or binary, can be downloaded.
+  - Admin switch "Allow browsing container files" on `/users`, on by default.
+- Every session: read `GLOSSARY.md`; call the `grilling` and `domain-modeling` skills for grilling tickets.
+
+## Decisions so far
+
+## Not yet specified
+
+- Limits and edge cases once the Docker mechanism is known: tail size, text vs binary detection, streaming large downloads without buffering them in the app, symlinks, unreadable paths, directories with very many entries.
+- Implementation slices (tracer bullets through port, adapter, page): graduate once the port design and the page look are settled.
+- Whether plugins should suggest interesting paths (e.g. Ollama's log directory) as shortcuts; a later, optional decision.
+
+## Out of scope
+
+- Writing to container files (upload, edit, delete): the feature is read-only.
+- Downloading whole directories as an archive: size risk.
+- Live follow (`tail -f`) of a file; the service page already streams the container's stdout log.

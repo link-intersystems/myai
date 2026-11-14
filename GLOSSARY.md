@@ -30,6 +30,10 @@ An LLM service that the myai app runs on the myai server and can start, restart 
 The state of a running managed LLM service whose saved settings differ from the settings it was started with; they take effect when the user restarts it.
 _Avoid_: Dirty, pending
 
+**Container files**:
+The files inside the container of a managed LLM service, running or stopped, that an admin can browse, view and download, but not change.
+_Avoid_: Service files
+
 **External LLM service**:
 An LLM service that runs elsewhere and that the myai app only sends requests to; it has an address and credentials, but no lifecycle and no device assignment.
 _Avoid_: Remote server
