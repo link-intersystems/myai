@@ -9,17 +9,16 @@
             <span th:text="${telemetry.lastSpeed()}"></span>
         </p>
         <p class="muted" th:text="|RAM ${#numbers.formatDecimal(telemetry.ramUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(telemetry.ramTotal() / 1073741824.0, 1, 1)} GB · ${telemetry.requests()} requests · ${telemetry.outputTokens()} output tokens|"></p>
-        <table th:unless="${telemetry.devices().isEmpty()}">
-            <thead><tr><th>GPU</th><th>VRAM</th><th>Load</th><th>Temp</th><th>Power</th></tr></thead>
-            <tbody>
-            <tr th:each="d : ${telemetry.devices()}">
-                <td th:text="${d.name()}"></td>
-                <td th:text="|${#numbers.formatDecimal(d.memoryUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(d.memoryTotal() / 1073741824.0, 1, 1)} GB|"></td>
-                <td th:text="|${d.utilization()}%|"></td>
-                <td th:text="|${#numbers.formatDecimal(d.temperature(), 1, 0)} °C|"></td>
-                <td th:text="|${#numbers.formatDecimal(d.power(), 1, 0)} W|"></td>
-            </tr>
-            </tbody>
-        </table>
+        <div class="telemetry-rows" th:unless="${telemetry.devices().isEmpty()}">
+            <div class="telemetry-row" th:each="d : ${telemetry.devices()}">
+                <span class="name" th:title="${d.name()}" th:text="${d.name()}">GPU</span>
+                <div class="readings">
+                    <span class="reading" title="Memory"><svg class="icon" role="img" aria-label="Memory" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg><span th:text="|${#numbers.formatDecimal(d.memoryUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(d.memoryTotal() / 1073741824.0, 1, 1)} GB|"></span></span>
+                    <span class="reading" title="Load"><svg class="icon" role="img" aria-label="Load" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span th:text="|${d.utilization()}%|"></span></span>
+                    <span class="reading" title="Temperature"><svg class="icon" role="img" aria-label="Temperature" viewBox="0 0 24 24"><path d="M10 14V4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/></svg><span th:text="|${#numbers.formatDecimal(d.temperature(), 1, 0)} °C|"></span></span>
+                    <span class="reading" title="Power"><svg class="icon" role="img" aria-label="Power" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span th:text="|${#numbers.formatDecimal(d.power(), 1, 0)} W|"></span></span>
+                </div>
+            </div>
+        </div>
     </div>
 </div>

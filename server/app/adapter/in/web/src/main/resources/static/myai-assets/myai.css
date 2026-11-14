@@ -23,10 +23,8 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .logs { max-height: 360px; overflow: auto; padding: 8px; border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 24px; }
 .card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
-.cards.devices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cards.devices { grid-template-columns: 1fr; gap: 6px; }
 .cards.services { grid-template-columns: 1fr; }
-@media (max-width: 900px) { .cards.devices { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .cards.devices { grid-template-columns: 1fr; } }
 .service-head { display: flex; align-items: baseline; gap: 8px; }
 .service-head h3.title { flex: 1; min-width: 0; }
 .service-head .details { font-size: 13px; white-space: nowrap; }
@@ -39,8 +37,6 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .badge.offline { color: var(--offline); background: var(--offline-bg); }
 .badge.external { color: var(--muted); }
 .card.service > p { margin: 0 0 8px; }
-.device-state { padding: 8px 0; border-top: 1px solid var(--line); }
-.device-state .readings { margin-top: 4px; }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
 .section-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .section-head h2 { margin-right: auto; }
@@ -49,7 +45,18 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .card.device summary::-webkit-details-marker { display: none; }
 .card.device summary h3::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); }
 .card.device[open] summary h3::before { content: "▾"; }
+.card.device { padding: 6px 12px; }
 .card.device .device-history { margin-top: 8px; }
+.card.device .device-info { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 24px; }
+.card.device h3 { flex: 1 1 320px; gap: 8px; font-size: 15px; }
+.card.device h3 .kind { flex: none; font-weight: 600; }
+.card.device h3 .address { flex: none; padding-left: 0; }
+.card.device .readings, .telemetry-row .readings { grid-template-columns: calc(18px + 14ch) calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch);
+    gap: 16px; font-variant-numeric: tabular-nums; }
+.telemetry-rows { display: grid; gap: 4px; margin: 8px 0; }
+.telemetry-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 24px; }
+.telemetry-row .name { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) { .card.device .readings, .telemetry-row .readings { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; } }
 .address { padding-left: 16px; color: var(--muted); font: 12px ui-monospace, monospace; }
 .device-info { display: grid; gap: 4px; }
 .card.device h3 { margin: 0; display: flex; align-items: center; min-width: 0; white-space: nowrap; }

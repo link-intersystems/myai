@@ -64,7 +64,9 @@ class StrataPluginSemiIntegrationTest {
             http.respond("GET", "http://c1:8080/v1/telemetry", 200, "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen\",\"context\":65536},"
                     + "\"devices\":[{\"name\":\"R9700\",\"mem_used\":32212254720,\"mem_total\":34359738368,\"util\":97,\"temp\":71,\"power\":280}]}");
 
-            assertThat(myai.get(service).body()).contains("State ready").contains("30.0 / 32.0 GB").contains("97%").contains("280 W");
+            assertThat(myai.get(service).body()).contains("State ready").contains("<div class=\"telemetry-row\">")
+                    .contains("<span class=\"name\" title=\"R9700\">R9700</span>").contains("title=\"Memory\"")
+                    .contains("30.0 / 32.0 GB").contains("97%").contains("71 °C").contains("280 W").doesNotContain("<th>VRAM</th>");
             assertThat(http.headers()).contains(Map.of("Authorization", "Bearer k3y"));
         }
     }

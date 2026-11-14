@@ -66,19 +66,6 @@ class DashboardComponentTest {
     }
 
     @Test
-    void showsTheAssignedDevicesOfEveryServiceWithTheirMetrics() {
-        discovery.put(cpu);
-        discovery.put(gpu);
-        metrics.put(new DeviceMetrics(gpu.id(), Optional.of(97), Optional.of(30L), Optional.of(32L), Optional.of(71.0), Optional.of(280.0)));
-
-        List<ServiceCard> services = dashboard.dashboard().services();
-
-        assertThat(services.getFirst().devices()).singleElement()
-                .satisfies(card -> assertThat(card.metrics()).hasValueSatisfying(measured -> assertThat(measured.loadPercent()).contains(97)));
-        assertThat(services.getLast().devices()).isEmpty();
-    }
-
-    @Test
     void showsEveryDeviceWithItsCurrentMetricsAndItsSampledHistory() {
         discovery.put(cpu);
         discovery.put(gpu);

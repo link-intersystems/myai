@@ -22,17 +22,16 @@
             <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
                 <summary class="device-info">
                     <h3>
+                        <span class="kind" th:unless="${d.kind() == d.name()}" th:text="${d.kind()}">GPU</span>
+                        <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
                         <span class="name" th:text="${d.name()}" th:title="${d.name()}">device</span>
                         <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"
                                 title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
                     </h3>
-                    <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
-                    <div class="readings">
-                        <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
-                        <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
-                    </div>
                     <div class="readings">
                         <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
+                        <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
+                        <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
                         <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
                     </div>
                 </summary>
@@ -68,26 +67,10 @@
                         <input type="hidden" name="from" value="dashboard"><button type="submit">Stop</button>
                     </form>
                     <a class="details" th:if="${c.service().webInterface()}" th:href="|${sid}/web/|" target="_blank" rel="noopener">open web UI</a>
-                    <a href="#" class="details" th:data-dialog="|devices-${sid}|">details</a>
+                    <a class="details" th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}" th:href="|${sid}/files|">files</a>
                 </div>
                 <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
                 <div class="panel" th:if="${c.panel().isPresent()}" th:utext="${c.panel().get()}"></div>
-                <dialog class="service-devices" th:id="|devices-${sid}|">
-                    <h3 th:text="|${c.service().name().value()}: LLM devices|">LLM devices</h3>
-                    <p class="muted" th:if="${c.devices().isEmpty()}">No LLM devices assigned.</p>
-                    <div class="device-state" th:each="d : ${c.devices()}">
-                        <strong th:text="${d.name()}">device</strong>
-                        <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
-                        <div class="readings">
-                            <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
-                            <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
-                            <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
-                            <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
-                        </div>
-                    </div>
-                    <p th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}"><a th:href="|${sid}/files|">Files</a> <span class="muted">browse the files in its container</span></p>
-                    <form method="dialog"><button>Close</button></form>
-                </dialog>
             </section>
         </div>
     </div>

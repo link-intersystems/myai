@@ -71,8 +71,8 @@ class DashboardSemiIntegrationTest {
             assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
                     .contains("<span><span class=\"badge online\">online</span></span>")
                     .contains("action=\"" + id + "/stop\"")
-                    .contains("<a href=\"#\" class=\"details\" data-dialog=\"devices-" + id + "\">details</a>")
-                    .contains("<dialog class=\"service-devices\" id=\"devices-" + id + "\">");
+                    .contains("<a class=\"details\" href=\"" + id + "/files\">files</a>")
+                    .doesNotContain("data-dialog=\"devices-");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(cards.body()).startsWith("<div class=\"dashboard-cards\">").doesNotContain("<html");
