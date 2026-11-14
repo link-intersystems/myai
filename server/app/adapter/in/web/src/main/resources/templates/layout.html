@@ -12,7 +12,7 @@
 </head>
 <body>
 <header th:fragment="header">
-    <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="" width="28" height="28">myai</a></h1>
+    <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="" width="36" height="36">myai</a></h1>
     <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a> · <a th:href="@{/services}">LLM services</a> · <a th:href="@{/routing}">Routing</a><th:block th:if="${currentUser.admin()}"> · <a th:href="@{/users}">Users</a></th:block></nav>
     <form class="user" method="post" th:if="${currentUser}" th:action="@{/logout}">
         <a th:href="@{/account}" th:text="${currentUser.name()}">user</a>
