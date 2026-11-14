@@ -7,6 +7,7 @@ import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
 import com.linkintersystems.myai.port.in.service.LlmServiceStatus;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,11 +17,14 @@ final class LlmServiceStatuses {
     private final LlmServiceTypes types;
     private final LlmServiceConfigs configs;
     private final RouterClients routerClients;
+    private final ServiceReadinessPort readiness;
 
-    LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs, RouterClients routerClients) {
+    LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs, RouterClients routerClients,
+            ServiceReadinessPort readiness) {
         this.types = Objects.requireNonNull(types, "types");
         this.configs = Objects.requireNonNull(configs, "configs");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
+        this.readiness = Objects.requireNonNull(readiness, "readiness");
     }
 
     LlmServiceStatus statusOf(LlmService service, Optional<ManagedContainer> container, List<LlmDevice> found) {
@@ -29,8 +33,12 @@ final class LlmServiceStatuses {
             return new LlmServiceStatus(LlmServiceState.NOT_MANAGED, false);
         }
         boolean running = container.filter(ManagedContainer::isRunning).isPresent();
-        return new LlmServiceStatus(running ? LlmServiceState.RUNNING : LlmServiceState.STOPPED,
+        return new LlmServiceStatus(running ? runningState(container.get()) : LlmServiceState.STOPPED,
                 running && type.isPresent() && isOutdated(container.get(), service, type.get(), found));
+    }
+
+    private LlmServiceState runningState(ManagedContainer container) {
+        return readiness.answers(container.address()) ? LlmServiceState.RUNNING : LlmServiceState.STARTING;
     }
 
     String fingerprintOf(LlmService service, ManagedLlmServiceType type, List<LlmDevice> found) {

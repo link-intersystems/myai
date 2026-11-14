@@ -6,6 +6,7 @@ import com.linkintersystems.myai.adapter.file.JsonLlmServiceBindingSettingsPortI
 import com.linkintersystems.myai.adapter.file.JsonLlmServiceRepositoryPortImplementor;
 import com.linkintersystems.myai.adapter.file.JsonLlmServiceRunStatePortImplementor;
 import com.linkintersystems.myai.adapter.http.JdkServiceHttpPortImplementor;
+import com.linkintersystems.myai.adapter.http.JdkServiceReadinessPortImplementor;
 import com.linkintersystems.myai.adapter.file.JsonSecretStorePortImplementor;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.service.AuthenticateServicePortImplementor;
@@ -35,6 +36,7 @@ import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
@@ -99,8 +101,10 @@ public class ServiceConfiguration {
 
     @Bean
     ListLlmServicesPort listLlmServicesPort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients) {
-        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients);
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients,
+            ServiceReadinessPort readiness) {
+        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients,
+                readiness);
     }
 
     @Bean
@@ -112,14 +116,21 @@ public class ServiceConfiguration {
     @Bean
     EditLlmServicePort editLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime, RouterClients routerClients) {
-        return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime, routerClients);
+            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness) {
+        return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime, routerClients,
+                readiness);
     }
 
     @Bean
     RemoveLlmServicePort removeLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             ContainerRuntimePort runtime, LlmServiceRunStatePort runState) {
         return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ServiceReadinessPort.class)
+    ServiceReadinessPort serviceReadinessPort() {
+        return new JdkServiceReadinessPortImplementor(Duration.ofSeconds(1));
     }
 
     @Bean

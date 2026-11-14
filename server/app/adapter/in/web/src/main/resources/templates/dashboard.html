@@ -58,7 +58,15 @@
             <section class="card service" th:each="c : ${services}" th:with="sid=${c.service().id().value()}">
                 <div class="service-head">
                     <h3 class="title" th:title="${c.service().name().value()}"><a th:href="@{/services/{id}(id=${sid})}" th:text="${c.service().name().value()}">service</a>
-                        <span class="muted">(<span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span>, <span th:replace="~{service-state :: state(${c.service().status()})}"></span>)</span></h3>
+                        <span class="muted">(<span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span>)</span>
+                        <span th:replace="~{service-state :: badge(${c.service().status()})}"></span>
+                        <span class="warning" th:if="${c.service().status().restartRequired()}">restart required</span></h3>
+                    <form method="post" class="service-action" th:if="${c.service().status().isManaged() and !c.service().status().isRunning()}" th:action="|${sid}/start|">
+                        <input type="hidden" name="from" value="dashboard"><button type="submit">Start</button>
+                    </form>
+                    <form method="post" class="service-action" th:if="${c.service().status().isRunning()}" th:action="|${sid}/stop|">
+                        <input type="hidden" name="from" value="dashboard"><button type="submit">Stop</button>
+                    </form>
                     <a class="details" th:if="${c.service().webInterface()}" th:href="|${sid}/web/|" target="_blank" rel="noopener">open web UI</a>
                     <a href="#" class="details" th:data-dialog="|devices-${sid}|">details</a>
                 </div>

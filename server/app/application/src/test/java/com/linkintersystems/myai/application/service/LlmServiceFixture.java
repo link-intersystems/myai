@@ -18,6 +18,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPortMock;
@@ -41,6 +42,7 @@ final class LlmServiceFixture {
     final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
     final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
+    final ServiceReadinessPortMock readiness = new ServiceReadinessPortMock();
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
     final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
@@ -78,11 +80,12 @@ final class LlmServiceFixture {
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients);
+                runtime, routerClients, readiness);
     }
 
     ListLlmServicesPortImplementor list() {
-        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients);
+        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients,
+                readiness);
     }
 
     RemoveLlmServicePortImplementor remove() {

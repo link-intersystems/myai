@@ -21,6 +21,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceEditor;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -41,10 +42,11 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final TemplateRenderingPort renderer;
     private final ContainerRuntimePort runtime;
     private final RouterClients routerClients;
+    private final ServiceReadinessPort readiness;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime, RouterClients routerClients) {
+            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
@@ -52,6 +54,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
+        this.readiness = Objects.requireNonNull(readiness, "readiness");
     }
 
     @Override
@@ -110,7 +113,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
-        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients);
+        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients,
+                readiness);
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.port.in.dashboard.SampleDeviceMetricsPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
 import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,7 +59,7 @@ class DashboardSemiIntegrationTest {
 
             assertThat(page).contains("<base href=\"/services/\">").contains("AMD Radeon AI PRO R9700").contains("97%")
                     .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("style=\"height: 97%\"")
-                    .contains("Ollama GPU").contains("running").contains("qwen3:8b")
+                    .contains("Ollama GPU").contains("qwen3:8b")
                     .doesNotContain("data-dialog=\"gpu-name-help\"");
             assertThat(page).contains("<details class=\"card device\" data-device=\"0000:03:00.0\">")
                     .contains("<summary class=\"device-info\">").contains("data-cards=\"expand\"").contains("data-cards=\"collapse\"").contains("<span class=\"address\" title=\"PCI address\">0000:03:00.0</span>")
@@ -66,12 +68,35 @@ class DashboardSemiIntegrationTest {
                     .contains("style=\"height: 93%\"")
                     .contains("aria-label=\"Load\"");
             String id = service.substring("/services/".length());
-            assertThat(page).contains("(<span>Ollama (ROCm)</span>, <span><span><span class=\"running\">running</span></span></span>)</span></h3>")
+            assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
+                    .contains("<span><span class=\"badge online\">online</span></span>")
+                    .contains("action=\"" + id + "/stop\"")
                     .contains("<a href=\"#\" class=\"details\" data-dialog=\"devices-" + id + "\">details</a>")
                     .contains("<dialog class=\"service-devices\" id=\"devices-" + id + "\">");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");
             assertThat(cards.body()).startsWith("<div class=\"dashboard-cards\">").doesNotContain("<html");
+        }
+    }
+
+    @Test
+    void startsAndStopsAServiceAndShowsWhetherItIsOnlineStartingOrOffline() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));
+            String location = created.headers().firstValue("Location").orElseThrow();
+            String id = location.substring(location.indexOf("/services/") + "/services/".length());
+            assertThat(myai.get("/").body()).contains("class=\"badge offline\">offline</span>").contains("action=\"" + id + "/start\"");
+
+            HttpResponse<String> started = myai.post("/services/" + id + "/start", Map.of("from", List.of("dashboard")));
+            assertThat(started.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/"));
+            myai.bean(ServiceReadinessPortMock.class).silence(URI.create("http://c1:11434"));
+            assertThat(myai.get("/").body()).contains("class=\"badge starting\">starting</span>").contains("action=\"" + id + "/stop\"");
+            myai.bean(ServiceReadinessPortMock.class).wakeUp(URI.create("http://c1:11434"));
+            assertThat(myai.get("/").body()).contains("class=\"badge online\">online</span>");
+
+            HttpResponse<String> stopped = myai.post("/services/" + id + "/stop", Map.of("from", List.of("dashboard")));
+            assertThat(stopped.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/"));
+            assertThat(myai.get("/").body()).contains("class=\"badge offline\">offline</span>");
         }
     }
 

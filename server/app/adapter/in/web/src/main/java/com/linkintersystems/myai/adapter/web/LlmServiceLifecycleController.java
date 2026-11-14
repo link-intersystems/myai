@@ -18,6 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Controller
 public final class LlmServiceLifecycleController {
 
+    private static final String FROM_DASHBOARD = "dashboard";
+
     private final LlmServiceLifecyclePort lifecycle;
     private final EditLlmServicePort edit;
 
@@ -28,13 +30,13 @@ public final class LlmServiceLifecycleController {
 
     @PostMapping("/services/{id}/start")
     public String start(@PathVariable String id, @RequestParam(defaultValue = "ASK") ConflictResolution resolution,
-            Model model) {
+            @RequestParam(defaultValue = "") String from, Model model) {
         LlmServiceId serviceId = new LlmServiceId(id);
         try {
             StartOutcome outcome = lifecycle.start(serviceId, resolution);
             return switch (outcome) {
-                case StartOutcome.Started started -> "redirect:/services/" + id;
-                case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict, model);
+                case StartOutcome.Started started -> redirectBack(id, from);
+                case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict, from, model);
             };
         } catch (LlmServiceCannotStartException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
@@ -42,9 +44,9 @@ public final class LlmServiceLifecycleController {
     }
 
     @PostMapping("/services/{id}/stop")
-    public String stop(@PathVariable String id) {
+    public String stop(@PathVariable String id, @RequestParam(defaultValue = "") String from) {
         lifecycle.stop(new LlmServiceId(id));
-        return "redirect:/services/" + id;
+        return redirectBack(id, from);
     }
 
     @PostMapping("/services/{id}/restart")
@@ -57,9 +59,18 @@ public final class LlmServiceLifecycleController {
         }
     }
 
-    private String conflictPage(LlmServiceId id, StartOutcome.DeviceConflict conflict, Model model) {
+    private String conflictPage(LlmServiceId id, StartOutcome.DeviceConflict conflict, String from, Model model) {
         model.addAttribute("service", edit.editor(id));
         model.addAttribute("running", conflict.running());
+        model.addAttribute("fromDashboard", isDashboard(from));
         return "service-conflict";
+    }
+
+    private String redirectBack(String id, String from) {
+        return isDashboard(from) ? "redirect:/" : "redirect:/services/" + id;
+    }
+
+    private boolean isDashboard(String from) {
+        return FROM_DASHBOARD.equals(from);
     }
 }

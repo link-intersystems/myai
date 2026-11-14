@@ -26,6 +26,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.router.ApiTranslationPortMock;
@@ -105,7 +106,7 @@ final class RouterFixture {
         LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
         new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients)
+                runtime, routerClients, new ServiceReadinessPortMock())
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
                         Map.of("context", List.of("4096"), "token", List.of(token))));
         return id;

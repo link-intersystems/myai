@@ -100,6 +100,19 @@ class LlmServiceLifecyclePortImplementorComponentTest {
     }
 
     @Test
+    void showsARunningServiceAsStartingUntilItAnswers() {
+        lifecycle.start(ollama, ConflictResolution.ASK);
+        ManagedContainer container = fixture.runtime.containerOf(ollama).orElseThrow();
+        fixture.readiness.silence(container.address());
+
+        assertThat(status(ollama)).isEqualTo(LlmServiceState.STARTING);
+        assertThat(fixture.edit().editor(ollama).status().isRunning()).isTrue();
+
+        fixture.readiness.wakeUp(container.address());
+        assertThat(status(ollama)).isEqualTo(LlmServiceState.RUNNING);
+    }
+
+    @Test
     void remembersWhichServicesTheUserStartedAndStopped() {
         LlmServiceId strata = fixture.createService("Strata");
 

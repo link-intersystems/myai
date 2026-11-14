@@ -9,7 +9,7 @@ public record LlmServiceStatus(LlmServiceState state, boolean restartRequired) {
     }
 
     public boolean isRunning() {
-        return state == LlmServiceState.RUNNING;
+        return state == LlmServiceState.RUNNING || state == LlmServiceState.STARTING;
     }
 
     public boolean isManaged() {

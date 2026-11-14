@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<span th:fragment="state(status)"><span th:switch="${status.state().name()}"><span th:case="'RUNNING'" class="running">running</span><span th:case="'STOPPED'" class="muted">stopped</span><span th:case="*" class="muted">not run by myai</span></span><span class="warning" th:if="${status.restartRequired()}">, restart required</span></span>
+<span th:fragment="state(status)"><span th:switch="${status.state().name()}"><span th:case="'RUNNING'" class="running">running</span><span th:case="'STARTING'" class="starting">starting</span><span th:case="'STOPPED'" class="muted">stopped</span><span th:case="*" class="muted">not run by myai</span></span><span class="warning" th:if="${status.restartRequired()}">, restart required</span></span>
+<span th:fragment="badge(status)" th:switch="${status.state().name()}"><span th:case="'RUNNING'" class="badge online">online</span><span th:case="'STARTING'" class="badge starting">starting</span><span th:case="'STOPPED'" class="badge offline">offline</span><span th:case="*" class="badge external">not run by myai</span></span>
 </body>
 </html>

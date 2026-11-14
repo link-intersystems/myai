@@ -7,6 +7,7 @@ import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.util.Comparator;
@@ -21,17 +22,19 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
     private final SecretStorePort secrets;
     private final ContainerRuntimePort runtime;
     private final RouterClients routerClients;
+    private final ServiceReadinessPort readiness;
     private final ServiceEndpoints endpoints;
 
     public ListLlmServicesPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
-            RouterClients routerClients) {
+            RouterClients routerClients, ServiceReadinessPort readiness) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
+        this.readiness = Objects.requireNonNull(readiness, "readiness");
         this.endpoints = new ServiceEndpoints(repository, types, devices, secrets, runtime);
     }
 
@@ -46,7 +49,8 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
     }
 
     private LlmServiceSummary summary(LlmService service, List<LlmDevice> found, List<ManagedContainer> containers) {
-        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients);
+        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients,
+                readiness);
         return new LlmServiceSummary(service.id(), service.name(), service.type(),
                 types.find(service.type()).map(type -> type.type().displayName()),
                 service.devices(),
