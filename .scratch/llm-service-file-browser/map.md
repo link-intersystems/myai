@@ -16,17 +16,17 @@ Admins can browse the container files of any managed LLM service (running or sto
   - Works on running and stopped containers; "no container" when none exists.
   - UI: a "Files" link on the service page and in the dashboard card details opens `/services/{id}/files?path=/`, one directory per page with breadcrumbs (layout: see the page-look decision); a shortcut to the container's working directory.
   - Viewer: text files inline, tail-first (last N KB, "show from the start" toggle; N decided later); every file, text or binary, can be downloaded.
-  - Admin switch "Allow browsing container files" on `/users`, on by default.
+  - Admin switch "Allow browsing container files" on `/users`, on by default (fieldset "Container files", which also holds the listing budget).
 - Every session: read `GLOSSARY.md`; call the `grilling` and `domain-modeling` skills for grilling tickets.
 
 ## Decisions so far
 
 - [How can the core list a directory and read a file of a container through the Docker API?](issues/01-docker-mechanism-for-listing-and-reading.md): `GET …/archive` through docker-java's raw HTTP client (works stopped, streams files, stat via the header then abort); listing a directory costs its whole subtree; exec only on running containers; proxy needs `archive` in `-allowGET`.
 - [How do the file browser page and the file viewer look?](issues/03-file-browser-page-prototype.md): split view (variant B): compact list (name, size) on the left, sticky preview with download on the right, stacking on phones.
+- [How does the browser list a directory: archive with a budget, exec, or both?](issues/04-directory-listing-strategy.md): exec (`find`/`tail`, no shell) on running containers, archive with an admin-set budget (default 5 s / 1 GB) as fallback, partial listings marked incomplete; downloads unbudgeted.
 
 ## Not yet specified
 
-- Limits and edge cases (after the listing strategy): tail size, text vs binary detection, streaming large downloads without buffering them in the app, symlinks, unreadable paths, directories with very many entries.
 - Implementation slices (tracer bullets through port, adapter, page): graduate once the port design and the page look are settled.
 - Whether plugins should suggest interesting paths (e.g. Ollama's log directory) as shortcuts; a later, optional decision.
 
