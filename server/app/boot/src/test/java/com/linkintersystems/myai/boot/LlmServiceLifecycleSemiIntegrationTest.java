@@ -84,6 +84,22 @@ class LlmServiceLifecycleSemiIntegrationTest {
     }
 
     @Test
+    void safeStartDoesNotStartTheServicesThatRanBefore() throws Exception {
+        String service;
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            service = add(myai, "Hello", "Hello");
+            myai.post(service + "/start", Map.of());
+        }
+
+        try (RunningMyai myai = new RunningMyai(root, containers, List.of("myai.safe-start=true"))) {
+            assertThat(myai.get(service).body()).contains("stopped");
+        }
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            assertThat(myai.get(service).body()).contains("running");
+        }
+    }
+
+    @Test
     void leavesTheServicesAloneWhenAnAdminUnbindsThemFromMyai() throws Exception {
         String service;
         try (RunningMyai myai = new RunningMyai(root, containers)) {

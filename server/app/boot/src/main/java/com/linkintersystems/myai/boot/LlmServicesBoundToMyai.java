@@ -12,15 +12,21 @@ final class LlmServicesBoundToMyai implements SmartLifecycle {
     private static final Logger LOG = LoggerFactory.getLogger(LlmServicesBoundToMyai.class);
 
     private final LlmServiceSuspensionPort suspension;
+    private final boolean safeStart;
     private volatile boolean running;
 
-    LlmServicesBoundToMyai(LlmServiceSuspensionPort suspension) {
+    LlmServicesBoundToMyai(LlmServiceSuspensionPort suspension, boolean safeStart) {
         this.suspension = Objects.requireNonNull(suspension, "suspension");
+        this.safeStart = safeStart;
     }
 
     @Override
     public void start() {
         running = true;
+        if (safeStart) {
+            LOG.warn("Safe start (myai.safe-start): the LLM services that ran before are not started");
+            return;
+        }
         log("Started", "start", suspension.resume());
     }
 

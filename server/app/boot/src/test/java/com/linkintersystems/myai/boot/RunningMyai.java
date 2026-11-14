@@ -42,7 +42,17 @@ final class RunningMyai implements AutoCloseable {
     }
 
     RunningMyai(Path root, ContainerRuntimePortMock containers, ServiceHttpPortMock http, ForwardingPortMock forwarding) {
+        this(root, containers, http, forwarding, List.of());
+    }
+
+    RunningMyai(Path root, ContainerRuntimePortMock containers, List<String> properties) {
+        this(root, containers, new ServiceHttpPortMock(), new ForwardingPortMock(), properties);
+    }
+
+    private RunningMyai(Path root, ContainerRuntimePortMock containers, ServiceHttpPortMock http,
+            ForwardingPortMock forwarding, List<String> properties) {
         Objects.requireNonNull(root, "root");
+        Objects.requireNonNull(properties, "properties");
         Objects.requireNonNull(forwarding, "forwarding");
         Objects.requireNonNull(containers, "containers");
         Objects.requireNonNull(http, "http");
@@ -62,6 +72,7 @@ final class RunningMyai implements AutoCloseable {
                         "myai.devices.proc-root=" + root.resolve("proc"),
                         "myai.devices.amdgpu-ids=" + root.resolve("share/libdrm/amdgpu.ids"),
                         "myai.devices.pci-ids=" + root.resolve("share/misc/pci.ids"))
+                .properties(properties.toArray(String[]::new))
                 .run();
         try {
             logIn("admin", initialAdminPassword());

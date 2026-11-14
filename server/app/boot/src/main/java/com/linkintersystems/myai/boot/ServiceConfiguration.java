@@ -156,8 +156,8 @@ public class ServiceConfiguration {
     }
 
     @Bean
-    LlmServicesBoundToMyai llmServicesBoundToMyai(LlmServiceSuspensionPort suspension) {
-        return new LlmServicesBoundToMyai(suspension);
+    LlmServicesBoundToMyai llmServicesBoundToMyai(LlmServiceSuspensionPort suspension, ServiceProperties properties) {
+        return new LlmServicesBoundToMyai(suspension, properties.safeStart());
     }
 
     @Bean

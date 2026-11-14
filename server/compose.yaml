@@ -26,6 +26,8 @@ services:
       MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
       # nginx strips /myai and sends X-Forwarded-Prefix, so the app's links get the prefix.
       SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # true: myai does not start the LLM services that ran before (MYAI_SAFE_START=true docker compose up -d).
+      MYAI_SAFE_START: ${MYAI_SAFE_START:-false}
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
     volumes:
