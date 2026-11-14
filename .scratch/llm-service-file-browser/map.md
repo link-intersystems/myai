@@ -21,9 +21,11 @@ Admins can browse the container files of any managed LLM service (running or sto
 
 ## Decisions so far
 
+- [How can the core list a directory and read a file of a container through the Docker API?](issues/01-docker-mechanism-for-listing-and-reading.md): `GET …/archive` through docker-java's raw HTTP client (works stopped, streams files, stat via the header then abort); listing a directory costs its whole subtree; exec only on running containers; proxy needs `archive` in `-allowGET`.
+
 ## Not yet specified
 
-- Limits and edge cases once the Docker mechanism is known: tail size, text vs binary detection, streaming large downloads without buffering them in the app, symlinks, unreadable paths, directories with very many entries.
+- Limits and edge cases (after the listing strategy): tail size, text vs binary detection, streaming large downloads without buffering them in the app, symlinks, unreadable paths, directories with very many entries.
 - Implementation slices (tracer bullets through port, adapter, page): graduate once the port design and the page look are settled.
 - Whether plugins should suggest interesting paths (e.g. Ollama's log directory) as shortcuts; a later, optional decision.
 
