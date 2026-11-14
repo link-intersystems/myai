@@ -48,7 +48,7 @@ class DownloadContainerFilePortImplementorComponentTest {
 
     @Test
     void streamsTheFileWithItsNameAndSizeIntoTheSink() {
-        ManagedContainer container = runtime.create(strata, "f1", new ContainerSpec.Builder("strata:1", 8000).build());
+        ManagedContainer container = runtime.create(strata, List.of(), "f1", new ContainerSpec.Builder("strata:1", 8000).build());
         files.putFile(container.containerId(), LOG, "model loaded\n".getBytes(StandardCharsets.UTF_8));
 
         download.download(strata, LOG, this::sink);
@@ -61,7 +61,7 @@ class DownloadContainerFilePortImplementorComponentTest {
     void reportsAMissingFileOrContainer() {
         assertThatThrownBy(() -> download.download(strata, LOG, this::sink)).isInstanceOf(ContainerFileNotFoundException.class);
 
-        runtime.create(strata, "f1", new ContainerSpec.Builder("strata:1", 8000).build());
+        runtime.create(strata, List.of(), "f1", new ContainerSpec.Builder("strata:1", 8000).build());
 
         assertThatThrownBy(() -> download.download(strata, LOG, this::sink)).isInstanceOf(ContainerFileNotFoundException.class);
         assertThat(opened).isEmpty();

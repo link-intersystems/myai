@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.port.out.container;
 
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import java.util.List;
@@ -9,7 +10,7 @@ public interface ContainerRuntimePort {
 
     List<ManagedContainer> containers();
 
-    ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec);
+    ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames, String fingerprint, ContainerSpec spec);
 
     void start(ManagedContainer container);
 

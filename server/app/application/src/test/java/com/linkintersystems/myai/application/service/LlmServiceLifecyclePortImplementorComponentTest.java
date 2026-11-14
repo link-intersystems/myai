@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
@@ -97,6 +98,27 @@ class LlmServiceLifecyclePortImplementorComponentTest {
         assertThat(fixture.runtime.specOf(container).environment()).containsEntry("CONTEXT", "16384");
         assertThat(fixture.runtime.createdContainers()).isEqualTo(2);
         assertThat(fixture.list().services().getFirst().status().restartRequired()).isFalse();
+    }
+
+    @Test
+    void givesTheContainerAHostNameFromTheServiceName() {
+        lifecycle.start(ollama, ConflictResolution.ASK);
+
+        ManagedContainer container = fixture.runtime.containerOf(ollama).orElseThrow();
+        assertThat(fixture.runtime.hostNamesOf(container)).containsExactly(new LlmServiceHostName("ollama"));
+    }
+
+    @Test
+    void requiresARestartAfterARenameAndMovesTheHostName() {
+        lifecycle.start(ollama, ConflictResolution.ASK);
+        fixture.edit().submit(ollama, changes("Ollama big", Set.of(), "4096", ""));
+
+        assertThat(fixture.list().services().getFirst().status().restartRequired()).isTrue();
+
+        lifecycle.restart(ollama);
+
+        ManagedContainer container = fixture.runtime.containerOf(ollama).orElseThrow();
+        assertThat(fixture.runtime.hostNamesOf(container)).containsExactly(new LlmServiceHostName("ollama-big"));
     }
 
     @Test

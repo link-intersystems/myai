@@ -13,6 +13,7 @@ import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Ulimit;
 import com.github.dockerjava.api.model.Volume;
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
@@ -53,10 +54,12 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
     }
 
     @Override
-    public ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec) {
+    public ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames, String fingerprint,
+            ContainerSpec spec) {
+        Objects.requireNonNull(hostNames, "hostNames");
         return docker(() -> {
             ensureImage(spec.image());
-            String id = createCommand(service, fingerprint, spec).exec().getId();
+            String id = createCommand(service, fingerprint, spec).withAliases(aliases(hostNames)).exec().getId();
             return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec), false)
                     .orElseThrow();
         });
@@ -123,6 +126,10 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
             command.withCmd(spec.command());
         }
         return command;
+    }
+
+    private List<String> aliases(List<LlmServiceHostName> hostNames) {
+        return hostNames.stream().map(LlmServiceHostName::value).toList();
     }
 
     private HostConfig hostConfig(LlmServiceId service, ContainerSpec spec) {

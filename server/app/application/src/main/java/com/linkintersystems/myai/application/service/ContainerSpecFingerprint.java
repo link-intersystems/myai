@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -10,8 +11,8 @@ import java.util.TreeMap;
 
 final class ContainerSpecFingerprint {
 
-    String of(ContainerSpec spec) {
-        List<Object> canonical = List.of(spec.image(), spec.entrypoint(), spec.command(),
+    String of(ContainerSpec spec, List<LlmServiceHostName> hostNames) {
+        List<Object> canonical = List.of(hostNames, spec.image(), spec.entrypoint(), spec.command(),
                 new TreeMap<>(spec.environment()), spec.deviceNodes(), spec.groups(), spec.volumes(), spec.hostMounts(),
                 spec.shmSizeBytes(), spec.unlimitedMemlock(), spec.stopTimeout(), spec.apiPort());
         return HexFormat.of().formatHex(sha256().digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));

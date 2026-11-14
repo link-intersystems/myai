@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.exception.NotFoundException;
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
@@ -65,12 +66,13 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
                 .stopTimeout(Duration.ofSeconds(1))
                 .build();
 
-        ManagedContainer created = runtime.create(service, "abc123", spec);
+        ManagedContainer created = runtime.create(service, List.of(new LlmServiceHostName("searxng")), "abc123", spec);
         runtime.start(created);
 
         InspectContainerResponse inspected = docker.inspectContainerCmd(created.containerId()).exec();
         assertThat(inspected.getName()).isEqualTo("/myai-" + service.value());
         assertThat(inspected.getHostConfig().getNetworkMode()).isEqualTo(network);
+        assertThat(inspected.getNetworkSettings().getNetworks().get(network).getAliases()).contains("searxng");
         assertThat(inspected.getHostConfig().getShmSize()).isEqualTo(64L * 1024 * 1024);
         assertThat(inspected.getMounts()).anySatisfy(mount -> assertThat(mount.getName()).isEqualTo("myai-" + service.value() + "-models"));
         assertThat(managed()).singleElement().satisfies(container -> {

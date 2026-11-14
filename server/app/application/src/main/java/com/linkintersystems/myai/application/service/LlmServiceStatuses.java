@@ -43,7 +43,8 @@ final class LlmServiceStatuses {
 
     String fingerprintOf(LlmService service, ManagedLlmServiceType type, List<LlmDevice> found) {
         LlmServiceConfig config = configs.forContainer(service, found);
-        return new ContainerSpecFingerprint().of(routerClients.withRouterAccess(type.containerSpec(config), type, config));
+        return new ContainerSpecFingerprint().of(routerClients.withRouterAccess(type.containerSpec(config), type, config),
+                service.name().hostName().stream().toList());
     }
 
     private boolean isOutdated(ManagedContainer container, LlmService service, ProvidedLlmServiceType type,

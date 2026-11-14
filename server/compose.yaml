@@ -1,9 +1,9 @@
-# The myai stack: one myai app that runs the LLM services itself, plus SearXNG
-# (with its valkey and MCP tool) and nginx.
+# The myai stack: one myai app that runs the LLM services itself (SearXNG among them), plus the
+# SearXNG MCP tool and nginx.
 #
 #   docker compose up -d --build
 #
-# The LLM services (Ollama, Strata, ...) are not defined here: they are added in the myai app,
+# The LLM services (Ollama, Strata, Open WebUI, SearXNG, ...) are not defined here: they are added in the myai app,
 # which creates their containers (myai-<service id>) through the Docker socket proxy on the
 # network myai-llm.
 name: myai
@@ -47,44 +47,17 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  searxng:
-    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
-    restart: unless-stopped
-    # settings.yml.template is committed; settings.yml is generated here (with
-    # the real secret_key substituted in) and gitignored.
-    entrypoint:
-      - sh
-      - -c
-      - |
-        sed "s|__SEARXNG_SECRET_KEY__|$$SEARXNG_SECRET_KEY|" /etc/searxng/settings.yml.template > /etc/searxng/settings.yml
-        exec /usr/local/searxng/entrypoint.sh
-    environment:
-      SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
-    ports:
-      - "${SEARXNG_HOST:-127.0.0.1}:${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
-    volumes:
-      - ./searxng/core-config/:/etc/searxng/:Z
-      - searxng-core-data:/var/cache/searxng/
-    security_opt:
-      - no-new-privileges:true
-
-  searxng-valkey:
-    image: docker.io/valkey/valkey:9-alpine
-    command: valkey-server --save 30 1 --loglevel warning
-    restart: unless-stopped
-    volumes:
-      - searxng-valkey-data:/data/
-    security_opt:
-      - no-new-privileges:true
-
   # Web-search MCP tool for coding agents. Reached only through nginx at /mcp.
+  # SearXNG itself is an LLM service of the myai app (type SearXNG); myai names its container on
+  # myai-llm after the service, so a service named "SearXNG" is reached as searxng.
   searxng-mcp:
     build: ./mcp
     restart: unless-stopped
-    depends_on:
-      - searxng
     environment:
-      SEARXNG_URL: http://searxng:${SEARXNG_PORT:-8080}
+      SEARXNG_URL: http://searxng:8080
+    networks:
+      - default
+      - llm
     security_opt:
       - no-new-privileges:true
 
@@ -144,11 +117,3 @@ networks:
 
 volumes:
   myai-data:
-  # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
-  # carried over so cached results / limiter state survive the migration.
-  searxng-core-data:
-    name: searxng_core-data
-    external: true
-  searxng-valkey-data:
-    name: searxng_valkey-data
-    external: true

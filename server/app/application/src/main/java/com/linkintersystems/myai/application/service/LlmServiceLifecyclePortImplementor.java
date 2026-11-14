@@ -2,6 +2,7 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
@@ -116,12 +117,13 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         LlmServiceConfigs configs = new LlmServiceConfigs(secrets);
         LlmServiceConfig config = configs.forContainer(service, found);
         ContainerSpec spec = routerClients.withRouterAccess(type.containerSpec(config), type, config);
-        String fingerprint = new ContainerSpecFingerprint().of(spec);
+        List<LlmServiceHostName> hostNames = service.name().hostName().stream().toList();
+        String fingerprint = new ContainerSpecFingerprint().of(spec, hostNames);
         Optional<ManagedContainer> existing = new ServiceContainers(runtime).of(service.id());
         if (existing.filter(container -> container.fingerprint().equals(fingerprint)).isPresent()) {
             return existing.get();
         }
         new ServiceContainers(runtime).removeIfPresent(service.id());
-        return runtime.create(service.id(), fingerprint, spec);
+        return runtime.create(service.id(), hostNames, fingerprint, spec);
     }
 }

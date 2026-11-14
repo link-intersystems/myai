@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.port.out.container;
 
+import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import java.net.URI;
@@ -14,6 +15,7 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     private final Map<String, ManagedContainer> containers = new LinkedHashMap<>();
     private final Map<String, ContainerSpec> specs = new LinkedHashMap<>();
+    private final Map<String, List<LlmServiceHostName>> hostNames = new LinkedHashMap<>();
     private final List<String> logs = new ArrayList<>();
     private int created;
 
@@ -23,7 +25,8 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     }
 
     @Override
-    public synchronized ManagedContainer create(LlmServiceId service, String fingerprint, ContainerSpec spec) {
+    public synchronized ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames,
+            String fingerprint, ContainerSpec spec) {
         if (containers.values().stream().anyMatch(container -> container.service().equals(service))) {
             throw new IllegalStateException("A container for " + service + " exists");
         }
@@ -32,6 +35,7 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
                 URI.create("http://" + id + ":" + spec.apiPort()), ContainerState.STOPPED);
         containers.put(container.containerId(), container);
         specs.put(container.containerId(), spec);
+        this.hostNames.put(container.containerId(), List.copyOf(hostNames));
         return container;
     }
 
@@ -68,6 +72,10 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     public synchronized ContainerSpec specOf(ManagedContainer container) {
         return specs.get(container.containerId());
+    }
+
+    public synchronized List<LlmServiceHostName> hostNamesOf(ManagedContainer container) {
+        return hostNames.get(container.containerId());
     }
 
     public synchronized int createdContainers() {
