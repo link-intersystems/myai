@@ -14,7 +14,7 @@ Admins can browse the container files of any managed LLM service (running or sto
   - Read-only: browse, view, download. No upload, edit or delete.
   - Admins only (`/users` rules), because it exposes everything in the container.
   - Works on running and stopped containers; "no container" when none exists.
-  - UI: a "Files" link on the service page and in the dashboard card details opens `/services/{id}/files?path=/`, one directory per page with breadcrumbs (name, size, modified, type); a shortcut to the container's working directory.
+  - UI: a "Files" link on the service page and in the dashboard card details opens `/services/{id}/files?path=/`, one directory per page with breadcrumbs (layout: see the page-look decision); a shortcut to the container's working directory.
   - Viewer: text files inline, tail-first (last N KB, "show from the start" toggle; N decided later); every file, text or binary, can be downloaded.
   - Admin switch "Allow browsing container files" on `/users`, on by default.
 - Every session: read `GLOSSARY.md`; call the `grilling` and `domain-modeling` skills for grilling tickets.
@@ -22,6 +22,7 @@ Admins can browse the container files of any managed LLM service (running or sto
 ## Decisions so far
 
 - [How can the core list a directory and read a file of a container through the Docker API?](issues/01-docker-mechanism-for-listing-and-reading.md): `GET …/archive` through docker-java's raw HTTP client (works stopped, streams files, stat via the header then abort); listing a directory costs its whole subtree; exec only on running containers; proxy needs `archive` in `-allowGET`.
+- [How do the file browser page and the file viewer look?](issues/03-file-browser-page-prototype.md): split view (variant B): compact list (name, size) on the left, sticky preview with download on the right, stacking on phones.
 
 ## Not yet specified
 
