@@ -1,7 +1,7 @@
 # Build: browse and view container files through the archive call
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: 05
 Parent: [Container file browser](../map.md)
 
