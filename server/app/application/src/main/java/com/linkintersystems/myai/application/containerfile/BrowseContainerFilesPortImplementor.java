@@ -9,12 +9,10 @@ import com.linkintersystems.myai.domain.containerfile.PreviewPart;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.port.in.containerfile.BrowseContainerFilesPort;
-import com.linkintersystems.myai.port.in.containerfile.ContainerFilesDisabledException;
 import com.linkintersystems.myai.port.in.containerfile.ContainerFilesState;
 import com.linkintersystems.myai.port.in.containerfile.ContainerFilesView;
 import com.linkintersystems.myai.port.in.containerfile.DirectoryView;
 import com.linkintersystems.myai.port.in.containerfile.FileView;
-import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.out.container.ContainerFilesPort;
 import com.linkintersystems.myai.port.out.container.ContainerFilesSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.container.ContainerPathNotFoundException;
@@ -32,17 +30,13 @@ public final class BrowseContainerFilesPortImplementor implements BrowseContaine
             .comparing((ContainerFileEntry entry) -> !entry.isDirectory())
             .thenComparing(ContainerFileEntry::name);
 
-    private final LlmServiceRepositoryPort repository;
-    private final ContainerRuntimePort runtime;
+    private final ContainerFilesAccess access;
     private final ContainerFilesPort files;
-    private final ContainerFilesSettingsRepositoryPort settings;
 
     public BrowseContainerFilesPortImplementor(LlmServiceRepositoryPort repository, ContainerRuntimePort runtime,
             ContainerFilesPort files, ContainerFilesSettingsRepositoryPort settings) {
-        this.repository = Objects.requireNonNull(repository, "repository");
-        this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.access = new ContainerFilesAccess(repository, runtime, settings);
         this.files = Objects.requireNonNull(files, "files");
-        this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     @Override
@@ -50,9 +44,10 @@ public final class BrowseContainerFilesPortImplementor implements BrowseContaine
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(part, "part");
-        LlmService service = repository.find(Objects.requireNonNull(id, "id")).orElseThrow(() -> new LlmServiceNotFoundException(id));
-        ContainerFilesSettings current = enabledSettings();
-        Optional<ManagedContainer> container = containerOf(service.id());
+        ContainerFilesAccess.Granted granted = access.grant(id);
+        LlmService service = granted.service();
+        ContainerFilesSettings current = granted.settings();
+        Optional<ManagedContainer> container = granted.container();
         if (container.isEmpty()) {
             return new ContainerFilesView(service.id(), service.name(), ContainerFilesState.NO_CONTAINER, directory,
                     new DirectoryView.NoContainer(), Optional.empty());
@@ -75,18 +70,6 @@ public final class BrowseContainerFilesPortImplementor implements BrowseContaine
         } catch (ContainerPathNotFoundException e) {
             return false;
         }
-    }
-
-    private ContainerFilesSettings enabledSettings() {
-        ContainerFilesSettings current = settings.load();
-        if (!current.enabled()) {
-            throw new ContainerFilesDisabledException();
-        }
-        return current;
-    }
-
-    private Optional<ManagedContainer> containerOf(LlmServiceId service) {
-        return runtime.containers().stream().filter(container -> container.service().equals(service)).findFirst();
     }
 
     private ContainerFilesState stateOf(ManagedContainer container) {

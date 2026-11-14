@@ -9,8 +9,10 @@ import com.linkintersystems.myai.domain.containerfile.ReadBudget;
 import com.linkintersystems.myai.port.out.container.ContainerFilesPort;
 import com.linkintersystems.myai.port.out.container.ContainerPathNotFoundException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
+import com.linkintersystems.myai.port.out.container.FileSink;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Objects;
 
 public final class DockerContainerFilesPortImplementor implements ContainerFilesPort, AutoCloseable {
@@ -46,6 +48,19 @@ public final class DockerContainerFilesPortImplementor implements ContainerFiles
             return new ArchiveFile(response).preview(budget, part, bytes);
         } catch (IOException e) {
             throw new ContainerRuntimeException("Docker: cannot read " + file + ": " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void download(ManagedContainer container, ContainerPath file, FileSink sink) {
+        Objects.requireNonNull(sink, "sink");
+        try (ArchiveResponse response = archiveOf(container).openFollowingLinks(file)) {
+            if (response.stat().isDirectory()) {
+                throw new ContainerPathNotFoundException(file);
+            }
+            new ArchiveFile(response).copyTo(file.name(), sink);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot download " + file + ": " + e.getMessage(), e);
         }
     }
 

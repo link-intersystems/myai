@@ -53,7 +53,15 @@ class ContainerFilesSemiIntegrationTest {
 
             assertThat(page.statusCode()).isEqualTo(200);
             assertThat(page.body()).contains("Container files").contains("old/").contains("server.log")
-                    .contains("model loaded").contains("href=\"" + service + "/files?path=/workspace\"");
+                    .contains("model loaded").contains("href=\"" + service + "/files?path=/workspace\"")
+                    .contains("href=\"" + service + "/files/download?path=/workspace/logs/server.log\"");
+
+            HttpResponse<String> download = myai.get(service + "/files/download?path=/workspace/logs/server.log");
+            assertThat(download.statusCode()).isEqualTo(200);
+            assertThat(download.headers().firstValue("Content-Disposition")).contains("attachment; filename=\"server.log\"");
+            assertThat(download.headers().firstValue("Content-Length")).contains("13");
+            assertThat(download.body()).isEqualTo("model loaded\n");
+            assertThat(myai.get(service + "/files/download?path=/workspace/logs/gone.log").statusCode()).isEqualTo(404);
         }
     }
 
@@ -66,6 +74,7 @@ class ContainerFilesSemiIntegrationTest {
             visitor.logIn("ada", "lovelace1");
 
             assertThat(visitor.get(service + "/files").statusCode()).isEqualTo(403);
+            assertThat(visitor.get(service + "/files/download?path=/etc/hostname").statusCode()).isEqualTo(403);
             assertThat(visitor.get(service).body()).doesNotContain(service + "/files");
             assertThat(admin.get("/users").body()).contains("Allow browsing container files");
 
@@ -75,6 +84,7 @@ class ContainerFilesSemiIntegrationTest {
             assertThat(admin.get("/users").body()).contains("value=\"30\"").contains("value=\"2048\"").contains("value=\"512\"")
                     .contains("value=\"5000\"");
             assertThat(admin.get(service + "/files").statusCode()).isEqualTo(404);
+            assertThat(admin.get(service + "/files/download?path=/etc/hostname").statusCode()).isEqualTo(404);
             assertThat(admin.get(service).body()).doesNotContain(service + "/files");
         }
     }

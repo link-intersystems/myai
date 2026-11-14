@@ -4,8 +4,10 @@ import com.linkintersystems.myai.domain.containerfile.FilePreview;
 import com.linkintersystems.myai.domain.containerfile.PreviewDecoder;
 import com.linkintersystems.myai.domain.containerfile.PreviewPart;
 import com.linkintersystems.myai.domain.containerfile.ReadBudget;
+import com.linkintersystems.myai.port.out.container.FileSink;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Objects;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
@@ -37,6 +39,17 @@ final class ArchiveFile {
                 return new PreviewDecoder().preview(head, PreviewPart.HEAD, size);
             }
             throw e;
+        }
+    }
+
+    void copyTo(String fileName, FileSink sink) throws IOException {
+        TarArchiveInputStream tar = new TarArchiveInputStream(response.tar());
+        TarArchiveEntry entry = tar.getNextEntry();
+        if (entry == null || !entry.isFile()) {
+            throw new IOException(fileName + " is not a regular file");
+        }
+        try (OutputStream out = sink.open(fileName, entry.getSize())) {
+            tar.transferTo(out);
         }
     }
 

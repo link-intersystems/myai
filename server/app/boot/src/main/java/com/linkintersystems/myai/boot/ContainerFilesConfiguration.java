@@ -4,8 +4,10 @@ import com.linkintersystems.myai.adapter.docker.DockerContainerFilesPortImplemen
 import com.linkintersystems.myai.adapter.file.JsonContainerFilesSettingsRepositoryPortImplementor;
 import com.linkintersystems.myai.application.containerfile.BrowseContainerFilesPortImplementor;
 import com.linkintersystems.myai.application.containerfile.ContainerFilesSettingsPortImplementor;
+import com.linkintersystems.myai.application.containerfile.DownloadContainerFilePortImplementor;
 import com.linkintersystems.myai.port.in.containerfile.BrowseContainerFilesPort;
 import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
+import com.linkintersystems.myai.port.in.containerfile.DownloadContainerFilePort;
 import com.linkintersystems.myai.port.out.container.ContainerFilesPort;
 import com.linkintersystems.myai.port.out.container.ContainerFilesSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
@@ -32,6 +34,12 @@ public class ContainerFilesConfiguration {
     BrowseContainerFilesPort browseContainerFilesPort(LlmServiceRepositoryPort repository, ContainerRuntimePort runtime,
             ContainerFilesPort files, ContainerFilesSettingsRepositoryPort settings) {
         return new BrowseContainerFilesPortImplementor(repository, runtime, files, settings);
+    }
+
+    @Bean
+    DownloadContainerFilePort downloadContainerFilePort(LlmServiceRepositoryPort repository, ContainerRuntimePort runtime,
+            ContainerFilesPort files, ContainerFilesSettingsRepositoryPort settings) {
+        return new DownloadContainerFilePortImplementor(repository, runtime, files, settings);
     }
 
     @Bean

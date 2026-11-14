@@ -27,6 +27,7 @@ Admins can browse the container files of any managed LLM service (running or sto
 - [How do the ports and domain types for container files look?](issues/02-container-files-ports-and-domain.md): out `ContainerFilesPort` (adapter picks exec/archive); in `BrowseContainerFilesPort`, `DownloadContainerFilePort`, `ContainerFilesSettingsPort`; domain `domain/containerfile` (`ContainerPath`, `DirectoryListing`, `ReadBudget`, sealed `FilePreview`); failures as page states; admin-only in `AuthenticationFilter`.
 - [What are the viewer's limits: tail size, text or binary, very large directories?](issues/05-viewer-limits.md): admin settings for preview size (default 256 KB) and entries shown (default 1 000, then "N more not shown"); text = no NUL and valid UTF-8.
 - [Build: browse and view container files through the archive call](issues/06-slice-browse-through-archive.md): built and green; split-view page, settings on `/users`, archive adapter verified against real Docker; download and exec follow.
+- [Build: download container files](issues/07-slice-download.md): built and green; streamed download endpoint with Download button, verified against real Docker.
 
 ## Not yet specified
 

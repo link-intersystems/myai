@@ -19,6 +19,7 @@ import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -110,11 +111,61 @@ class DockerContainerFilesPortImplementorIntegrationTest {
     }
 
     @Test
+    void streamsADownloadInChunksWithTheSizeFromDocker() throws IOException {
+        ChunkCountingStream received = new ChunkCountingStream();
+        StringBuilder opened = new StringBuilder();
+
+        files.download(container, new ContainerPath("/data/big.bin"), (name, size) -> {
+            opened.append(name).append(' ').append(size);
+            return received;
+        });
+
+        assertThat(opened).hasToString("big.bin " + 20L * 1024 * 1024);
+        assertThat(received.total).isEqualTo(20L * 1024 * 1024);
+        assertThat(received.largestChunk).isLessThanOrEqualTo(1024 * 1024);
+        assertThat(received.closed).isTrue();
+    }
+
+    @Test
+    void downloadsTheTargetOfASymlinkAndRefusesDirectories() {
+        ByteArrayOutputStream received = new ByteArrayOutputStream();
+
+        files.download(container, new ContainerPath("/data/current/server.log"), (name, size) -> received);
+
+        assertThat(received.toString(StandardCharsets.UTF_8)).isEqualTo("line 1\nline 2\nlast line\n");
+        assertThatThrownBy(() -> files.download(container, new ContainerPath("/data/logs"), (name, size) -> received))
+                .isInstanceOf(ContainerPathNotFoundException.class);
+    }
+
+    @Test
     void reportsAMissingPath() {
         assertThatThrownBy(() -> files.list(container, new ContainerPath("/nope"), SMALL_BUDGET))
                 .isInstanceOf(ContainerPathNotFoundException.class);
         assertThatThrownBy(() -> files.read(container, new ContainerPath("/nope.log"), SMALL_BUDGET, PreviewPart.TAIL, 16))
                 .isInstanceOf(ContainerPathNotFoundException.class);
+    }
+
+    private static final class ChunkCountingStream extends OutputStream {
+
+        private long total;
+        private int largestChunk;
+        private boolean closed;
+
+        @Override
+        public void write(int value) {
+            write(new byte[] {(byte) value}, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) {
+            total += length;
+            largestChunk = Math.max(largestChunk, length);
+        }
+
+        @Override
+        public void close() {
+            closed = true;
+        }
     }
 
     private boolean imageAvailable() {

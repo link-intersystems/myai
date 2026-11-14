@@ -86,7 +86,8 @@ public final class ContainerFilesPage {
 
     public Optional<Preview> preview() {
         return view.file().map(file -> new Preview(file.path().name(), file.preview(), file.requested(),
-                directoryHref(view.directory()) + "&file=" + encoded(file.path().name()), entryOf(file.path().name())));
+                directoryHref(view.directory()) + "&file=" + encoded(file.path().name()),
+                "/services/" + serviceId() + "/files/download?path=" + encoded(file.path().value()), entryOf(file.path().name())));
     }
 
     private Optional<DirectoryView.Listed> listed() {
@@ -122,8 +123,12 @@ public final class ContainerFilesPage {
     public record Row(String name, String kind, String size, String linkTarget, String href, boolean selected) {
     }
 
-    public record Preview(String name, FilePreview content, PreviewPart requested, String href,
+    public record Preview(String name, FilePreview content, PreviewPart requested, String href, String downloadHref,
             Optional<ContainerFileEntry> entry) {
+
+        public boolean downloadable() {
+            return !(content instanceof FilePreview.Unreadable);
+        }
 
         public Optional<String> text() {
             return content instanceof FilePreview.Text text ? Optional.of(text.content()) : Optional.empty();

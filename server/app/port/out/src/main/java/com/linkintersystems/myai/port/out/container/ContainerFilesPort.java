@@ -11,4 +11,6 @@ public interface ContainerFilesPort {
     DirectoryListing list(ManagedContainer container, ContainerPath directory, ReadBudget budget);
 
     FilePreview read(ManagedContainer container, ContainerPath file, ReadBudget budget, PreviewPart part, int bytes);
+
+    void download(ManagedContainer container, ContainerPath file, FileSink sink);
 }

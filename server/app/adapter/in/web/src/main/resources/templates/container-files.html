@@ -42,12 +42,13 @@
                     <div class="preview-head">
                         <strong class="file-name" th:text="${f.name()}">server.log</strong>
                         <span class="muted" th:text="${f.modified().isEmpty()} ? ${f.size()} : |${f.size()} · modified ${f.modified()}|">3.4 MB</span>
+                        <a class="download" th:if="${f.downloadable()}" th:href="@{${f.downloadHref()}}" download>Download</a>
                     </div>
                     <p class="warning" th:if="${f.unreadable().isPresent()}" th:text="${f.unreadable().get()}">Permission denied</p>
                     <p class="muted" th:if="${f.binary()}">Binary file, not shown.</p>
                     <p class="muted" th:if="${f.emptyFile()}">Empty file.</p>
                     <th:block th:if="${f.text().isPresent()}">
-                        <p class="muted truncated" th:if="${f.headInsteadOfTail()}" th:text="|Showing the first ${f.shownSize()}: the end of this file can only be read while the service runs.|"></p>
+                        <p class="muted truncated" th:if="${f.headInsteadOfTail()}" th:text="|Showing the first ${f.shownSize()}: the end of this file can only be read while the service runs, or download it.|"></p>
                         <p class="muted truncated" th:if="${f.truncated() and !f.headInsteadOfTail()}">
                             <th:block th:if="${f.showsHead()}"><span th:text="|Showing the first ${f.shownSize()} of ${f.size()}.|"></span> <a th:href="@{${f.href()}}">Show the end</a></th:block>
                             <th:block th:unless="${f.showsHead()}"><span th:text="|Showing the last ${f.shownSize()} of ${f.size()}.|"></span> <a th:href="@{|${f.href()}&from-start=true|}">Show from the start</a></th:block>

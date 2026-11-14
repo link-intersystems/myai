@@ -6,6 +6,9 @@ import com.linkintersystems.myai.domain.containerfile.FilePreview;
 import com.linkintersystems.myai.domain.containerfile.PreviewDecoder;
 import com.linkintersystems.myai.domain.containerfile.PreviewPart;
 import com.linkintersystems.myai.domain.containerfile.ReadBudget;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,6 +43,22 @@ public class ContainerFilesPortMock implements ContainerFilesPort {
         byte[] shown = read == PreviewPart.HEAD ? Arrays.copyOf(content, length)
                 : Arrays.copyOfRange(content, content.length - length, content.length);
         return new PreviewDecoder().preview(shown, read, content.length);
+    }
+
+    @Override
+    public void download(ManagedContainer container, ContainerPath file, FileSink sink) {
+        byte[] content;
+        synchronized (this) {
+            content = files.get(key(container.containerId(), file));
+        }
+        if (content == null) {
+            throw new ContainerPathNotFoundException(file);
+        }
+        try (OutputStream out = sink.open(file.name(), content.length)) {
+            out.write(content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     public synchronized void putDirectory(String containerId, ContainerPath directory, DirectoryListing listing) {
