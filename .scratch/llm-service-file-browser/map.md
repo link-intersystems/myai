@@ -25,6 +25,7 @@ Admins can browse the container files of any managed LLM service (running or sto
 - [How do the file browser page and the file viewer look?](issues/03-file-browser-page-prototype.md): split view (variant B): compact list (name, size) on the left, sticky preview with download on the right, stacking on phones.
 - [How does the browser list a directory: archive with a budget, exec, or both?](issues/04-directory-listing-strategy.md): exec (`find`/`tail`, no shell) on running containers, archive with an admin-set budget (default 5 s / 1 GB) as fallback, partial listings marked incomplete; downloads unbudgeted.
 - [How do the ports and domain types for container files look?](issues/02-container-files-ports-and-domain.md): out `ContainerFilesPort` (adapter picks exec/archive); in `BrowseContainerFilesPort`, `DownloadContainerFilePort`, `ContainerFilesSettingsPort`; domain `domain/containerfile` (`ContainerPath`, `DirectoryListing`, `ReadBudget`, sealed `FilePreview`); failures as page states; admin-only in `AuthenticationFilter`.
+- [What are the viewer's limits: tail size, text or binary, very large directories?](issues/05-viewer-limits.md): admin settings for preview size (default 256 KB) and entries shown (default 1 000, then "N more not shown"); text = no NUL and valid UTF-8.
 
 ## Not yet specified
 
