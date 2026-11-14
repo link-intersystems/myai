@@ -16,6 +16,8 @@ import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
+import com.linkintersystems.myai.port.in.containerfile.BrowseContainerFilesPort;
+import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.in.user.AuthenticateUserPort;
@@ -97,8 +99,18 @@ public class WebAdapterConfiguration {
 
     @Bean
     UsersController usersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
-            WebInterfaceFramingPort framing, LlmServiceBindingPort binding) {
-        return new UsersController(users, routerAccess, rememberMe, framing, binding);
+            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles) {
+        return new UsersController(users, routerAccess, rememberMe, framing, binding, containerFiles);
+    }
+
+    @Bean
+    ContainerFilesController containerFilesController(BrowseContainerFilesPort browse) {
+        return new ContainerFilesController(browse);
+    }
+
+    @Bean
+    ContainerFilesLinks containerFilesLinks(ContainerFilesSettingsPort settings) {
+        return new ContainerFilesLinks(settings);
     }
 
     @Bean

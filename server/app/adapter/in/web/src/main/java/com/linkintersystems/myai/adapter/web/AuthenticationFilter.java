@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.core.Ordered;
@@ -26,6 +27,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     private static final List<String> PUBLIC_PATHS = List.of("/login", "/register", "/error");
     private static final List<String> PUBLIC_PREFIXES = List.of("/myai-assets/", RouterController.PREFIX + "/");
     private static final List<String> ADMIN_PREFIXES = List.of("/users");
+    private static final Pattern ADMIN_PATHS = Pattern.compile("/services/[^/]+/files(/.*)?");
 
     private final AuthenticateUserPort authentication;
     private final RememberMePort rememberMe;
@@ -99,6 +101,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     }
 
     private boolean isAdminOnly(String path) {
-        return ADMIN_PREFIXES.stream().anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"));
+        return ADMIN_PREFIXES.stream().anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"))
+                || ADMIN_PATHS.matcher(path).matches();
     }
 }

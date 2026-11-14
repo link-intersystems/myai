@@ -2,6 +2,8 @@ package com.linkintersystems.myai.adapter.file;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.linkintersystems.myai.domain.containerfile.ContainerFilesSettings;
+import com.linkintersystems.myai.domain.containerfile.ReadBudget;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
@@ -14,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -68,6 +71,17 @@ class JsonFileStoresSemiIntegrationTest {
         new JsonLlmServiceBindingSettingsPortImplementor(data).save(false);
 
         assertThat(new JsonLlmServiceBindingSettingsPortImplementor(data).bound()).isFalse();
+    }
+
+    @Test
+    void storesTheContainerFilesSettingsAndDefaultsWithoutAFile() {
+        ContainerFilesSettings changed = new ContainerFilesSettings(false, new ReadBudget(Duration.ofSeconds(30), 2048L * 1024 * 1024),
+                512 * 1024, 5000);
+
+        assertThat(new JsonContainerFilesSettingsRepositoryPortImplementor(data).load()).isEqualTo(ContainerFilesSettings.DEFAULTS);
+        new JsonContainerFilesSettingsRepositoryPortImplementor(data).save(changed);
+
+        assertThat(new JsonContainerFilesSettingsRepositoryPortImplementor(data).load()).isEqualTo(changed);
     }
 
     @Test

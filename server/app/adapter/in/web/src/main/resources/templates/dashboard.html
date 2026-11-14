@@ -85,6 +85,7 @@
                             <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
                         </div>
                     </div>
+                    <p th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}"><a th:href="|${sid}/files|">Files</a> <span class="muted">browse the files in its container</span></p>
                     <form method="dialog"><button>Close</button></form>
                 </dialog>
             </section>

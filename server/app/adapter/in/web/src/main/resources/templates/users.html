@@ -45,6 +45,22 @@
             <p><button type="submit">Save</button></p>
         </fieldset>
     </form>
+    <form method="post" th:action="@{/users/container-files}">
+        <fieldset class="form-grid">
+            <legend>Container files</legend>
+            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${containerFiles.enabled()}"> Allow browsing container files</label>
+                <span class="muted">admins can then view and download the files inside the LLM service containers</span></p>
+            <p><label>Stop reading a directory after <input name="budgetSeconds" type="number" min="1" max="300" required th:value="${containerFiles.budget().time().toSeconds()}"></label>
+                <span class="muted">seconds</span></p>
+            <p><label>or after <input name="budgetMegabytes" type="number" min="16" max="102400" required th:value="${containerFiles.budget().megabytes()}"></label>
+                <span class="muted">MB, then it shows what it has read</span></p>
+            <p><label>Show the last <input name="previewKilobytes" type="number" min="16" max="4096" required th:value="${containerFiles.previewKilobytes()}"></label>
+                <span class="muted">KB of a text file</span></p>
+            <p><label>Show at most <input name="maxEntries" type="number" min="100" max="100000" required th:value="${containerFiles.maxEntries()}"></label>
+                <span class="muted">entries of a directory</span></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
     <form method="post" th:action="@{/users/router-access}">
         <fieldset>
             <legend>Router</legend>

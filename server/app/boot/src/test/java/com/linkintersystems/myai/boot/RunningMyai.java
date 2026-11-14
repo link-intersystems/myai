@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.boot;
 
+import com.linkintersystems.myai.port.out.container.ContainerFilesPortMock;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
@@ -65,6 +66,7 @@ final class RunningMyai implements AutoCloseable {
                     context.getBeanFactory().registerSingleton("serviceHttpPortMock", http);
                     context.getBeanFactory().registerSingleton("forwardingPortMock", forwarding);
                     context.getBeanFactory().registerSingleton("serviceReadinessPortMock", new ServiceReadinessPortMock());
+                    context.getBeanFactory().registerSingleton("containerFilesPortMock", new ContainerFilesPortMock());
                 })
                 .properties("server.port=0",
                         "myai.plugins.directory=" + root.resolve("plugins"),

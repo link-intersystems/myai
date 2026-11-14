@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(|${page.view().name().value()}: container files|)}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main class="container-files" th:with="sid=${page.serviceId()}">
+    <p><a th:href="@{/services}">LLM services</a> › <a th:href="@{/services/{id}(id=${sid})}" th:text="${page.view().name().value()}">service</a></p>
+    <div class="files-title">
+        <h2>Container files</h2>
+        <span th:if="${page.running()}" class="badge online">online</span>
+        <span th:unless="${page.running()}" class="badge offline">offline</span>
+    </div>
+    <p class="muted" th:if="${page.stopped()}">The service is stopped. You see the files as they were when its container stopped.</p>
+    <div class="note" th:if="${page.noContainer()}">
+        <p><strong>No container.</strong> <span class="muted" th:text="|${page.view().name().value()} has no container yet, or it was removed when its settings changed. Start the service to create one.|">no container</span></p>
+        <form method="post" th:action="@{/services/{id}/start(id=${sid})}"><button type="submit">Start</button></form>
+    </div>
+    <th:block th:unless="${page.noContainer()}">
+        <nav class="crumbs" aria-label="Path"><th:block th:each="c, i : ${page.breadcrumbs()}"><span class="sep" th:if="${i.index > 1}">/</span><a th:href="@{${c.href()}}" th:text="${c.name()}">/</a></th:block></nav>
+        <p class="note" th:if="${page.notFound()}">No such directory: <code th:text="${page.view().directory().value()}">/x</code>. <a th:href="@{${page.rootHref()}}">Go to /</a></p>
+        <div class="files-split" th:unless="${page.notFound()}">
+            <div class="files-list">
+                <p class="warning" th:if="${page.incomplete()}">Listing incomplete: this directory is too large to read completely.</p>
+                <div class="table-wrap">
+                    <table class="entries">
+                        <thead><tr><th>Name</th><th class="num">Size</th></tr></thead>
+                        <tbody>
+                        <tr th:if="${page.parentHref().isPresent()}"><td colspan="2"><a th:href="@{${page.parentHref().get()}}">..</a></td></tr>
+                        <tr th:each="r : ${page.rows()}" th:class="${r.kind()}" th:classappend="${r.selected()} ? 'selected'">
+                            <td><a th:href="@{${r.href()}}" th:text="${r.name()}">name</a> <span class="muted" th:if="${!r.linkTarget().isEmpty()}" th:text="|→ ${r.linkTarget()}|"></span></td>
+                            <td class="num" th:text="${r.size()}">12 KB</td>
+                        </tr>
+                        <tr th:if="${page.empty()}"><td colspan="2" class="muted">Empty directory.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="muted" th:if="${page.hiddenEntries() > 0}" th:text="|… and ${page.hiddenEntries()} more entries not shown.|"></p>
+            </div>
+            <section class="files-preview">
+                <p class="muted empty" th:if="${page.preview().isEmpty()}">Select a file to view it here.</p>
+                <th:block th:if="${page.preview().isPresent()}" th:with="f=${page.preview().get()}">
+                    <div class="preview-head">
+                        <strong class="file-name" th:text="${f.name()}">server.log</strong>
+                        <span class="muted" th:text="${f.modified().isEmpty()} ? ${f.size()} : |${f.size()} · modified ${f.modified()}|">3.4 MB</span>
+                    </div>
+                    <p class="warning" th:if="${f.unreadable().isPresent()}" th:text="${f.unreadable().get()}">Permission denied</p>
+                    <p class="muted" th:if="${f.binary()}">Binary file, not shown.</p>
+                    <p class="muted" th:if="${f.emptyFile()}">Empty file.</p>
+                    <th:block th:if="${f.text().isPresent()}">
+                        <p class="muted truncated" th:if="${f.headInsteadOfTail()}" th:text="|Showing the first ${f.shownSize()}: the end of this file can only be read while the service runs.|"></p>
+                        <p class="muted truncated" th:if="${f.truncated() and !f.headInsteadOfTail()}">
+                            <th:block th:if="${f.showsHead()}"><span th:text="|Showing the first ${f.shownSize()} of ${f.size()}.|"></span> <a th:href="@{${f.href()}}">Show the end</a></th:block>
+                            <th:block th:unless="${f.showsHead()}"><span th:text="|Showing the last ${f.shownSize()} of ${f.size()}.|"></span> <a th:href="@{|${f.href()}&from-start=true|}">Show from the start</a></th:block>
+                        </p>
+                        <pre class="file-content" tabindex="0" th:text="${f.text().get()}">log</pre>
+                    </th:block>
+                </th:block>
+            </section>
+        </div>
+    </th:block>
+</main>
+</body>
+</html>

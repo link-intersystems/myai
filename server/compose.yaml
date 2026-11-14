@@ -106,7 +106,7 @@ services:
     command:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
-      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs)|images/[^?]+/json)
+      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|images/[^?]+/json)
       - -allowHEAD=(/v1\.[0-9]+)?/_ping
       - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart)|images/create)
       - -allowDELETE=(/v1\.[0-9]+)?/containers/[a-zA-Z0-9_.-]+

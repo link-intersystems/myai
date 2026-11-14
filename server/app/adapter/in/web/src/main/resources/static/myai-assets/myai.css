@@ -131,3 +131,24 @@ body.web-interface { display: flex; flex-direction: column; height: 100vh; overf
 body.web-interface iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .panel progress { width: 120px; vertical-align: middle; }
 .panel .stopped fieldset { border: 0; padding: 0; margin: 0 0 4px; opacity: 0.5; }
+
+.files-title { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.files-title h2 { margin: 0; }
+.container-files .note { padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.crumbs { display: flex; flex-wrap: wrap; gap: 2px; margin: 12px 0 8px; font: 14px ui-monospace, monospace; }
+.crumbs a { padding: 0 2px; }
+.crumbs .sep { color: var(--muted); }
+.files-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.files-list, .files-preview { min-width: 0; }
+.files-preview { position: sticky; top: 0; }
+.files-preview .empty { padding: 24px 12px; border: 1px dashed var(--line); border-radius: 6px; text-align: center; }
+.table-wrap { overflow-x: auto; }
+table.entries td { padding: 4px 8px; white-space: nowrap; font: 14px ui-monospace, monospace; }
+table.entries td.num, table.entries th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.entries tr.selected td { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.preview-head { display: flex; gap: 8px 16px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+.preview-head .file-name { font-family: ui-monospace, monospace; }
+.truncated { margin: 0 0 6px; font-size: 13px; }
+pre.file-content { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 4px; font: 12px/1.45 ui-monospace, monospace;
+    white-space: pre-wrap; word-break: break-all; max-height: 70vh; overflow: auto; }
+@media (max-width: 760px) { .files-split { grid-template-columns: 1fr; } .files-preview { position: static; } }

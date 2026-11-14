@@ -21,6 +21,7 @@
         <form method="post" th:if="${service.status().isRunning()}" th:action="@{/services/{id}/stop(id=${service.id().value()})}">
             <button type="submit">Stop</button>
         </form>
+        <a th:if="${containerFilesEnabled and currentUser != null and currentUser.admin()}" th:href="@{/services/{id}/files(id=${service.id().value()})}">Files</a>
     </section>
     <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
     <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">

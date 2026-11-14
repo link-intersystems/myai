@@ -2,6 +2,9 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.user.RegistrationMode;
 import com.linkintersystems.myai.domain.user.RememberMeSettings;
+import com.linkintersystems.myai.domain.containerfile.ContainerFilesSettings;
+import com.linkintersystems.myai.domain.containerfile.ReadBudget;
+import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.in.user.ManageUsersPort;
@@ -26,14 +29,16 @@ public final class UsersController {
     private final RememberMePort rememberMe;
     private final WebInterfaceFramingPort framing;
     private final LlmServiceBindingPort binding;
+    private final ContainerFilesSettingsPort containerFiles;
 
     public UsersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
-            WebInterfaceFramingPort framing, LlmServiceBindingPort binding) {
+            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles) {
         this.users = Objects.requireNonNull(users, "users");
         this.routerAccess = Objects.requireNonNull(routerAccess, "routerAccess");
         this.rememberMe = Objects.requireNonNull(rememberMe, "rememberMe");
         this.framing = Objects.requireNonNull(framing, "framing");
         this.binding = Objects.requireNonNull(binding, "binding");
+        this.containerFiles = Objects.requireNonNull(containerFiles, "containerFiles");
     }
 
     @GetMapping("/users")
@@ -47,6 +52,7 @@ public final class UsersController {
         model.addAttribute("renewOnUse", rememberMe.settings().renewOnUse());
         model.addAttribute("framedWebInterfaces", framing.framed());
         model.addAttribute("servicesBound", binding.bound());
+        model.addAttribute("containerFiles", containerFiles.settings());
         return "users";
     }
 
@@ -84,6 +90,22 @@ public final class UsersController {
     public String changeServiceBinding(@RequestParam(defaultValue = "false") boolean bound) {
         binding.bind(bound);
         return "redirect:/users";
+    }
+
+    @PostMapping("/users/container-files")
+    public String changeContainerFiles(@RequestParam(defaultValue = "false") boolean enabled, @RequestParam String budgetSeconds,
+            @RequestParam String budgetMegabytes, @RequestParam String previewKilobytes, @RequestParam String maxEntries,
+            Model model) {
+        try {
+            containerFiles.change(new ContainerFilesSettings(enabled,
+                    new ReadBudget(Duration.ofSeconds(Long.parseLong(budgetSeconds.strip())),
+                            Long.parseLong(budgetMegabytes.strip()) * 1024 * 1024),
+                    Math.multiplyExact(Integer.parseInt(previewKilobytes.strip()), 1024), Integer.parseInt(maxEntries.strip())));
+            return "redirect:/users";
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            model.addAttribute("error", e instanceof NumberFormatException ? "Container files settings must be whole numbers" : e.getMessage());
+            return page(model);
+        }
     }
 
     @PostMapping("/users/{name}/approve")
