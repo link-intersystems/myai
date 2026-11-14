@@ -20,14 +20,19 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
     private final ListLlmDevicesPort devices;
     private final SecretStorePort secrets;
     private final ContainerRuntimePort runtime;
+    private final RouterClients routerClients;
+    private final ServiceEndpoints endpoints;
 
     public ListLlmServicesPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
+            RouterClients routerClients) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
+        this.endpoints = new ServiceEndpoints(repository, types, devices, secrets, runtime);
     }
 
     @Override
@@ -41,11 +46,12 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
     }
 
     private LlmServiceSummary summary(LlmService service, List<LlmDevice> found, List<ManagedContainer> containers) {
-        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets));
+        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients);
         return new LlmServiceSummary(service.id(), service.name(), service.type(),
                 types.find(service.type()).map(type -> type.type().displayName()),
                 service.devices(),
                 service.devices().hasMissingDevices(found),
-                statuses.statusOf(service, new ServiceContainers(runtime).of(service.id(), containers), found));
+                statuses.statusOf(service, new ServiceContainers(runtime).of(service.id(), containers), found),
+                endpoints.webInterfaceOf(service.id().value()) instanceof ServiceEndpoint.Reachable);
     }
 }

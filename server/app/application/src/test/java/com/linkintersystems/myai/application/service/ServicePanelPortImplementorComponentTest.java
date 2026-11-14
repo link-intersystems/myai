@@ -29,8 +29,8 @@ class ServicePanelPortImplementorComponentTest {
     }
 
     @Test
-    void showsNoPanelWhileTheServiceIsStopped() {
-        assertThat(panels.panel(ollama)).isEmpty();
+    void showsThePluginsStoppedPanelWhileTheServiceIsStopped() {
+        assertThat(panels.panel(ollama)).contains("stopped panel of " + ollama.value());
     }
 
     @Test

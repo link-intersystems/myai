@@ -1,10 +1,10 @@
 # myai server stack
 
-`compose.yaml` runs the myai app (`app/`), Open WebUI, SearXNG (with valkey and an MCP tool), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
+`compose.yaml` runs the myai app (`app/`), SearXNG (with valkey and an MCP tool), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, Open WebUI, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
 
 | nginx path | Goes to |
 |---|---|
-| `/` | Open WebUI (models through the myai router) |
+| `/` | the web interface last opened at `/myai/services/<id>/web/` (e.g. Open WebUI), through the myai app; before that, the myai app |
 | `/myai/` | the myai app: dashboard, LLM services, routing |
 | `/router/` | the router endpoint (Anthropic and OpenAI API) for coding agents and other clients |
 | `/mcp` | SearXNG web search as an MCP tool |

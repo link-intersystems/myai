@@ -98,6 +98,6 @@ class DashboardComponentTest {
 
     private LlmServiceSummary summary(String id, String name, boolean unknownType, Set<LlmDeviceId> devices) {
         return new LlmServiceSummary(new LlmServiceId(id), new LlmServiceName(name), new LlmServiceTypeId("t"),
-                unknownType ? Optional.empty() : Optional.of("Type"), new DeviceAssignment(devices), false, new LlmServiceStatus(LlmServiceState.RUNNING, false));
+                unknownType ? Optional.empty() : Optional.of("Type"), new DeviceAssignment(devices), false, new LlmServiceStatus(LlmServiceState.RUNNING, false), false);
     }
 }

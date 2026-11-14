@@ -11,6 +11,8 @@ FROM eclipse-temurin:25-jre
 WORKDIR /app
 COPY --from=build /workspace/boot/build/libs/myai-boot-1.0.0.jar app.jar
 COPY --from=build /workspace/boot/build/bundled-plugins/ bundled-plugins/
+# docker exec myai get-pass prints the admin's initial password.
+COPY --chmod=755 docker/get-pass /usr/local/bin/get-pass
 ENV MYAI_PLUGINS_BUNDLED_DIRECTORY=/app/bundled-plugins \
     MYAI_PLUGINS_DIRECTORY=/plugins \
     MYAI_DATA_DIR=/data

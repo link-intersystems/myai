@@ -3,6 +3,7 @@ package com.linkintersystems.myai.boot;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
+import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -63,6 +64,36 @@ class LlmServiceLifecycleSemiIntegrationTest {
             assertThat(myai.get(first).body()).contains("stopped");
             assertThat(myai.get(second).body()).contains("running");
         }
+    }
+
+    @Test
+    void stopsTheRunningServicesWithMyaiAndStartsThemAgainWhenMyaiStarts() throws Exception {
+        String running;
+        String stopped;
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            running = add(myai, "Running", "Hello");
+            stopped = add(myai, "Stopped", "Hello");
+            myai.post(running + "/start", Map.of());
+        }
+        assertThat(containers.containers()).noneMatch(ManagedContainer::isRunning);
+
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            assertThat(myai.get(running).body()).contains("running");
+            assertThat(myai.get(stopped).body()).contains("stopped");
+        }
+    }
+
+    @Test
+    void leavesTheServicesAloneWhenAnAdminUnbindsThemFromMyai() throws Exception {
+        String service;
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            assertThat(myai.get("/users").body()).contains("Run the LLM services with myai");
+            assertThat(myai.post("/users/service-binding", Map.of()).statusCode()).isEqualTo(302);
+            service = add(myai, "Hello", "Hello");
+            myai.post(service + "/start", Map.of());
+        }
+
+        assertThat(containers.containers()).singleElement().satisfies(container -> assertThat(container.isRunning()).isTrue());
     }
 
     @Test

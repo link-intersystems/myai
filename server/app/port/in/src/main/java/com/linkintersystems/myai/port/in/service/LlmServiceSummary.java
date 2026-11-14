@@ -8,7 +8,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 public record LlmServiceSummary(LlmServiceId id, LlmServiceName name, LlmServiceTypeId type,
-        Optional<String> typeDisplayName, DeviceAssignment devices, boolean missingDevices, LlmServiceStatus status) {
+        Optional<String> typeDisplayName, DeviceAssignment devices, boolean missingDevices, LlmServiceStatus status,
+        boolean webInterface) {
 
     public LlmServiceSummary {
         Objects.requireNonNull(id, "id");

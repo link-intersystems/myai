@@ -9,6 +9,6 @@ Bundled plugin `ollama` with two managed LLM service types on stock Ollama image
 
 Settings (environment): image, context length (`OLLAMA_CONTEXT_LENGTH`), parallel requests (`OLLAMA_NUM_PARALLEL`), models loaded at once (`OLLAMA_MAX_LOADED_MODELS`), keep alive, flash attention, KV cache type, and the models host path (bind-mounted at `/root/.ollama/models`, e.g. `/ai/models/ollama-gpu`; empty = a Docker volume per service).
 
-Panel of a running service: installed and loaded models (size, GPU share, context), pull (in the background, with progress), delete, load, unload, and context-size variants (`/api/create` with `num_ctx`), which replace the `target base context` lines of the old `models-*.txt`.
+Panel of a running service: installed and loaded models (size, GPU share, context), delete, unload, and as background jobs with progress (streamed, so no request timeout cancels them): pull, load, and variants with another context size (`num_ctx`) and/or quantization (`quantize`: q4_K_M, q4_K_S, q8_0, only from F16/F32 models; setting "Quantized variants", on by default), which replace the `target base context` lines of the old `models-*.txt`. A stopped service shows the pull form greyed out.
 
 Built by the `myai.plugin-conventions` build convention: one JAR with its manifest identity and its own dependencies (Jackson), which `boot` collects into `build/bundled-plugins`.

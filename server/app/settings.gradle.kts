@@ -23,6 +23,7 @@ listOf(
     "boot",
     "plugins/ollama",
     "plugins/model-based",
+    "plugins/open-webui",
     "plugins/openai-compatible",
     "plugins/passthrough",
     "plugins/payload-based",

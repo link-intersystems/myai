@@ -51,6 +51,26 @@ class JsonFileStoresSemiIntegrationTest {
     }
 
     @Test
+    void remembersWhichServicesRun() {
+        LlmServiceId other = new LlmServiceId("ollama");
+        new JsonLlmServiceRunStatePortImplementor(data).markRunning(id);
+        new JsonLlmServiceRunStatePortImplementor(data).markRunning(other);
+        new JsonLlmServiceRunStatePortImplementor(data).markStopped(other);
+
+        assertThat(new JsonLlmServiceRunStatePortImplementor(data).running()).containsExactly(id);
+        assertThat(new JsonLlmServiceRunStatePortImplementor(data.resolve("empty")).running()).isEmpty();
+    }
+
+    @Test
+    void bindsTheServicesToMyaiUnlessSwitchedOff() {
+        assertThat(new JsonLlmServiceBindingSettingsPortImplementor(data).bound()).isTrue();
+
+        new JsonLlmServiceBindingSettingsPortImplementor(data).save(false);
+
+        assertThat(new JsonLlmServiceBindingSettingsPortImplementor(data).bound()).isFalse();
+    }
+
+    @Test
     void storesAndReloadsTheRouterSettings() {
         RoutingStrategyTypeId modelBased = new RoutingStrategyTypeId("model-based");
         RouterSettings settings = RouterSettings.NONE.withSettings(modelBased, Map.of("default", "x")).activated(modelBased);

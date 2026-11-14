@@ -1,31 +1,43 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.adapter.docker.DockerContainerRuntimePortImplementor;
+import com.linkintersystems.myai.adapter.file.FileServiceTokenKeyPortImplementor;
+import com.linkintersystems.myai.adapter.file.JsonLlmServiceBindingSettingsPortImplementor;
 import com.linkintersystems.myai.adapter.file.JsonLlmServiceRepositoryPortImplementor;
+import com.linkintersystems.myai.adapter.file.JsonLlmServiceRunStatePortImplementor;
 import com.linkintersystems.myai.adapter.http.JdkServiceHttpPortImplementor;
 import com.linkintersystems.myai.adapter.file.JsonSecretStorePortImplementor;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
+import com.linkintersystems.myai.application.service.AuthenticateServicePortImplementor;
 import com.linkintersystems.myai.application.service.CreateLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.EditLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.FollowLlmServiceLogsPortImplementor;
 import com.linkintersystems.myai.application.service.ListLlmServiceTypesPortImplementor;
 import com.linkintersystems.myai.application.service.ListLlmServicesPortImplementor;
+import com.linkintersystems.myai.application.service.LlmServiceBindingPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
+import com.linkintersystems.myai.application.service.LlmServiceSuspensionPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RemoveLlmServicePortImplementor;
+import com.linkintersystems.myai.application.service.RouterClients;
 import com.linkintersystems.myai.application.service.ServicePanelPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
 import com.linkintersystems.myai.port.in.service.FollowLlmServiceLogsPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
+import com.linkintersystems.myai.port.in.service.LlmServiceSuspensionPort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
+import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
 import java.time.Duration;
@@ -49,6 +61,16 @@ public class ServiceConfiguration {
     }
 
     @Bean
+    LlmServiceRunStatePort llmServiceRunStatePort(ServiceProperties properties) {
+        return new JsonLlmServiceRunStatePortImplementor(properties.dataDir());
+    }
+
+    @Bean
+    LlmServiceBindingSettingsPort llmServiceBindingSettingsPort(ServiceProperties properties) {
+        return new JsonLlmServiceBindingSettingsPortImplementor(properties.dataDir());
+    }
+
+    @Bean
     SecretStorePort secretStorePort(ServiceProperties properties) {
         return new JsonSecretStorePortImplementor(properties.dataDir());
     }
@@ -66,9 +88,19 @@ public class ServiceConfiguration {
     }
 
     @Bean
+    RouterClients routerClients(ServiceProperties properties) {
+        return new RouterClients(new FileServiceTokenKeyPortImplementor(properties.dataDir()), properties.routerUrl());
+    }
+
+    @Bean
+    AuthenticateServicePort authenticateServicePort(RouterClients routerClients, LlmServiceRepositoryPort repository) {
+        return new AuthenticateServicePortImplementor(routerClients, repository);
+    }
+
+    @Bean
     ListLlmServicesPort listLlmServicesPort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
-        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime);
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients) {
+        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients);
     }
 
     @Bean
@@ -80,14 +112,14 @@ public class ServiceConfiguration {
     @Bean
     EditLlmServicePort editLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime) {
-        return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime);
+            ContainerRuntimePort runtime, RouterClients routerClients) {
+        return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime, routerClients);
     }
 
     @Bean
     RemoveLlmServicePort removeLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
-            ContainerRuntimePort runtime) {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime);
+            ContainerRuntimePort runtime, LlmServiceRunStatePort runState) {
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState);
     }
 
     @Bean
@@ -105,8 +137,27 @@ public class ServiceConfiguration {
 
     @Bean
     LlmServiceLifecyclePort llmServiceLifecyclePort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
-        return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime);
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients,
+            LlmServiceRunStatePort runState) {
+        return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime, routerClients,
+                runState);
+    }
+
+    @Bean
+    LlmServiceBindingPort llmServiceBindingPort(LlmServiceBindingSettingsPort settings) {
+        return new LlmServiceBindingPortImplementor(settings);
+    }
+
+    @Bean
+    LlmServiceSuspensionPort llmServiceSuspensionPort(LlmServiceBindingSettingsPort settings,
+            LlmServiceRunStatePort runState, LlmServiceRepositoryPort repository, LlmServiceLifecyclePort lifecycle,
+            ContainerRuntimePort runtime) {
+        return new LlmServiceSuspensionPortImplementor(settings, runState, repository, lifecycle, runtime);
+    }
+
+    @Bean
+    LlmServicesBoundToMyai llmServicesBoundToMyai(LlmServiceSuspensionPort suspension) {
+        return new LlmServicesBoundToMyai(suspension);
     }
 
     @Bean

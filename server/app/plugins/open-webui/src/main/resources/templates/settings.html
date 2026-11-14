@@ -1,0 +1,13 @@
+<div class="open-webui-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Image <input name="image" th:value="${image}" size="50"></label></p>
+    <p><label>Data host path <input name="data-path" th:value="${dataPath}" size="40" placeholder="empty: a Docker volume"></label>
+        <span class="muted">chats, users and settings of Open WebUI</span></p>
+    <p><label><input type="checkbox" name="web-interface" th:checked="${webInterfaceOn}"> Export web interface</label>
+        <span class="muted">opened from the dashboard</span></p>
+    <p><label>Router token <input name="router-token" type="password" autocomplete="new-password"
+                                  th:placeholder="${routerTokenSet} ? 'set, leave empty to keep it' : 'empty: myai creates one'"></label>
+        <label th:if="${routerTokenSet}"><input type="checkbox" name="remove-router-token"> remove</label></p>
+</div>

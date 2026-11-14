@@ -8,7 +8,7 @@ http {
     error_log  /var/log/nginx/error.log warn;
 
     # Lets proxy_pass below resolve at request time (via Docker's embedded DNS)
-    # instead of at config load, so nginx still starts even while open-webui /
+    # instead of at config load, so nginx still starts even while
     # the myai app / the web-search MCP helper aren't up yet.
     resolver 127.0.0.11 valid=10s;
 
@@ -33,20 +33,20 @@ http {
         client_max_body_size 32m;
 
         location / {
-            # Resolved at request time so nginx can start before open-webui is up.
-            set $openwebui http://open-webui:8080;
-            proxy_pass $openwebui;
+            # The myai app without a prefix: it shows its pages here too, and forwards the root-absolute
+            # requests (/_app/..., /api/...) of the web interface last opened at /myai/services/<id>/web/
+            # to that service (e.g. Open WebUI, which only works at the root of a site).
+            set $myai http://myai:8080;
+            proxy_pass $myai;
 
             proxy_http_version 1.1;
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Proto $scheme;
 
-            # wichtig für Open WebUI / WebSockets
-            proxy_set_header Upgrade $http_upgrade;
-            proxy_set_header Connection "upgrade";
-
+            # Answers of chat UIs are streamed.
+            proxy_buffering off;
             proxy_read_timeout 600s;
             proxy_send_timeout 600s;
         }

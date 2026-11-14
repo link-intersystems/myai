@@ -7,12 +7,12 @@ import java.util.List;
 
 public final class OllamaPlugin implements MyaiPlugin {
 
-    private final OllamaPulls pulls = new OllamaPulls();
+    private final OllamaJobs jobs = new OllamaJobs();
 
     @Override
     public List<LlmServiceType> llmServiceTypes() {
         return Arrays.stream(OllamaBackend.values())
-                .<LlmServiceType>map(backend -> new OllamaServiceType(backend, pulls))
+                .<LlmServiceType>map(backend -> new OllamaServiceType(backend, jobs))
                 .toList();
     }
 }

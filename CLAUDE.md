@@ -8,7 +8,7 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 ## Repository Layout
 
-Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, Open WebUI, SearXNG, a Docker socket proxy, nginx) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
+Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, SearXNG, a Docker socket proxy, nginx; Open WebUI is a myai LLM service, `plugins/open-webui`) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
 
 ## myai app (`server/app/`)
 
@@ -20,16 +20,17 @@ Spring Boot 3.5, Java 25 toolchain, Gradle Kotlin DSL; run Gradle from `server/a
 ```
 
 Conventions that the code does not show:
+- Every new feature can be enabled and disabled (by an admin, on the page that configures it), unless the user says otherwise; choose a sensible default state and say which.
 - Plugins decide, the core acts (ADR 0002): an LLM service type returns a `ContainerSpec`, a routing strategy a `RoutingDecision`; only the core talks to Docker, forwards, streams and holds credentials. Plugins depend only on `plugin-api` (JDK only, versioned by `myaiPluginApiVersion` in `gradle.properties` = `MyaiPlugin.API_VERSION`).
 - Every LLM service type and routing strategy type is a plugin JAR in `plugins/` (built by `myai.plugin-conventions`, its dependencies inside the JAR); a new bundled plugin is added to `bundledPlugins` in `boot/build.gradle.kts`. Shared code of routing plugins goes into `plugins/routing-support` (a library, not a plugin).
 - Plugin pages are Thymeleaf templates in the plugin JAR rendered by the core (ADR 0003), outside a web context: template variables must be public types, and action forms post to the relative URL `|${serviceId}/actions/<action>|`.
 - Secrets reach plugin pages only as `Secret.REDACTED`; containers and `BearerAuthenticated` get them revealed.
 - Tests per `.sandbox/config/claude/TESTING.md`; boot semi-integration tests start the app with `RunningMyai`, which replaces Docker, HTTP to services and forwarding with the port mocks.
-- The app has no login: keep it behind nginx on a trusted LAN. Non-GET requests from other sites are rejected (`CrossSiteRequestGuard`).
+- Users (`domain/user`): every page needs a login (`AuthenticationFilter`, session cookie, or the "remember me" cookie whose token hash is stored like API tokens), `/users` only for admins; `/router/**` needs a user's API token (`ApiTokenFilter`, Bearer or `x-api-key`; only its SHA-256 is stored) unless an admin allows anonymous router access on `/users`. On first start the app creates `admin` with a random password in `<data>/secrets/initial-admin-password` (`docker exec myai get-pass`), deleted once the admin changes it. Registration is off until an admin opens it (manual or automatic approval). Boot tests log in as admin through `RunningMyai`. Non-GET requests from other sites are rejected (`CrossSiteRequestGuard`).
 
 ## Server stack (`server/`)
 
-`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` Open WebUI, `/myai/` the app (prefix stripped, sent as `X-Forwarded-Prefix`), `/router/` the app's router, `/mcp` SearXNG MCP. The LLM services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the LLM services.
+`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` the app without prefix (root-absolute requests of the last opened service web UI, e.g. Open WebUI, see `server/app/README.md`), `/myai/` the app (prefix stripped, sent as `X-Forwarded-Prefix`), `/router/` the app's router, `/mcp` SearXNG MCP. The LLM services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the LLM services.
 
 ## Coding-agent scripts (`coding-agents/`)
 

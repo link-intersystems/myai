@@ -40,16 +40,18 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final ListLlmDevicesPort devices;
     private final TemplateRenderingPort renderer;
     private final ContainerRuntimePort runtime;
+    private final RouterClients routerClients;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime) {
+            ContainerRuntimePort runtime, RouterClients routerClients) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
     }
 
     @Override
@@ -108,7 +110,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
-        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets));
+        LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients);
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),

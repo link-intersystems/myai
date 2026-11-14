@@ -20,8 +20,11 @@ import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
+import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
+import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
+import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +37,9 @@ final class LlmServiceFixture {
     final LlmServiceRepositoryPortMock repository = new LlmServiceRepositoryPortMock();
     final SecretStorePortMock secrets = new SecretStorePortMock();
     final ContainerRuntimePortMock runtime = new ContainerRuntimePortMock();
+    final LlmServiceRunStatePortMock runState = new LlmServiceRunStatePortMock();
+    final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
+    final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
@@ -72,15 +78,15 @@ final class LlmServiceFixture {
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
-                runtime);
+                runtime, routerClients);
     }
 
     ListLlmServicesPortImplementor list() {
-        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime);
+        return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients);
     }
 
     RemoveLlmServicePortImplementor remove() {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime);
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState);
     }
 
     ServicePanelPortImplementor panel() {
@@ -89,7 +95,12 @@ final class LlmServiceFixture {
     }
 
     LlmServiceLifecyclePortImplementor lifecycle() {
-        return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime);
+        return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime, routerClients,
+                runState);
+    }
+
+    LlmServiceSuspensionPortImplementor suspension() {
+        return new LlmServiceSuspensionPortImplementor(bindingSettings, runState, repository, lifecycle(), runtime);
     }
 
     void assign(LlmServiceId id, LlmDeviceId... assigned) {

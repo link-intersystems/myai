@@ -104,6 +104,7 @@ class RouterSemiIntegrationTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest request = HttpRequest.newBuilder(URI.create(myai.baseUrl() + path))
                     .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + myai.apiToken())
                     .method(method, body.isEmpty() ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
                     .build();
             return client.send(request, HttpResponse.BodyHandlers.ofString());

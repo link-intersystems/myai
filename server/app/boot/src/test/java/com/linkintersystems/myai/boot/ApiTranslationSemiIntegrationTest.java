@@ -66,7 +66,8 @@ class ApiTranslationSemiIntegrationTest {
     private HttpResponse<String> send(RunningMyai myai, String body) throws Exception {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(HttpRequest.newBuilder(URI.create(myai.baseUrl() + "/router/v1/messages"))
-                    .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                    .header("Content-Type", "application/json").header("x-api-key", myai.apiToken())
+                    .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                     HttpResponse.BodyHandlers.ofString());
         }
     }

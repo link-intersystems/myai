@@ -4,6 +4,7 @@ import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
@@ -15,6 +16,7 @@ import com.linkintersystems.myai.port.in.service.StartOutcome;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.util.List;
 import java.util.Objects;
@@ -27,14 +29,19 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     private final ListLlmDevicesPort devices;
     private final SecretStorePort secrets;
     private final ContainerRuntimePort runtime;
+    private final RouterClients routerClients;
+    private final LlmServiceRunStatePort runState;
 
     public LlmServiceLifecyclePortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
+            RouterClients routerClients, LlmServiceRunStatePort runState) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
+        this.runState = Objects.requireNonNull(runState, "runState");
     }
 
     @Override
@@ -52,14 +59,17 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
             conflicts.forEach(conflict -> stop(conflict.id()));
         }
         runtime.start(currentContainer(service, type, found));
+        runState.markRunning(service.id());
         return new StartOutcome.Started();
     }
 
     @Override
     public synchronized void stop(LlmServiceId id) {
-        new ServiceContainers(runtime).of(service(id).id())
+        LlmServiceId stopped = service(id).id();
+        new ServiceContainers(runtime).of(stopped)
                 .filter(ManagedContainer::isRunning)
                 .ifPresent(runtime::stop);
+        runState.markStopped(stopped);
     }
 
     @Override
@@ -104,7 +114,8 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
 
     private ManagedContainer currentContainer(LlmService service, ManagedLlmServiceType type, List<LlmDevice> found) {
         LlmServiceConfigs configs = new LlmServiceConfigs(secrets);
-        ContainerSpec spec = type.containerSpec(configs.forContainer(service, found));
+        LlmServiceConfig config = configs.forContainer(service, found);
+        ContainerSpec spec = routerClients.withRouterAccess(type.containerSpec(config), type, config);
         String fingerprint = new ContainerSpecFingerprint().of(spec);
         Optional<ManagedContainer> existing = new ServiceContainers(runtime).of(service.id());
         if (existing.filter(container -> container.fingerprint().equals(fingerprint)).isPresent()) {

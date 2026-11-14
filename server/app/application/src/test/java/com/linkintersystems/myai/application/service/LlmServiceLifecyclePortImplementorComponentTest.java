@@ -100,6 +100,27 @@ class LlmServiceLifecyclePortImplementorComponentTest {
     }
 
     @Test
+    void remembersWhichServicesTheUserStartedAndStopped() {
+        LlmServiceId strata = fixture.createService("Strata");
+
+        lifecycle.start(ollama, ConflictResolution.ASK);
+        lifecycle.start(strata, ConflictResolution.START_ANYWAY);
+        lifecycle.stop(strata);
+
+        assertThat(fixture.runState.running()).containsExactly(ollama);
+    }
+
+    @Test
+    void remembersConflictingServicesItStoppedAsStopped() {
+        LlmServiceId strata = runningServiceOn("Strata", fixture.gpu1.id());
+        fixture.assign(ollama, fixture.gpu1.id());
+
+        lifecycle.start(ollama, ConflictResolution.STOP_CONFLICTING);
+
+        assertThat(fixture.runState.running()).containsExactly(ollama).doesNotContain(strata);
+    }
+
+    @Test
     void reusesTheStoppedContainerWhenNothingChanged() {
         lifecycle.start(ollama, ConflictResolution.ASK);
         lifecycle.stop(ollama);

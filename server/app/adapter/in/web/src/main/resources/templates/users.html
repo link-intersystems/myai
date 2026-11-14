@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Users')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Users</h2>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <form method="post" th:action="@{/users/registration}">
+        <fieldset class="form-grid">
+            <legend>Registration</legend>
+            <p><label>New users
+                <select name="mode">
+                    <option th:each="m : ${modes}" th:value="${m.name()}" th:selected="${m.name() == mode}"
+                            th:text="${m.name() == 'DISABLED'} ? 'cannot register' : (${m.name() == 'MANUAL_APPROVAL'} ? 'register, an admin approves' : 'register and are approved at once')"></option>
+                </select></label></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
+    <form method="post" th:action="@{/users/remember-me}">
+        <fieldset class="form-grid">
+            <legend>Remember me</legend>
+            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${rememberMe}"> Offer "remember me" on the login page</label>
+                <span class="muted">switching it off also ends remembered logins</span></p>
+            <p><label>Logins are remembered for <input name="days" type="number" min="1" max="365" required th:value="${rememberDays}"></label>
+                <span class="muted">days</span></p>
+            <p><label><input type="checkbox" name="renewOnUse" value="true" th:checked="${renewOnUse}"> Renew on every visit</label>
+                <span class="muted">the days then count from the last visit instead of the login</span></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
+    <form method="post" th:action="@{/users/web-interfaces}">
+        <fieldset>
+            <legend>Web interfaces</legend>
+            <p><label><input type="checkbox" name="framed" value="true" th:checked="${framedWebInterfaces}"> Show a service's web interface inside myai, below the top bar</label>
+                <span class="muted">otherwise "open web UI" opens it directly</span></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
+    <form method="post" th:action="@{/users/service-binding}">
+        <fieldset>
+            <legend>LLM services</legend>
+            <p><label><input type="checkbox" name="bound" value="true" th:checked="${servicesBound}"> Run the LLM services with myai</label>
+                <span class="muted">myai starts the services that were running when it starts again and stops them all when it stops</span></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
+    <form method="post" th:action="@{/users/router-access}">
+        <fieldset>
+            <legend>Router</legend>
+            <p><label><input type="checkbox" name="anonymous" value="true" th:checked="${anonymousRouter}"> Allow requests without an API token</label>
+                <span class="muted">anyone who reaches <code>/router/</code> can then use the LLM services</span></p>
+            <p><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
+    <table>
+        <thead><tr><th>Name</th><th>Role</th><th>State</th><th>API token</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="u : ${users}">
+            <td th:text="${u.name()}">name</td>
+            <td th:text="${u.admin()} ? 'admin' : 'user'">role</td>
+            <td th:text="${u.active()} ? 'active' : 'awaiting approval'" th:classappend="${u.active()} ? '' : 'warning'">state</td>
+            <td th:text="${u.hasApiToken()} ? 'yes' : 'no'">no</td>
+            <td class="actions">
+                <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button>Approve</button></form>
+                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}"><button>Delete</button></form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+</body>
+</html>

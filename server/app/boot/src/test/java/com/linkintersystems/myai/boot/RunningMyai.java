@@ -4,16 +4,20 @@ import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import java.io.IOException;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -21,6 +25,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 final class RunningMyai implements AutoCloseable {
 
     private final ConfigurableApplicationContext context;
+    private final CookieManager cookies = new CookieManager();
+    private final Path root;
+    private final boolean ownsContext;
 
     RunningMyai(Path root) {
         this(root, new ContainerRuntimePortMock());
@@ -39,6 +46,8 @@ final class RunningMyai implements AutoCloseable {
         Objects.requireNonNull(forwarding, "forwarding");
         Objects.requireNonNull(containers, "containers");
         Objects.requireNonNull(http, "http");
+        this.root = root;
+        this.ownsContext = true;
         this.context = new SpringApplicationBuilder(MyaiApplication.class)
                 .initializers(context -> {
                     context.getBeanFactory().registerSingleton("containerRuntimePortMock", containers);
@@ -54,6 +63,39 @@ final class RunningMyai implements AutoCloseable {
                         "myai.devices.amdgpu-ids=" + root.resolve("share/libdrm/amdgpu.ids"),
                         "myai.devices.pci-ids=" + root.resolve("share/misc/pci.ids"))
                 .run();
+        try {
+            logIn("admin", initialAdminPassword());
+        } catch (IOException | InterruptedException e) {
+            context.close();
+            throw new IllegalStateException("Cannot log in as admin", e);
+        }
+    }
+
+    private RunningMyai(ConfigurableApplicationContext context, Path root) {
+        this.context = context;
+        this.root = root;
+        this.ownsContext = false;
+    }
+
+    RunningMyai anotherBrowser() {
+        return new RunningMyai(context, root);
+    }
+
+    String initialAdminPassword() throws IOException {
+        return Files.readString(root.resolve("data/secrets/initial-admin-password")).strip();
+    }
+
+    HttpResponse<String> logIn(String name, String password) throws IOException, InterruptedException {
+        return post("/login", Map.of("name", List.of(name), "password", List.of(password)));
+    }
+
+    String apiToken() throws IOException, InterruptedException {
+        Matcher token = Pattern.compile("<code class=\"token\">([^<]+)</code>")
+                .matcher(post("/account/api-token", Map.of()).body());
+        if (!token.find()) {
+            throw new IllegalStateException("No API token on the account page");
+        }
+        return token.group(1);
     }
 
     <T> T bean(Class<T> type) {
@@ -77,7 +119,9 @@ final class RunningMyai implements AutoCloseable {
 
     @Override
     public void close() {
-        context.close();
+        if (ownsContext) {
+            context.close();
+        }
     }
 
     String baseUrl() {
@@ -89,7 +133,7 @@ final class RunningMyai implements AutoCloseable {
     }
 
     private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
-        try (HttpClient client = HttpClient.newHttpClient()) {
+        try (HttpClient client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             return client.send(request, HttpResponse.BodyHandlers.ofString());
         }
     }

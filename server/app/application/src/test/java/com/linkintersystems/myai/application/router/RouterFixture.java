@@ -9,6 +9,7 @@ import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
+import com.linkintersystems.myai.application.service.RouterClients;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
@@ -32,7 +33,9 @@ import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
+import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
+import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +46,7 @@ final class RouterFixture {
     final LlmServiceRepositoryPortMock repository = new LlmServiceRepositoryPortMock();
     final SecretStorePortMock secrets = new SecretStorePortMock();
     final ContainerRuntimePortMock runtime = new ContainerRuntimePortMock();
+    final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes serviceTypes = new LlmServiceTypes(plugins);
     final RoutingStrategyTypes strategyTypes = new RoutingStrategyTypes(plugins);
@@ -100,7 +104,8 @@ final class RouterFixture {
     LlmServiceId managedService(String name, String token) {
         LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
-        new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(), runtime)
+        new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
+                runtime, routerClients)
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
                         Map.of("context", List.of("4096"), "token", List.of(token))));
         return id;
@@ -112,7 +117,8 @@ final class RouterFixture {
     }
 
     void start(LlmServiceId id) {
-        new LlmServiceLifecyclePortImplementor(repository, serviceTypes, devices, secrets, runtime)
+        new LlmServiceLifecyclePortImplementor(repository, serviceTypes, devices, secrets, runtime, routerClients,
+                new LlmServiceRunStatePortMock())
                 .start(id, ConflictResolution.START_ANYWAY);
     }
 }

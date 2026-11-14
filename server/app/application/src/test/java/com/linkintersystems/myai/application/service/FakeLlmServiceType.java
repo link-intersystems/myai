@@ -16,13 +16,14 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
+import com.linkintersystems.myai.plugin.api.WebInterface;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated {
+        BearerAuthenticated, WebInterface {
 
     @Override
     public TypeId id() {
@@ -58,7 +59,8 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
         if (!contextSize.matches("\\d+")) {
             return new SubmitResult.Invalid(new Html("context must be a number"));
         }
-        Settings settings = subject.settings().with("context", contextSize);
+        Settings settings = form.first("web").map(path -> subject.settings().with("web", path)).orElse(subject.settings())
+                .with("context", contextSize);
         String token = form.first("token").orElse("");
         return new SubmitResult.Saved(token.isEmpty() ? settings : settings.withSecret("token", new Secret(token)));
     }
@@ -88,6 +90,16 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
         String model = form.first("model").orElse("");
         boolean pulled = connection.post("/" + action, "{\"model\":\"" + model + "\"}").isSuccess();
         return new ActionResult(pulled, action + " " + model);
+    }
+
+    @Override
+    public Optional<Html> renderStoppedPanel(LlmServiceConfig config, PageContext context) {
+        return Optional.of(new Html("stopped panel of " + config.id()));
+    }
+
+    @Override
+    public Optional<String> webInterfacePath(LlmServiceConfig config) {
+        return config.settings().get("web");
     }
 
     @Override

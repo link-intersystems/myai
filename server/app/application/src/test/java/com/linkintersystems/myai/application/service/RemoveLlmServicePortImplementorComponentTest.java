@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import java.util.List;
@@ -27,6 +28,16 @@ class RemoveLlmServicePortImplementorComponentTest {
 
         assertThat(fixture.repository.findAll()).isEmpty();
         assertThat(fixture.secrets.secretsOf(id)).isEmpty();
+    }
+
+    @Test
+    void forgetsThatARemovedServiceWasRunning() {
+        LlmServiceId id = fixture.createService("Ollama");
+        fixture.lifecycle().start(id, ConflictResolution.ASK);
+
+        fixture.remove().remove(id);
+
+        assertThat(fixture.runState.running()).isEmpty();
     }
 
     @Test

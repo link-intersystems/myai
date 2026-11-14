@@ -41,6 +41,25 @@
         <label>Name <input name="name" required maxlength="64"></label>
         <button type="submit">Add</button>
     </form>
+    <script>
+        (() => {
+            const form = document.querySelector('form select[name="type"]')?.form;
+            if (!form) {
+                return;
+            }
+            const type = form.elements.namedItem('type');
+            const name = form.elements.namedItem('name');
+            let suggested = '';
+            const suggest = () => {
+                if (name.value === '' || name.value === suggested) {
+                    suggested = type.selectedOptions[0].text;
+                    name.value = suggested;
+                }
+            };
+            type.addEventListener('change', suggest);
+            suggest();
+        })();
+    </script>
 </main>
 </body>
 </html>

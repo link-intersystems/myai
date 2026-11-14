@@ -7,4 +7,5 @@ Bundled plugin `strata` with the managed LLM service type `strata` on Strata's p
 - GPU roles: one role (main, helper) per assigned GPU, cards numbered in slot order → `GPU_ROLES` (`0=helper,1=main`); at least one GPU and one main are required. Only `/dev/kfd` and the assigned GPUs' render nodes are passed.
 - API key (secret, generated for a new service) → `API_KEY`; the core authenticates with it (`BearerAuthenticated`).
 - Data: a host path or a volume per service at `/data`; shm 2 GB, memlock unlimited, 2 minutes to stop.
+- Web interface (off by default): shown at `/services/<id>/web/` below the myai top bar, directly at `/services/<id>/web/direct/` (Strata's `/`), with the API key added by the core.
 - Panel: `/v1/telemetry` (state, model, context, slots, speed, RAM, totals, per-GPU VRAM, load, temperature, power).

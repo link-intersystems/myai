@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.adapter.file.JsonRouterSettingsRepositoryPortImplementor;
+import com.linkintersystems.myai.adapter.file.JsonWebInterfaceSettingsPortImplementor;
 import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
 import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
 import com.linkintersystems.myai.adapter.translation.JacksonApiTranslationPortImplementor;
@@ -13,12 +14,16 @@ import com.linkintersystems.myai.application.router.RouteRequestPortImplementor;
 import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
+import com.linkintersystems.myai.application.service.ForwardWebInterfacePortImplementor;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.application.service.WebInterfaceFramingPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
+import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
+import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
 import com.linkintersystems.myai.port.out.router.ForwardingPort;
@@ -54,6 +59,16 @@ public class RouterConfiguration {
     @ConditionalOnMissingBean(ForwardingPort.class)
     ForwardingPort forwardingPort() {
         return new JdkForwardingPortImplementor();
+    }
+
+    @Bean
+    ForwardWebInterfacePort forwardWebInterfacePort(ServiceEndpoints endpoints, ForwardingPort forwarding) {
+        return new ForwardWebInterfacePortImplementor(endpoints, forwarding);
+    }
+
+    @Bean
+    WebInterfaceFramingPort webInterfaceFramingPort(ServiceProperties properties) {
+        return new WebInterfaceFramingPortImplementor(new JsonWebInterfaceSettingsPortImplementor(properties.dataDir()));
     }
 
     @Bean

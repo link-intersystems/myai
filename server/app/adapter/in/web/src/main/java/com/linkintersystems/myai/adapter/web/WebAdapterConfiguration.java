@@ -6,14 +6,24 @@ import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
+import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
 import com.linkintersystems.myai.port.in.service.FollowLlmServiceLogsPort;
+import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
+import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
+import com.linkintersystems.myai.port.in.user.AuthenticateUserPort;
+import com.linkintersystems.myai.port.in.user.ManageAccountPort;
+import com.linkintersystems.myai.port.in.user.ManageUsersPort;
+import com.linkintersystems.myai.port.in.user.RegisterUserPort;
+import com.linkintersystems.myai.port.in.user.RememberMePort;
+import com.linkintersystems.myai.port.in.user.RouterAccessPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -34,6 +44,12 @@ public class WebAdapterConfiguration {
     LlmServicesController llmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
             CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels) {
         return new LlmServicesController(services, types, create, edit, remove, panels);
+    }
+
+    @Bean
+    WebInterfaceController webInterfaceController(ForwardWebInterfacePort webInterfaces, WebInterfaceFramingPort framing,
+            ListLlmServicesPort services) {
+        return new WebInterfaceController(webInterfaces, framing, services);
     }
 
     @Bean
@@ -61,6 +77,44 @@ public class WebAdapterConfiguration {
     RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, ActivateRoutingStrategyPort activation,
             EditRoutingStrategyPort editing) {
         return new RoutingPageController(strategies, activation, editing);
+    }
+
+    @Bean
+    LoginController loginController(AuthenticateUserPort authentication, RegisterUserPort registration,
+            RememberMePort rememberMe) {
+        return new LoginController(authentication, registration, rememberMe);
+    }
+
+    @Bean
+    RegistrationController registrationController(RegisterUserPort registration) {
+        return new RegistrationController(registration);
+    }
+
+    @Bean
+    AccountController accountController(ManageAccountPort account) {
+        return new AccountController(account);
+    }
+
+    @Bean
+    UsersController usersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
+            WebInterfaceFramingPort framing, LlmServiceBindingPort binding) {
+        return new UsersController(users, routerAccess, rememberMe, framing, binding);
+    }
+
+    @Bean
+    AuthenticationFilter authenticationFilter(AuthenticateUserPort authentication, RememberMePort rememberMe) {
+        return new AuthenticationFilter(authentication, rememberMe);
+    }
+
+    @Bean
+    WebInterfaceFallbackFilter webInterfaceFallbackFilter(ForwardWebInterfacePort webInterfaces) {
+        return new WebInterfaceFallbackFilter(webInterfaces);
+    }
+
+    @Bean
+    ApiTokenFilter apiTokenFilter(AuthenticateUserPort authentication, RouterAccessPort access,
+            AuthenticateServicePort services) {
+        return new ApiTokenFilter(authentication, access, services);
     }
 
     @Bean

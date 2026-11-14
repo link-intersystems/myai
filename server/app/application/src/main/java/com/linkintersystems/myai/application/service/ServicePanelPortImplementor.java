@@ -4,6 +4,7 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
@@ -47,7 +48,12 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
 
     @Override
     public Optional<String> panel(LlmServiceId id) {
-        return running(service(id)).map(panel -> {
+        LlmService service = service(id);
+        Optional<RunningPanel> running = running(service);
+        if (running.isEmpty()) {
+            return stopped(service);
+        }
+        return running.map(panel -> {
             try {
                 return panel.panel().renderPanel(panel.config(), panel.connection(), panel.pageContext(renderer)).value();
             } catch (ServiceUnavailableException e) {
@@ -76,6 +82,14 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     private LlmService service(LlmServiceId id) {
         Objects.requireNonNull(id, "id");
         return repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
+    }
+
+    private Optional<String> stopped(LlmService service) {
+        return types.find(service.type())
+                .filter(type -> type.type() instanceof ServicePanel)
+                .flatMap(type -> ((ServicePanel) type.type()).renderStoppedPanel(
+                        new LlmServiceConfigs(secrets).forPage(service, devices.devices()), type.pageContext(renderer)))
+                .map(Html::value);
     }
 
     private Optional<RunningPanel> running(LlmService service) {

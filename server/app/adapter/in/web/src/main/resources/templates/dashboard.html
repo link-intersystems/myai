@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>myai</title>
     <base th:href="@{/services/}">
-    <link rel="stylesheet" th:href="@{/myai/myai.css}">
-    <script th:src="@{/myai/suggestions.js}" defer></script>
+    <link rel="stylesheet" th:href="@{/myai-assets/myai.css}">
+    <script th:src="@{/myai-assets/suggestions.js}" defer></script>
+    <script th:src="@{/myai-assets/login-timer.js}" defer></script>
 </head>
 <body>
 <header th:replace="~{layout :: header}"></header>
@@ -58,6 +59,7 @@
                 <div class="service-head">
                     <h3 class="title" th:title="${c.service().name().value()}"><a th:href="@{/services/{id}(id=${sid})}" th:text="${c.service().name().value()}">service</a>
                         <span class="muted">(<span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span>, <span th:replace="~{service-state :: state(${c.service().status()})}"></span>)</span></h3>
+                    <a class="details" th:if="${c.service().webInterface()}" th:href="|${sid}/web/|" target="_blank" rel="noopener">open web UI</a>
                     <a href="#" class="details" th:data-dialog="|devices-${sid}|">details</a>
                 </div>
                 <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
@@ -104,6 +106,10 @@ sudo apt-get install pci.ids libdrm-common</pre>
         const refresh = async () => {
             try {
                 const response = await fetch(dashboard.dataset.refresh, {cache: 'no-store'});
+                const loginExpires = response.headers.get('X-Myai-Login-Expires');
+                if (loginExpires) {
+                    document.querySelectorAll('[data-login-expires]').forEach(timer => timer.dataset.loginExpires = loginExpires);
+                }
                 if (response.ok && !editing()) {
                     dashboard.innerHTML = await response.text();
                     restoreExpanded();

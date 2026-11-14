@@ -8,12 +8,18 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.core.Ordered;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-public final class CrossSiteRequestGuard extends OncePerRequestFilter {
+public final class CrossSiteRequestGuard extends OncePerRequestFilter implements Ordered {
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS");
     private static final Set<String> SAME_SITE_FETCHES = Set.of("same-origin", "none");
+
+    @Override
+    public int getOrder() {
+        return AuthenticationFilter.ORDER - 10;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

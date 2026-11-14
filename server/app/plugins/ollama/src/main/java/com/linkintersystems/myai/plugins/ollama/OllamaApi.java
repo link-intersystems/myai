@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.linkintersystems.myai.plugin.api.HttpResult;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.stream.StreamSupport;
@@ -33,30 +34,39 @@ final class OllamaApi {
                 .toList();
     }
 
-    HttpResult pull(String model, Consumer<String> status) {
-        return connection.postStreaming("/api/pull", body(json.createObjectNode().put("model", model).put("stream", true)),
-                line -> {
-                    status.accept(progressOf(line));
-                    return true;
-                });
+    HttpResult pull(String model, Consumer<JobProgress> status) {
+        return streamed("/api/pull", json.createObjectNode().put("model", model).put("stream", true), status);
     }
 
     HttpResult delete(String model) {
         return connection.delete("/api/delete", body(json.createObjectNode().put("model", model)));
     }
 
-    HttpResult load(String model, String keepAlive) {
-        return connection.post("/api/generate", body(json.createObjectNode().put("model", model).put("keep_alive", keepAlive)));
+    HttpResult load(String model, String keepAlive, Consumer<JobProgress> status) {
+        status.accept(new JobProgress("loading"));
+        return streamed("/api/generate", json.createObjectNode().put("model", model).put("keep_alive", keepAlive), status);
     }
 
     HttpResult unload(String model) {
         return connection.post("/api/generate", body(json.createObjectNode().put("model", model).put("keep_alive", 0)));
     }
 
-    HttpResult createVariant(String model, String from, int contextLength) {
-        ObjectNode request = json.createObjectNode().put("model", model).put("from", from).put("stream", false);
-        request.putObject("parameters").put("num_ctx", contextLength);
-        return connection.post("/api/create", body(request));
+    HttpResult createVariant(String model, String from, Optional<Integer> contextLength, Optional<String> quantization,
+            Consumer<JobProgress> status) {
+        ObjectNode request = json.createObjectNode().put("model", model).put("from", from).put("stream", true);
+        quantization.ifPresent(type -> request.put("quantize", type));
+        contextLength.ifPresent(length -> request.putObject("parameters").put("num_ctx", length));
+        return streamed("/api/create", request, status);
+    }
+
+    private HttpResult streamed(String path, ObjectNode request, Consumer<JobProgress> status) {
+        return connection.postStreaming(path, body(request), line -> {
+            JobProgress progress = progressOf(line);
+            if (!progress.status().isEmpty() || progress.failed()) {
+                status.accept(progress);
+            }
+            return !progress.failed();
+        });
     }
 
     private List<JsonNode> models(HttpResult result) {
@@ -66,14 +76,13 @@ final class OllamaApi {
         return StreamSupport.stream(read(result.body()).path("models").spliterator(), false).toList();
     }
 
-    private String progressOf(String line) {
+    private JobProgress progressOf(String line) {
         JsonNode progress = read(line);
         if (progress.has("error")) {
-            return "error: " + progress.path("error").asText();
+            return new JobProgress("error: " + progress.path("error").asText(), 0, 0, true);
         }
-        long total = progress.path("total").asLong();
-        String status = progress.path("status").asText();
-        return total > 0 ? status + " " + (100 * progress.path("completed").asLong() / total) + "%" : status;
+        return new JobProgress(progress.path("status").asText(), progress.path("completed").asLong(),
+                progress.path("total").asLong(), false);
     }
 
     private JsonNode read(String text) {

@@ -16,10 +16,11 @@ class MyaiApplicationSemiIntegrationTest {
     private MockMvcTester mvc;
 
     @Test
-    void servesThePageShell() {
-        assertThat(mvc.get().uri("/"))
+    void sendsVisitorsWithoutLoginToTheLoginPage() {
+        assertThat(mvc.get().uri("/")).hasRedirectedUrl("/login");
+        assertThat(mvc.get().uri("/login"))
                 .hasStatusOk()
                 .bodyText()
-                .contains("<title>myai</title>");
+                .contains("<title>Log in</title>").doesNotContain("LLM services");
     }
 }

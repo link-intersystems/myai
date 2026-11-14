@@ -1,0 +1,9 @@
+#!/bin/sh
+# Prints the admin's initial password; it is gone once the admin has changed it.
+file="${MYAI_DATA_DIR:-/data}/secrets/initial-admin-password"
+if [ -r "$file" ]; then
+    cat "$file"
+else
+    echo "No initial password: the admin has changed it. Reset it by deleting ${MYAI_DATA_DIR:-/data}/secrets/users.json and restarting." >&2
+    exit 1
+fi

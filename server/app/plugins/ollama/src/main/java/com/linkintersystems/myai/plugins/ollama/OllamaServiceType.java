@@ -20,8 +20,11 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
@@ -31,11 +34,11 @@ final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<Llm
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
 
     private final OllamaBackend backend;
-    private final OllamaPulls pulls;
+    private final OllamaJobs jobs;
 
-    OllamaServiceType(OllamaBackend backend, OllamaPulls pulls) {
+    OllamaServiceType(OllamaBackend backend, OllamaJobs jobs) {
         this.backend = Objects.requireNonNull(backend, "backend");
-        this.pulls = Objects.requireNonNull(pulls, "pulls");
+        this.jobs = Objects.requireNonNull(jobs, "jobs");
     }
 
     @Override
@@ -101,44 +104,64 @@ final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<Llm
     public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
         OllamaApi api = new OllamaApi(connection);
         return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
-                "loaded", api.loaded(), "pulls", pulls.progressOf(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS));
+                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
+                "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
+    }
+
+    @Override
+    public Optional<Html> renderStoppedPanel(LlmServiceConfig config, PageContext context) {
+        return Optional.of(context.render("stopped-panel", Map.of()));
     }
 
     @Override
     public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
             PageContext context) {
+        if (action.equals("dismiss")) {
+            jobs.dismiss(config.id(), form.first("job").orElse(""));
+            return new ActionResult(true, "Dismissed");
+        }
         String model = form.first("model").orElse("").strip();
         if (!MODEL_NAME.matcher(model).matches()) {
             return new ActionResult(false, "Invalid model name: " + model);
         }
         OllamaApi api = new OllamaApi(connection);
+        String keepAlive = new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE);
         return switch (action) {
-            case "pull" -> pulls.start(config.id(), model, connection)
-                    ? new ActionResult(true, "Pulling " + model + " in the background")
-                    : new ActionResult(false, model + " is already being pulled");
-            case "dismiss" -> dismissed(config, model);
+            case "pull" -> background(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
             case "delete" -> result(api.delete(model), "Deleted " + model);
-            case "load" -> result(api.load(model, new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE)),
-                    "Loaded " + model);
+            case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
             case "unload" -> result(api.unload(model), "Unloaded " + model);
-            case "variant" -> variant(api, model, form);
+            case "variant" -> variant(config, api, model, form);
             default -> new ActionResult(false, "Unknown action " + action);
         };
     }
 
-    private ActionResult dismissed(LlmServiceConfig config, String model) {
-        pulls.dismiss(config.id(), model);
-        return new ActionResult(true, "Dismissed " + model);
+    private ActionResult background(LlmServiceConfig config, String job, Function<Consumer<JobProgress>, HttpResult> work,
+            String started) {
+        return jobs.start(config.id(), job, work)
+                ? new ActionResult(true, started + " in the background")
+                : new ActionResult(false, job + " is already running");
     }
 
-    private ActionResult variant(OllamaApi api, String from, FormData form) {
+    private ActionResult variant(LlmServiceConfig config, OllamaApi api, String from, FormData form) {
         String name = form.first("name").orElse("").strip();
-        String contextLength = form.first("context-length").orElse("").strip();
-        if (!MODEL_NAME.matcher(name).matches() || !contextLength.matches("\\d{3,7}")) {
-            return new ActionResult(false, "A variant needs a model name and a context length");
+        Optional<String> contextLength = form.first("context-length").map(String::strip).filter(text -> !text.isEmpty());
+        Optional<String> quantization = form.first("quantize").map(String::strip).filter(text -> !text.isEmpty());
+        if (!MODEL_NAME.matcher(name).matches()) {
+            return new ActionResult(false, "A variant needs a model name");
         }
-        return result(api.createVariant(name, from, Integer.parseInt(contextLength)),
-                "Created " + name + " from " + from + " with context " + contextLength);
+        if (contextLength.isPresent() && !contextLength.get().matches("\\d{3,7}")) {
+            return new ActionResult(false, "The context length must be a number");
+        }
+        if (quantization.isPresent() && (!new OllamaSettings(config.settings()).quantizedVariants()
+                || !OllamaSettings.QUANTIZATIONS.contains(quantization.get()))) {
+            return new ActionResult(false, "Unknown quantization " + quantization.get());
+        }
+        if (contextLength.isEmpty() && quantization.isEmpty()) {
+            return new ActionResult(false, "A variant needs another context length or quantization");
+        }
+        return background(config, "create " + name, status -> api.createVariant(name, from,
+                contextLength.map(Integer::parseInt), quantization, status), "Creating " + name + " from " + from);
     }
 
     private ActionResult result(HttpResult result, String success) {

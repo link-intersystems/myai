@@ -118,19 +118,35 @@ class OllamaPluginComponentTest {
     @Test
     void deletesLoadsUnloadsAndCreatesContextVariants() {
         ollama.respond("DELETE /api/delete", "{}");
-        ollama.respond("POST /api/generate", "{}");
-        ollama.respond("POST /api/create", "{}");
+        ollama.respond("POST /api/generate", "{\"done\":true}");
+        ollama.respond("POST /api/create", "{\"status\":\"success\"}");
 
         assertThat(act("delete", Map.of("model", "qwen3:8b")).success()).isTrue();
-        assertThat(act("load", Map.of("model", "qwen3:8b")).success()).isTrue();
         assertThat(act("unload", Map.of("model", "qwen3:8b")).success()).isTrue();
+        assertThat(act("load", Map.of("model", "qwen3:8b")).success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 3);
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "qwen3:8b-128k", "context-length", "131072")).success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 4);
+        assertThat(act("variant", Map.of("model", "qwen3:8b-fp16", "name", "qwen3:8b-q4", "quantize", "q4_K_M")).success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 5);
 
         assertThat(ollama.requests()).containsExactly(
                 "DELETE /api/delete {\"model\":\"qwen3:8b\"}",
-                "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":\"30m\"}",
                 "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":0}",
-                "POST /api/create {\"model\":\"qwen3:8b-128k\",\"from\":\"qwen3:8b\",\"stream\":false,\"parameters\":{\"num_ctx\":131072}}");
+                "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":\"30m\"}",
+                "POST /api/create {\"model\":\"qwen3:8b-128k\",\"from\":\"qwen3:8b\",\"stream\":true,\"parameters\":{\"num_ctx\":131072}}",
+                "POST /api/create {\"model\":\"qwen3:8b-q4\",\"from\":\"qwen3:8b-fp16\",\"stream\":true,\"quantize\":\"q4_K_M\"}");
+    }
+
+    @Test
+    void refusesVariantsWithoutChangeOrWithAnUnknownOrSwitchedOffQuantization() {
+        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "same")).success()).isFalse();
+        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "quantize", "q2_K")).success()).isFalse();
+        ActionResult switchedOff = ((ServicePanel) rocm).act(config(rocm.defaultSettings().with("quantized-variants", "false")),
+                "variant", actionForm(Map.of("model", "qwen3:8b", "name", "small", "quantize", "q4_K_M")), ollama, page);
+
+        assertThat(switchedOff.success()).isFalse();
+        assertThat(ollama.requests()).isEmpty();
     }
 
     @Test
@@ -141,8 +157,17 @@ class OllamaPluginComponentTest {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
-            assertThat(page.variables().get("pulls")).isEqualTo(Map.of("nope:1b", "error: model not found"));
+            assertThat(page.variables().get("pulls")).isEqualTo(Map.of("pull nope:1b", new JobProgress("error: model not found", 0, 0, true)));
         });
+    }
+
+    @Test
+    void reportsTheDownloadedShareOfAPull() {
+        JobProgress progress = new JobProgress("pulling 1a2b", 805306368, 2147483648L, false);
+
+        assertThat(progress.percent()).isEqualTo(37);
+        assertThat(progress.size()).isEqualTo("0.8 / 2.0 GB");
+        assertThat(new JobProgress("verifying sha256 digest").hasSize()).isFalse();
     }
 
     @Test
@@ -153,7 +178,13 @@ class OllamaPluginComponentTest {
     }
 
     private ActionResult act(String action, Map<String, String> fields) {
-        return ((ServicePanel) rocm).act(config(rocm.defaultSettings()), action, form(fields), ollama, page);
+        return ((ServicePanel) rocm).act(config(rocm.defaultSettings()), action, actionForm(fields), ollama, page);
+    }
+
+    private FormData actionForm(Map<String, String> fields) {
+        Map<String, List<String>> form = new LinkedHashMap<>();
+        fields.forEach((key, value) -> form.put(key, List.of(value)));
+        return new FormData(form);
     }
 
     private FakeOllama withEmptyLists() {

@@ -2,6 +2,7 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
 import com.linkintersystems.myai.port.in.service.LlmServiceStatus;
@@ -14,10 +15,12 @@ final class LlmServiceStatuses {
 
     private final LlmServiceTypes types;
     private final LlmServiceConfigs configs;
+    private final RouterClients routerClients;
 
-    LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs) {
+    LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs, RouterClients routerClients) {
         this.types = Objects.requireNonNull(types, "types");
         this.configs = Objects.requireNonNull(configs, "configs");
+        this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
     }
 
     LlmServiceStatus statusOf(LlmService service, Optional<ManagedContainer> container, List<LlmDevice> found) {
@@ -31,7 +34,8 @@ final class LlmServiceStatuses {
     }
 
     String fingerprintOf(LlmService service, ManagedLlmServiceType type, List<LlmDevice> found) {
-        return new ContainerSpecFingerprint().of(type.containerSpec(configs.forContainer(service, found)));
+        LlmServiceConfig config = configs.forContainer(service, found);
+        return new ContainerSpecFingerprint().of(routerClients.withRouterAccess(type.containerSpec(config), type, config));
     }
 
     private boolean isOutdated(ManagedContainer container, LlmService service, ProvidedLlmServiceType type,

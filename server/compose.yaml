@@ -1,4 +1,4 @@
-# The myai stack: one myai app that runs the LLM services itself, plus Open WebUI, SearXNG
+# The myai stack: one myai app that runs the LLM services itself, plus SearXNG
 # (with its valkey and MCP tool) and nginx.
 #
 #   docker compose up -d --build
@@ -11,9 +11,13 @@ name: myai
 services:
   # The myai app: UI, dashboard and the router endpoint (/router/). Reached only through nginx.
   myai:
+    # A fixed name, so "docker exec myai get-pass" prints the admin's initial password.
+    container_name: myai
     build:
       context: ./app
     restart: unless-stopped
+    # myai stops the LLM services when it stops (up to 2 minutes each, all at once).
+    stop_grace_period: 3m
     environment:
       MYAI_DOCKER_HOST: tcp://docker-proxy:2375
       MYAI_DOCKER_NETWORK: myai-llm
@@ -38,22 +42,6 @@ services:
       - default
       - docker-control
       - llm
-    security_opt:
-      - no-new-privileges:true
-
-  # Chat UI, reached only through nginx at /; talks to the models through the myai router.
-  open-webui:
-    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
-    restart: unless-stopped
-    depends_on:
-      - myai
-    environment:
-      ENABLE_OLLAMA_API: "false"
-      OPENAI_API_BASE_URL: http://myai:8080/router/v1
-      OPENAI_API_KEY: myai
-      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
-    volumes:
-      - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
     security_opt:
       - no-new-privileges:true
 
