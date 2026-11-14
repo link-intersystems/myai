@@ -3,8 +3,9 @@
 @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #17171a; --muted: #9a9aa2; --line: #34343a; --accent: #7aa2ff; --warn: #ff8a80; --power: #ffb74d;
     --online: #81c995; --online-bg: #1d3524; --starting: #fdd663; --starting-bg: #3a3116; --offline: #f28b82; --offline-bg: #3d1f1d; } }
 body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-header { display: flex; gap: 24px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+header { display: flex; gap: 24px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 header h1 { margin: 0; font-size: 18px; }
+header h1 a.brand { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 header form.user { margin-left: auto; display: flex; gap: 8px; align-items: baseline; }
 main.narrow { max-width: 480px; }
 code.token { user-select: all; word-break: break-all; }
