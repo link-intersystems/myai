@@ -66,6 +66,24 @@ class ContainerFilesSemiIntegrationTest {
     }
 
     @Test
+    void saysThatAnIncompleteListingIsCompleteWhileTheServiceRunsOnlyWhenItIsStopped() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers)) {
+            String service = startedService(myai);
+            String container = containers.containers().getFirst().containerId();
+            myai.bean(ContainerFilesPortMock.class).putDirectory(container, new ContainerPath("/models"), new DirectoryListing(List.of(
+                    new ContainerFileEntry("blobs", ContainerFileKind.DIRECTORY, 0, MODIFIED, Optional.empty())), false));
+
+            assertThat(myai.get(service + "/files?path=/models").body()).contains("Listing incomplete")
+                    .doesNotContain("It is listed completely while the service runs.");
+
+            myai.post(service + "/stop", Map.of());
+
+            assertThat(myai.get(service + "/files?path=/models").body()).contains("Listing incomplete")
+                    .contains("It is listed completely while the service runs.");
+        }
+    }
+
+    @Test
     void onlyAdminsBrowseAndAnAdminCanSwitchItOffAndSetTheLimits() throws Exception {
         try (RunningMyai admin = new RunningMyai(root, containers); RunningMyai visitor = admin.anotherBrowser()) {
             String service = startedService(admin);

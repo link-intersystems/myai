@@ -106,9 +106,9 @@ services:
     command:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
-      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|images/[^?]+/json)
+      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|exec/[a-zA-Z0-9]+/json|images/[^?]+/json)
       - -allowHEAD=(/v1\.[0-9]+)?/_ping
-      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart)|images/create)
+      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart|exec)|exec/[a-zA-Z0-9]+/start|images/create)
       - -allowDELETE=(/v1\.[0-9]+)?/containers/[a-zA-Z0-9_.-]+
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

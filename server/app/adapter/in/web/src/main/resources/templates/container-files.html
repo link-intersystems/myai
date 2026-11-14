@@ -20,7 +20,7 @@
         <p class="note" th:if="${page.notFound()}">No such directory: <code th:text="${page.view().directory().value()}">/x</code>. <a th:href="@{${page.rootHref()}}">Go to /</a></p>
         <div class="files-split" th:unless="${page.notFound()}">
             <div class="files-list">
-                <p class="warning" th:if="${page.incomplete()}">Listing incomplete: this directory is too large to read completely.</p>
+                <p class="warning" th:if="${page.incomplete()}">Listing incomplete: this directory is too large to read completely.<th:block th:if="${page.stopped()}"> It is listed completely while the service runs.</th:block></p>
                 <div class="table-wrap">
                     <table class="entries">
                         <thead><tr><th>Name</th><th class="num">Size</th></tr></thead>

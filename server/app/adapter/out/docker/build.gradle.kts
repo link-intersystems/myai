@@ -9,3 +9,9 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.20.1")
 }
+
+tasks.named<Test>("test") {
+    listOf("myai.test.docker-host", "myai.test.image").forEach { name ->
+        providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+    }
+}

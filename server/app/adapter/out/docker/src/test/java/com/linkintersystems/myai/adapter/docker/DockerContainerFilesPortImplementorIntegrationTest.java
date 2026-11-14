@@ -25,8 +25,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
-import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +35,7 @@ class DockerContainerFilesPortImplementorIntegrationTest {
     private static final String IMAGE = System.getProperty("myai.test.image", "myai-test/busybox:1");
     private static final ReadBudget SMALL_BUDGET = new ReadBudget(Duration.ofSeconds(30), 16L * 1024 * 1024);
     private static final ReadBudget LARGE_BUDGET = new ReadBudget(Duration.ofSeconds(30), 200L * 1024 * 1024);
-    private static final Instant MODIFIED = Instant.parse("2026-11-14T09:41:00Z");
+    private static final Instant MODIFIED = ContainerFilesFixture.MODIFIED;
 
     private DockerClient docker;
     private DockerContainerFilesPortImplementor files;
@@ -50,7 +48,7 @@ class DockerContainerFilesPortImplementorIntegrationTest {
         String id = docker.createContainerCmd(IMAGE).withCmd("true").exec().getId();
         container = new ManagedContainer(id, new LlmServiceId("it-files"), "f", Duration.ofSeconds(1),
                 URI.create("http://it:1"), ContainerState.STOPPED);
-        docker.copyArchiveToContainerCmd(id).withRemotePath("/").withTarInputStream(new ByteArrayInputStream(tar())).exec();
+        docker.copyArchiveToContainerCmd(id).withRemotePath("/").withTarInputStream(new ByteArrayInputStream(new ContainerFilesFixture().tar())).exec();
         files = new DockerContainerFilesPortImplementor(DOCKER_HOST);
     }
 
@@ -107,7 +105,7 @@ class DockerContainerFilesPortImplementorIntegrationTest {
     void readsTheHeadInsteadWhenTheTailIsBeyondTheReadBudget() {
         FilePreview preview = files.read(container, new ContainerPath("/data/big.bin"), SMALL_BUDGET, PreviewPart.TAIL, 16 * 1024);
 
-        assertThat(preview).isEqualTo(new FilePreview.Text("a".repeat(16 * 1024), PreviewPart.HEAD, 20L * 1024 * 1024, true));
+        assertThat(preview).isEqualTo(new FilePreview.Text("a".repeat(16 * 1024), PreviewPart.HEAD, ContainerFilesFixture.BIG_FILE_SIZE, true));
     }
 
     @Test
@@ -175,39 +173,5 @@ class DockerContainerFilesPortImplementorIntegrationTest {
         } catch (RuntimeException e) {
             return false;
         }
-    }
-
-    private byte[] tar() throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (TarArchiveOutputStream tar = new TarArchiveOutputStream(bytes)) {
-            tar.setBigNumberMode(TarArchiveOutputStream.BIGNUMBER_POSIX);
-            directory(tar, "data/");
-            directory(tar, "data/logs/");
-            file(tar, "data/logs/server.log", "line 1\nline 2\nlast line\n".getBytes(StandardCharsets.UTF_8));
-            file(tar, "data/logs/empty.log", new byte[0]);
-            file(tar, "data/big.bin", "a".repeat(20 * 1024 * 1024).getBytes(StandardCharsets.UTF_8));
-            TarArchiveEntry link = new TarArchiveEntry("data/current", TarArchiveEntry.LF_SYMLINK);
-            link.setLinkName("logs");
-            link.setModTime(MODIFIED.toEpochMilli());
-            tar.putArchiveEntry(link);
-            tar.closeArchiveEntry();
-        }
-        return bytes.toByteArray();
-    }
-
-    private void directory(TarArchiveOutputStream tar, String name) throws IOException {
-        TarArchiveEntry entry = new TarArchiveEntry(name);
-        entry.setModTime(MODIFIED.toEpochMilli());
-        tar.putArchiveEntry(entry);
-        tar.closeArchiveEntry();
-    }
-
-    private void file(TarArchiveOutputStream tar, String name, byte[] content) throws IOException {
-        TarArchiveEntry entry = new TarArchiveEntry(name);
-        entry.setSize(content.length);
-        entry.setModTime(MODIFIED.toEpochMilli());
-        tar.putArchiveEntry(entry);
-        tar.write(content);
-        tar.closeArchiveEntry();
     }
 }
