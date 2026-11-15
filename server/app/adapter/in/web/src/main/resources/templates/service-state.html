@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<span th:fragment="state(status)"><span th:switch="${status.state().name()}"><span th:case="'RUNNING'" class="running">running</span><span th:case="'STARTING'" class="starting">starting</span><span th:case="'STOPPED'" class="muted">stopped</span><span th:case="*" class="muted">not run by myai</span></span><span class="warning" th:if="${status.restartRequired()}">, restart required</span></span>
 <span th:fragment="badge(status)" th:switch="${status.state().name()}"><span th:case="'RUNNING'" class="badge online" title="Online: the service answers requests" role="img" aria-label="online"></span><span th:case="'STARTING'" class="badge starting" title="Starting: the container runs, the service does not answer yet" role="img" aria-label="starting"></span><span th:case="'STOPPED'" class="badge offline" title="Offline: the service is stopped" role="img" aria-label="offline"></span><span th:case="*" class="badge external" title="Not run by myai: an external service that myai only sends requests to" role="img" aria-label="not run by myai"><svg th:replace="~{icons :: cloud}"></svg></span></span>
 <span th:fragment="updateable(status)" th:if="${status.updateable()}" class="badge updateable" title="A newer image version is available"><svg th:replace="~{icons :: update}"></svg></span>
 </body>

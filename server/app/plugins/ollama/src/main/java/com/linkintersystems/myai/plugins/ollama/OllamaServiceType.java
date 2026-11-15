@@ -136,7 +136,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
             return new ActionResult(false, "Invalid model name: " + model);
         }
         OllamaApi api = new OllamaApi(connection);
-        String keepAlive = new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE);
+        KeepAlive keepAlive = new KeepAlive(new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE));
         return switch (action) {
             case "pull" -> background(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
             case "delete" -> result(api.delete(model), "Deleted " + model);

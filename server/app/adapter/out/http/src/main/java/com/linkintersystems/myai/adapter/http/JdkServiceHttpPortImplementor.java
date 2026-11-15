@@ -44,13 +44,20 @@ public final class JdkServiceHttpPortImplementor implements ServiceHttpPort {
         return call(uri, client -> {
             HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
-                String last = "";
-                for (String line = reader.readLine(); line != null && lines.test(line); line = reader.readLine()) {
-                    last = line;
-                }
-                return new HttpResult(response.statusCode(), last);
+                return new HttpResult(response.statusCode(), lastLineRead(reader, lines));
             }
         });
+    }
+
+    private String lastLineRead(BufferedReader reader, Predicate<String> lines) throws IOException {
+        String last = "";
+        for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+            last = line;
+            if (!lines.test(line)) {
+                break;
+            }
+        }
+        return last;
     }
 
     private HttpRequest.Builder request(URI uri, Map<String, String> headers) {

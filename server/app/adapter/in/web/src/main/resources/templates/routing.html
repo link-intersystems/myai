@@ -10,8 +10,8 @@
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <p class="warning" th:each="s : ${routing.strategies()}" th:if="${s.active() and s.isUnknownType()}"
        th:text="|The active routing strategy ${s.name().value()} has no plugin: every request is rejected until you activate another one.|"></p>
-    <table th:unless="${routing.strategies().isEmpty()}">
-        <thead><tr><th>Name</th><th>Type</th><th></th><th></th></tr></thead>
+    <table class="trailing-actions" th:unless="${routing.strategies().isEmpty()}">
+        <thead><tr><th>Name</th><th>Type</th><th>State</th><th></th></tr></thead>
         <tbody>
         <tr th:each="s : ${routing.strategies()}">
             <td>
@@ -22,19 +22,18 @@
                 <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
                 <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
             </td>
-            <td>
+            <td><strong th:if="${s.active()}">active</strong></td>
+            <td class="actions">
                 <form method="post" th:if="${s.active()}" th:action="@{/routing/deactivate}">
-                    <strong>active</strong> <button type="submit">Deactivate</button>
+                    <button type="submit" class="icon-button on" title="Active: deactivate" aria-label="Deactivate"><svg th:replace="~{icons :: action-deactivate}"></svg></button>
                 </form>
                 <form method="post" th:unless="${s.active() or s.isUnknownType()}"
                       th:action="@{/routing/{id}/activate(id=${s.id().value()})}">
-                    <button type="submit">Activate</button>
+                    <button type="submit" class="icon-button" title="Activate" aria-label="Activate"><svg th:replace="~{icons :: action-activate}"></svg></button>
                 </form>
-            </td>
-            <td>
                 <form method="post" th:action="@{/routing/{id}/delete(id=${s.id().value()})}"
                       th:data-confirm="|Do you really want to remove the routing strategy ${s.name().value()}?|">
-                    <button type="submit">Remove</button>
+                    <button type="submit" class="icon-button" title="Remove" aria-label="Remove"><svg th:replace="~{icons :: action-remove}"></svg></button>
                 </form>
             </td>
         </tr>

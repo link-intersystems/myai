@@ -127,11 +127,6 @@ sudo apt-get install pci.ids libdrm-common</pre>
             }
         }, true);
         page.addEventListener('click', event => {
-            const opener = event.target.closest('[data-dialog]');
-            if (opener) {
-                event.preventDefault();
-                document.getElementById(opener.dataset.dialog).showModal();
-            }
             const all = event.target.closest('[data-cards]');
             if (all) {
                 deviceCards().forEach(card => card.open = all.dataset.cards === 'expand');

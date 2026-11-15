@@ -61,12 +61,12 @@ class DashboardSemiIntegrationTest {
             assertThat(page).contains("<base href=\"/services/\">").contains("Ollama GPU").contains("qwen3:8b")
                     .doesNotContain("data-device=").doesNotContain("data-histogram")
                     .contains(">GPU 0: AMD Radeon AI PRO R9700</span>").contains("class=\"mini-histogram load\"").contains("class=\"mini-histogram memory\"").contains("97%").contains("30.0 / 32.0 GB")
-                    .doesNotContain("Install a model").doesNotContain(">Unload<");
+                    .doesNotContain("Install a model").doesNotContain("actions/unload");
             String id = service.substring("/services/".length());
             assertThat(page).contains("– <span>Ollama (ROCm)</span></span>")
                     .contains("class=\"badge online\"").contains("title=\"Online: the service answers requests\"")
                     .contains("action=\"" + id + "/stop\"")
-                    .contains("<a class=\"details\" href=\"" + id + "/files\">files</a>")
+                    .contains("<a class=\"icon-button\" href=\"" + id + "/files\" title=\"Files\"")
                     .doesNotContain("data-dialog=\"devices-");
             HttpResponse<String> cards = myai.get("/dashboard/cards");
             assertThat(cards.headers().firstValue("Cache-Control")).contains("no-store");

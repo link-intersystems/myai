@@ -6,37 +6,16 @@
 <main>
     <h2>LLM services</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
-    <table class="trailing-actions" th:unless="${services.isEmpty()}">
-        <thead><tr><th>Name</th><th>Type</th><th>State</th><th></th></tr></thead>
-        <tbody>
-        <tr th:each="s : ${services}">
-            <td>
-                <a th:unless="${s.isUnknownType()}" th:href="@{/services/{id}(id=${s.id().value()})}" th:text="${s.name().value()}">name</a>
-                <span th:if="${s.isUnknownType()}" th:text="${s.name().value()}">name</span>
-                <span class="warning" th:if="${s.missingDevices()}">missing device</span>
-            </td>
-            <td>
-                <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
-                <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
-            </td>
-            <td><span th:replace="~{service-state :: badge(${s.status()})}"></span>
-                <span th:replace="~{service-state :: updateable(${s.status()})}"></span>
-                <span class="warning" th:if="${s.status().restartRequired()}">restart required</span></td>
-            <td class="actions">
-                <form method="post" th:if="${s.status().isManaged() and !s.status().isRunning() and !s.isUnknownType()}" th:action="@{/services/{id}/start(id=${s.id().value()})}">
-                    <input type="hidden" name="from" value="services"><button type="submit">Start</button>
-                </form>
-                <form method="post" th:if="${s.status().isRunning()}" th:action="@{/services/{id}/stop(id=${s.id().value()})}">
-                    <input type="hidden" name="from" value="services"><button type="submit">Stop</button>
-                </form>
-                <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}"
-                      th:data-confirm="|Do you really want to remove the LLM service ${s.name().value()}?|">
-                    <button type="submit">Remove</button>
-                </form>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="service-list" th:unless="${services.isEmpty()}">
+        <div class="service-head page-title" th:each="s : ${services}">
+            <h3 class="title" th:title="${s.name().value()}"><th:block th:replace="~{service-title :: heading(${s.id().value()}, ${s.name().value()}, ${!s.isUnknownType()},
+                    ${s.isUnknownType() ? s.type().value() : s.typeDisplayName().get()}, ${s.isUnknownType()}, ${s.status()}, ${s.missingDevices()})}"></th:block></h3>
+            <div class="actions">
+                <th:block th:replace="~{service-title :: links(${s.id().value()}, ${s.status()}, ${s.urlSegment()}, ${s.webInterfaces()})}"></th:block>
+                <th:block th:replace="~{service-title :: actions(${s.id().value()}, ${s.name().value()}, ${s.status()}, ${!s.isUnknownType()}, 'services')}"></th:block>
+            </div>
+        </div>
+    </div>
     <p class="muted" th:if="${services.isEmpty()}">No LLM services yet.</p>
 
     <form method="post" th:action="@{/image-updates}" th:if="${currentUser != null and currentUser.admin()}">

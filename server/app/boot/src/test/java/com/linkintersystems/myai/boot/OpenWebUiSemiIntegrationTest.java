@@ -45,7 +45,7 @@ class OpenWebUiSemiIntegrationTest {
             Map<String, String> environment = containers.specOf(containers.containerOf(new LlmServiceId(id)).orElseThrow()).environment();
             assertThat(environment).containsEntry("OPENAI_API_BASE_URL", "http://myai:8080/router/v1");
             assertThat(router(myai, environment.get("OPENAI_API_KEY")).statusCode()).isNotEqualTo(401);
-            assertThat(myai.get("/").body()).contains("href=\"" + id + "/web/?embed=true\"").contains(">Web UI</a>");
+            assertThat(myai.get("/").body()).contains("href=\"" + id + "/web/?embed=true\"").contains("title=\"Open Web UI\"");
 
             myai.get("/services/" + id + "/web/c/123?q=1");
             assertThat(myai.get("/_app/version.json").statusCode()).as("no web interface at the root").isEqualTo(404);

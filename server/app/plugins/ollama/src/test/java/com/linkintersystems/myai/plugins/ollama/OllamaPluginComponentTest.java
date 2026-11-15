@@ -149,6 +149,18 @@ class OllamaPluginComponentTest {
     }
 
     @Test
+    void sendsAKeepAliveInSecondsAsANumber() {
+        ollama.respond("POST /api/generate", "{\"done\":true}");
+
+        ActionResult loading = ((ServicePanel) rocm).act(config(rocm.defaultSettings().with("keep-alive", "-1")),
+                "load", actionForm(Map.of("model", "qwen3:8b")), ollama, page);
+
+        assertThat(loading.success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 1);
+        assertThat(ollama.requests()).containsExactly("POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":-1}");
+    }
+
+    @Test
     void refusesVariantsWithoutChangeOrWithAnUnknownOrSwitchedOffQuantization() {
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "same")).success()).isFalse();
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "quantize", "q2_K")).success()).isFalse();
@@ -168,6 +180,19 @@ class OllamaPluginComponentTest {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
             assertThat(page.variables().get("pulls")).isEqualTo(Map.of("pull nope:1b", new JobProgress("error: model not found", 0, 0, true)));
+        });
+    }
+
+    @Test
+    void reportsWhatOllamaAnsweredWhenALoadIsRejected() {
+        ollama.respond("POST /api/generate", 400, "{\"error\":\"model requires more system memory\"}");
+
+        assertThat(act("load", Map.of("model", "qwen3:8b-128k")).success()).isTrue();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
+            assertThat(page.variables().get("pulls")).isEqualTo(
+                    Map.of("load qwen3:8b-128k", new JobProgress("error: model requires more system memory", 0, 0, true)));
         });
     }
 
