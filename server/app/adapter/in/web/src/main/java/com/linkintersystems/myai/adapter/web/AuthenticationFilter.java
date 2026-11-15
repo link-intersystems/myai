@@ -75,13 +75,19 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
 
     private Optional<RecalledLogin> remembered(HttpServletRequest request, HttpServletResponse response) {
         RememberMeCookie cookie = new RememberMeCookie(request, response);
-        Optional<String> token = cookie.token();
-        if (token.isEmpty()) {
+        List<String> tokens = cookie.tokens();
+        if (tokens.isEmpty()) {
             return Optional.empty();
         }
-        Optional<RecalledLogin> login = rememberMe.recall(token.get());
-        login.ifPresentOrElse(found -> cookie.set(token.get(), Duration.between(Instant.now(), found.expiresAt())), cookie::clear);
-        return login;
+        for (String token : tokens) {
+            Optional<RecalledLogin> login = rememberMe.recall(token);
+            if (login.isPresent()) {
+                cookie.set(token, Duration.between(Instant.now(), login.get().expiresAt()));
+                return login;
+            }
+        }
+        cookie.clear();
+        return Optional.empty();
     }
 
     private void unauthenticated(HttpServletRequest request, HttpServletResponse response) throws IOException {

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.http.HttpHeaders;
@@ -22,12 +23,12 @@ final class RememberMeCookie {
         this.response = Objects.requireNonNull(response, "response");
     }
 
-    Optional<String> token() {
+    List<String> tokens() {
         return Optional.ofNullable(request.getCookies()).stream().flatMap(Arrays::stream)
                 .filter(cookie -> cookie.getName().equals(NAME))
                 .map(Cookie::getValue)
                 .filter(value -> !value.isBlank())
-                .findFirst();
+                .toList();
     }
 
     void set(String token, Duration lifetime) {

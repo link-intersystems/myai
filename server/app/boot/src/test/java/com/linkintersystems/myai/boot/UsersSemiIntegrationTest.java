@@ -109,6 +109,9 @@ class UsersSemiIntegrationTest {
             assertThat(recalled.statusCode()).isEqualTo(200);
             assertThat(recalled.body()).contains("class=\"muted login-timer\" data-login-expires=\"");
             assertThat(recalled.headers().firstValue("X-Myai-Login-Expires")).isPresent();
+            HttpResponse<String> besideAStaleCookie = withCookie(myai, "MYAI_REMEMBER=remember_stale; " + remembered);
+            assertThat(besideAStaleCookie.statusCode()).as("a stale remember cookie sent first").isEqualTo(200);
+            assertThat(besideAStaleCookie.headers().allValues("Set-Cookie")).anySatisfy(value -> assertThat(value).startsWith(remembered + ";"));
             myai.post("/logout", Map.of(), "Cookie", remembered);
             assertThat(withCookie(myai, remembered).statusCode()).isEqualTo(302);
 

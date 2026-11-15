@@ -56,7 +56,7 @@ public final class LoginController {
     @PostMapping("/logout")
     public String logout(HttpServletRequest request, HttpServletResponse response) {
         RememberMeCookie cookie = new RememberMeCookie(request, response);
-        cookie.token().ifPresent(rememberMe::forget);
+        cookie.tokens().forEach(rememberMe::forget);
         cookie.clear();
         new SessionUser(request).logOut();
         return "redirect:/login";
