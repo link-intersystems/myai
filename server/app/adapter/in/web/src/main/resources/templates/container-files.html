@@ -7,8 +7,8 @@
     <p><a th:href="@{/services}">LLM services</a> › <a th:href="@{/services/{id}(id=${sid})}" th:text="${page.view().name().value()}">service</a></p>
     <div class="files-title">
         <h2>Container files</h2>
-        <span th:if="${page.running()}" class="badge online">online</span>
-        <span th:unless="${page.running()}" class="badge offline">offline</span>
+        <span th:if="${page.running()}" class="badge online" title="Online: the service answers requests" role="img" aria-label="online"></span>
+        <span th:unless="${page.running()}" class="badge offline" title="Offline: the service is stopped" role="img" aria-label="offline"></span>
     </div>
     <p class="muted" th:if="${page.stopped()}">The service is stopped. You see the files as they were when its container stopped.</p>
     <div class="note" th:if="${page.noContainer()}">

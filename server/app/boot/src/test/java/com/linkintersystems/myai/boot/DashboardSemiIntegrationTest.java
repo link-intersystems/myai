@@ -64,7 +64,7 @@ class DashboardSemiIntegrationTest {
                     .doesNotContain("Install a model").doesNotContain(">Unload<");
             String id = service.substring("/services/".length());
             assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
-                    .contains("<span><span class=\"badge online\">online</span></span>")
+                    .contains("class=\"badge online\"").contains("title=\"Online: the service answers requests\"")
                     .contains("action=\"" + id + "/stop\"")
                     .contains("<a class=\"details\" href=\"" + id + "/files\">files</a>")
                     .doesNotContain("data-dialog=\"devices-");
@@ -80,18 +80,18 @@ class DashboardSemiIntegrationTest {
             HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));
             String location = created.headers().firstValue("Location").orElseThrow();
             String id = location.substring(location.indexOf("/services/") + "/services/".length());
-            assertThat(myai.get("/").body()).contains("class=\"badge offline\">offline</span>").contains("action=\"" + id + "/start\"");
+            assertThat(myai.get("/").body()).contains("class=\"badge offline\"").contains("action=\"" + id + "/start\"");
 
             HttpResponse<String> started = myai.post("/services/" + id + "/start", Map.of("from", List.of("dashboard")));
             assertThat(started.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/"));
             myai.bean(ServiceReadinessPortMock.class).silence(URI.create("http://c1:11434"));
-            assertThat(myai.get("/").body()).contains("class=\"badge starting\">starting</span>").contains("action=\"" + id + "/stop\"");
+            assertThat(myai.get("/").body()).contains("class=\"badge starting\"").contains("action=\"" + id + "/stop\"");
             myai.bean(ServiceReadinessPortMock.class).wakeUp(URI.create("http://c1:11434"));
-            assertThat(myai.get("/").body()).contains("class=\"badge online\">online</span>");
+            assertThat(myai.get("/").body()).contains("class=\"badge online\"");
 
             HttpResponse<String> stopped = myai.post("/services/" + id + "/stop", Map.of("from", List.of("dashboard")));
             assertThat(stopped.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/"));
-            assertThat(myai.get("/").body()).contains("class=\"badge offline\">offline</span>");
+            assertThat(myai.get("/").body()).contains("class=\"badge offline\"");
         }
     }
 }

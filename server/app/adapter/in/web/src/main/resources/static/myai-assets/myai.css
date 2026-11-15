@@ -61,11 +61,18 @@ legend { padding: 6px 10px; font-weight: 600; }
 .service-head .service-action { margin: 0; }
 .starting { color: var(--starting); }
 .badge { display: inline-block; padding: 2px 8px; border-radius: var(--radius); font-size: 12px; font-weight: 700; line-height: 16px; vertical-align: middle; }
-.badge.online { color: var(--online); background: var(--online-bg); }
-.badge.starting { color: var(--starting); background: var(--starting-bg); }
-.badge.offline { color: var(--offline); background: var(--offline-bg); }
-.badge.external { color: var(--secondary); background: var(--secondary-bg); }
-.badge.updateable { color: var(--info); background: var(--info-bg); }
+.badge.online, .badge.starting, .badge.offline, .badge.external { display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; padding: 0; border-radius: 999px; background: none; }
+.badge.online::after, .badge.starting::after, .badge.offline::after { content: ""; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; }
+.badge.online::after { background: var(--online); box-shadow: 0 0 0 3px var(--online-bg); }
+.badge.starting::after { border: 2px solid var(--starting); animation: status-pulse 1.4s ease-in-out infinite; }
+.badge.offline::after { border: 2px solid var(--offline); }
+.badge.external { color: var(--muted); }
+.badge.external .icon { width: 16px; height: 16px; stroke: currentColor; }
+@keyframes status-pulse { 50% { transform: scale(.6); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .badge.starting::after { animation: none; } }
+.badge.updateable { display: inline-flex; padding: 0; background: none; color: var(--info); }
+.badge.updateable .icon { width: 18px; height: 18px; stroke: currentColor; }
 .card.service > p { margin: 0 0 8px; }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
