@@ -99,6 +99,15 @@ class JsonFileStoresSemiIntegrationTest {
     }
 
     @Test
+    void enablesBackupUnlessSwitchedOff() {
+        assertThat(new JsonBackupSettingsRepositoryPortImplementor(data).enabled()).isTrue();
+
+        new JsonBackupSettingsRepositoryPortImplementor(data).save(false);
+
+        assertThat(new JsonBackupSettingsRepositoryPortImplementor(data).enabled()).isFalse();
+    }
+
+    @Test
     void bindsTheServicesToMyaiUnlessSwitchedOff() {
         assertThat(new JsonLlmServiceBindingSettingsPortImplementor(data).bound()).isTrue();
 

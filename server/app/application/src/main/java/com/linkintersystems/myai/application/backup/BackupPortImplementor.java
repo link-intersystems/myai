@@ -1,0 +1,98 @@
+package com.linkintersystems.myai.application.backup;
+
+import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
+import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
+import com.linkintersystems.myai.port.in.backup.BackupPort;
+import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
+import com.linkintersystems.myai.port.in.backup.BackupRestore;
+import com.linkintersystems.myai.port.out.backup.BackupCodecPort;
+import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
+import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+public final class BackupPortImplementor implements BackupPort {
+
+    private final LlmServiceRepositoryPort services;
+    private final SecretStorePort secrets;
+    private final RouterSettingsRepositoryPort routing;
+    private final BackupCodecPort codec;
+    private final BackupSettingsRepositoryPort settings;
+
+    public BackupPortImplementor(LlmServiceRepositoryPort services, SecretStorePort secrets, RouterSettingsRepositoryPort routing,
+            BackupCodecPort codec, BackupSettingsRepositoryPort settings) {
+        this.services = Objects.requireNonNull(services, "services");
+        this.secrets = Objects.requireNonNull(secrets, "secrets");
+        this.routing = Objects.requireNonNull(routing, "routing");
+        this.codec = Objects.requireNonNull(codec, "codec");
+        this.settings = Objects.requireNonNull(settings, "settings");
+    }
+
+    @Override
+    public boolean enabled() {
+        return settings.enabled();
+    }
+
+    @Override
+    public void enable(boolean enabled) {
+        settings.save(enabled);
+    }
+
+    @Override
+    public synchronized String export(boolean includeSecrets) {
+        requireEnabled();
+        List<LlmService> all = services.findAll();
+        return codec.encode(new Backup(all, includeSecrets ? secretsOf(all) : Map.of(), routing.load()));
+    }
+
+    @Override
+    public synchronized BackupRestore restore(String content) {
+        Objects.requireNonNull(content, "content");
+        requireEnabled();
+        Backup backup = decoded(content);
+        RouterSettings restoredRouting = new RestoredRouting(routing.load()).with(backup.routing());
+        new BackupNames(services.findAll(), restoredRouting).requireUniqueAfter(backup);
+        int replacedServices = (int) backup.services().stream().filter(service -> services.find(service.id()).isPresent()).count();
+        int replacedStrategies = (int) backup.strategies().stream().map(RoutingStrategyConfig::id)
+                .filter(id -> routing.load().find(id).isPresent()).count();
+        backup.services().forEach(services::save);
+        backup.secrets().forEach(secrets::replace);
+        routing.save(restoredRouting);
+        return new BackupRestore(backup.services().size() - replacedServices, replacedServices,
+                backup.strategies().size() - replacedStrategies, replacedStrategies, backup.hasSecrets());
+    }
+
+    private Backup decoded(String content) {
+        try {
+            return codec.decode(content);
+        } catch (UnreadableBackupException e) {
+            throw new BackupRejectedException("The file is no readable myai backup: " + e.getMessage(), e);
+        }
+    }
+
+    private Map<LlmServiceId, Map<String, String>> secretsOf(List<LlmService> all) {
+        Map<LlmServiceId, Map<String, String>> stored = new LinkedHashMap<>();
+        all.forEach(service -> {
+            Map<String, String> serviceSecrets = secrets.secretsOf(service.id());
+            if (!serviceSecrets.isEmpty()) {
+                stored.put(service.id(), serviceSecrets);
+            }
+        });
+        return stored;
+    }
+
+    private void requireEnabled() {
+        if (!settings.enabled()) {
+            throw new BackupDisabledException();
+        }
+    }
+}

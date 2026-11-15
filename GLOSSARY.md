@@ -62,6 +62,9 @@ The name under which the other containers on the myai server reach a managed LLM
 The fixed name under which clients reach an LLM service's web interfaces (`/services/<URL name>/…`) and routing strategies refer to it, chosen by the admin; without one it is the service's id. Several LLM services may share a URL name, so a recreated service takes over the old one's address, but only one of them runs at a time.
 _Avoid_: Alias, slug
 
+**Backup**:
+A file with the configured LLM services and routing strategies of a myai server, optionally with the services' secrets, that an admin exports on the Tools page and imports into the same or another myai server.
+
 **Container files**:
 The files inside the container of a managed LLM service, running or stopped, that an admin can browse, view and download, but not change.
 _Avoid_: Service files
