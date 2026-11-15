@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
@@ -49,7 +50,7 @@ class LlmServiceLifecyclePortImplementorComponentTest {
         assertThat(outcome).isInstanceOfSatisfying(StartOutcome.DeviceConflict.class, conflict ->
                 assertThat(conflict.running()).singleElement().satisfies(running -> {
                     assertThat(running.id()).isEqualTo(strata);
-                    assertThat(running.sharedDevices()).containsExactly(fixture.gpu1.id());
+                    assertThat(running.sharedDevices()).extracting(LlmDevice::id).containsExactly(fixture.gpu1.id());
                 }));
         assertThat(fixture.runtime.containerOf(ollama)).isEmpty();
     }

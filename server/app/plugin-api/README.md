@@ -29,3 +29,5 @@ A `RoutingStrategyType` creates a `RoutingStrategy` from its settings and a `Rou
 `PageContext` and `RoutingContext` give plugins the LLM services (`services()`, with whether they are reachable), the available models of a service (`modelsOf`, pages only) and an authenticated `ServiceConnection` to a reachable one (`connectionTo`). A routing strategy type has a `SettingsPage<Settings>` shown at `/routing/<id>` for each routing strategy of that type (each has its own `Settings`); `SubmitResult.Preview(page)` shows a page without saving (e.g. to test settings).
 
 `LlmServiceType.apis()` names the APIs a service speaks (`ANTHROPIC`, `OPENAI`); the router translates a request when the chosen service does not speak the client's.
+
+An `LlmDevice` carries its GPU number (`gpuNumber()`, API 1.5; empty for the CPU and for a missing GPU), the number the user knows the GPU by everywhere in myai; `label()` names it ("GPU 0", "CPU"). Show it whenever a page names a GPU, before any number of the plugin's own (such as Strata's card index).

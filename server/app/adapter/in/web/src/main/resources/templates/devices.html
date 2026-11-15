@@ -30,7 +30,7 @@
             <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
                 <summary class="device-info">
                     <h3>
-                        <span class="kind" th:unless="${d.kind() == d.name()}" th:text="${d.kind()}">GPU</span>
+                        <span class="kind" th:unless="${d.kind() == d.name()}" th:text="${d.kind() == 'integrated GPU'} ? |${d.label()} (integrated)| : ${d.label()}">GPU 0</span>
                         <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
                         <span class="name" th:text="${d.name()}" th:title="${d.name()}">device</span>
                         <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"

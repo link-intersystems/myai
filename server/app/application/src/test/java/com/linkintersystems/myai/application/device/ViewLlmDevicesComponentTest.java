@@ -65,6 +65,7 @@ class ViewLlmDevicesComponentTest {
         List<DeviceCard> cards = devices.deviceCards();
 
         assertThat(cards.getFirst().assignedServices()).containsExactly(onGpu, onBoth);
+        assertThat(cards).extracting(card -> card.device().label()).containsExactly("GPU 0", "CPU");
         assertThat(cards.getLast().assignedServices()).containsExactly(onBoth);
     }
 

@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
+import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
@@ -22,6 +23,7 @@ import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifecyclePort {
 
@@ -52,7 +54,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         ManagedLlmServiceType type = managedTypeOf(service);
         List<LlmDevice> found = devices.devices();
         requireAllDevicesFound(service, found);
-        List<ConflictingService> conflicts = conflictsOf(service);
+        List<ConflictingService> conflicts = conflictsOf(service, found);
         if (!conflicts.isEmpty() && resolution == ConflictResolution.ASK) {
             return new StartOutcome.DeviceConflict(conflicts);
         }
@@ -99,14 +101,19 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         }
     }
 
-    private List<ConflictingService> conflictsOf(LlmService starting) {
+    private List<ConflictingService> conflictsOf(LlmService starting, List<LlmDevice> found) {
         List<ManagedContainer> containers = runtime.containers();
         return repository.findAll().stream()
                 .filter(other -> !other.id().equals(starting.id()))
                 .filter(other -> isRunning(other, containers))
-                .map(other -> new ConflictingService(other.id(), other.name(), starting.devices().sharedWith(other.devices())))
+                .map(other -> new ConflictingService(other.id(), other.name(), sharedDevices(starting, other, found)))
                 .filter(conflict -> !conflict.sharedDevices().isEmpty())
                 .toList();
+    }
+
+    private List<LlmDevice> sharedDevices(LlmService starting, LlmService other, List<LlmDevice> found) {
+        Set<LlmDeviceId> shared = starting.devices().sharedWith(other.devices());
+        return found.stream().filter(device -> shared.contains(device.id())).toList();
     }
 
     private boolean isRunning(LlmService service, List<ManagedContainer> containers) {

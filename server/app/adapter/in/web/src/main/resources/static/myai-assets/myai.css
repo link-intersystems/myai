@@ -133,7 +133,7 @@ dialog pre { padding: 8px; border: 1px solid var(--line); border-radius: var(--r
 .service-device { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; }
 .mini-histograms { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; margin-left: auto; }
 .mini-reading { display: flex; align-items: center; gap: 4px; width: 128px; }
-.service-device .name { flex: 0 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service-device .name { flex: 0 1 260px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-histogram { position: relative; flex: 1 1 auto; min-width: 0; height: 18px; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
 .mini-histogram .bars { position: absolute; inset: 0; height: auto; border: 0; }
 .mini-histogram.load .bars span { background: var(--pastel-load); }

@@ -11,7 +11,7 @@
     <ul>
         <li th:each="r : ${running}">
             <a th:href="@{/services/{id}(id=${r.id().value()})}" th:text="${r.name().value()}">name</a>
-            <span class="muted" th:text="|(${#strings.listJoin(r.sharedDevices().![value()], ', ')})|">devices</span>
+            <span class="muted" th:text="|(${#strings.listJoin(r.sharedDevices().![label() + ': ' + name()], ', ')})|">devices</span>
         </li>
     </ul>
     <form method="post" th:action="@{/services/{id}/start(id=${service.id().value()})}">

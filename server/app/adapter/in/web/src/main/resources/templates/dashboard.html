@@ -36,7 +36,7 @@
                 <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
                 <div class="service-devices" th:unless="${c.devices().isEmpty()}">
                     <div class="service-device" th:each="d : ${c.devices()}">
-                        <span class="name" th:title="|LLM device ${d.name()} (${d.id()})|" th:text="${d.name()}">device</span>
+                        <span class="name" th:title="|${d.label()}: ${d.name()} (${d.id()})|" th:text="|${d.label()}: ${d.name()}|">GPU 0: device</span>
                         <div th:replace="~{telemetry-histograms :: small(${d})}"></div>
                     </div>
                 </div>

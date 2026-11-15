@@ -77,6 +77,10 @@ _Avoid_: Broken service, orphan
 A GPU, identified by the slot it sits in, or the CPU of the myai server, that an LLM service can run models on. Integrated GPUs count as LLM devices too.
 _Avoid_: Hardware, card
 
+**GPU number**:
+The number by which the user knows a GPU of the myai server, shown as "GPU 0", "GPU 1", …: every GPU found on the server, integrated ones included, counted from 0 in the order of its PCI address. The CPU has none, and a GPU that is no longer found loses its number, so the GPUs after it move up.
+_Avoid_: GPU index, card number
+
 **Device assignment**:
 The LLM devices an LLM service may run models on. One LLM device, the CPU included, can be assigned to several LLM services.
 

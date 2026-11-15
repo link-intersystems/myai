@@ -57,7 +57,7 @@ class LlmServiceLifecycleSemiIntegrationTest {
             HttpResponse<String> conflict = myai.post(second + "/start", Map.of());
 
             assertThat(conflict.statusCode()).isEqualTo(200);
-            assertThat(conflict.body()).contains("Device conflict").contains("First").contains("cpu")
+            assertThat(conflict.body()).contains("Device conflict").contains("First").contains("(CPU: ")
                     .contains("STOP_CONFLICTING").contains("START_ANYWAY");
             assertThat(myai.post(second + "/start", Map.of("resolution", List.of("STOP_CONFLICTING"))).statusCode())
                     .isEqualTo(302);

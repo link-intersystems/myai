@@ -13,7 +13,7 @@
         <legend>GPU roles</legend>
         <p class="muted" th:if="${gpuRoles.isEmpty()}">Assign at least one GPU above, save, then choose the roles.</p>
         <p th:each="r : ${gpuRoles}">
-            <label><span th:text="|Card ${r.card()}: ${r.gpu().name()} (${r.gpu().id()})|"></span>
+            <label><span th:text="|${r.gpu().label()}: ${r.gpu().name()} – Strata card ${r.card()}|" th:title="|PCI address ${r.gpu().id()}|"></span>
                 <select th:name="${r.field()}">
                     <option th:each="role : ${roles}" th:value="${role}" th:text="${role}" th:selected="${role == r.role()}"></option>
                 </select></label>

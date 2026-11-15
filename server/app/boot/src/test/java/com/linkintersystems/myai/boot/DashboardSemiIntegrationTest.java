@@ -60,7 +60,7 @@ class DashboardSemiIntegrationTest {
 
             assertThat(page).contains("<base href=\"/services/\">").contains("Ollama GPU").contains("qwen3:8b")
                     .doesNotContain("data-device=").doesNotContain("data-histogram")
-                    .contains("class=\"mini-histogram load\"").contains("class=\"mini-histogram memory\"").contains("97%").contains("30.0 / 32.0 GB")
+                    .contains(">GPU 0: AMD Radeon AI PRO R9700</span>").contains("class=\"mini-histogram load\"").contains("class=\"mini-histogram memory\"").contains("97%").contains("30.0 / 32.0 GB")
                     .doesNotContain("Install a model").doesNotContain(">Unload<");
             String id = service.substring("/services/".length());
             assertThat(page).contains("– <span>Ollama (ROCm)</span></span>")

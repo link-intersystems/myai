@@ -22,7 +22,7 @@ final class DeviceCardViews {
 
     DeviceCardView of(DeviceCard card) {
         Optional<DeviceMetrics> metrics = card.metrics();
-        return new DeviceCardView(card.device().id().value(), card.device().name(), card.device().nameIdentified(), kind(card),
+        return new DeviceCardView(card.device().id().value(), card.device().label(), card.device().name(), card.device().nameIdentified(), kind(card),
                 metrics.flatMap(DeviceMetrics::loadPercent).map(load -> load + "%").orElse(NONE),
                 metrics.map(this::memory).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::temperature).map(temperature -> String.format(Locale.ROOT, "%.0f °C", temperature)).orElse(NONE),

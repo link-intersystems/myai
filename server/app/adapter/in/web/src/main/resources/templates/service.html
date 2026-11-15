@@ -34,8 +34,8 @@
             <div th:each="d : ${service.devices()}">
                 <label>
                     <input type="checkbox" th:name="${devicesField}" th:value="${d.id().value()}" th:checked="${d.assigned()}">
-                    <span th:text="${d.name()}">name</span>
-                    <span class="muted" th:text="${d.id().value()}">id</span>
+                    <span th:unless="${d.missing()}" th:text="|${d.label()}: ${d.name()}|" th:title="|PCI address ${d.id().value()}|">GPU 0: name</span>
+                    <span th:if="${d.missing()}" th:text="${d.id().value()}">id</span>
                     <span class="warning" th:if="${d.missing()}">missing</span>
                 </label>
             </div>

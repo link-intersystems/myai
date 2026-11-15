@@ -140,11 +140,11 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {
-        Stream<DeviceChoice> foundDevices = found.stream().map(device -> new DeviceChoice(device.id(), device.name(),
+        Stream<DeviceChoice> foundDevices = found.stream().map(device -> new DeviceChoice(device.id(), device.label(), device.name(),
                 device.kind(), assignment.devices().contains(device.id()), false));
         Stream<DeviceChoice> missingDevices = assignment.resolveAgainst(found).stream()
                 .filter(AssignedDevice::isMissing)
-                .map(missing -> new DeviceChoice(missing.id(), missing.id().value(),
+                .map(missing -> new DeviceChoice(missing.id(), missing.id().value(), missing.id().value(),
                         missing.id().isCpu() ? LlmDeviceKind.CPU : LlmDeviceKind.DISCRETE_GPU, true, true));
         return Stream.concat(foundDevices, missingDevices).sorted(Comparator.comparing(DeviceChoice::id)).toList();
     }

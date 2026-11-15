@@ -43,7 +43,7 @@ class StrataPluginSemiIntegrationTest {
             assertThat(myai.get(service).body()).contains("Qwen3.8-Flash-Next IQ3_S (best)").contains("set, leave empty to keep it");
 
             save(myai, service, Map.of("service-devices", List.of(GPU0, GPU1), "model", List.of("coder/IQ1_M")));
-            assertThat(myai.get(service).body()).contains("Card 0:").contains("Card 1:").contains("name=\"role-" + GPU1 + "\"");
+            assertThat(myai.get(service).body()).contains("GPU 0: ").contains("– Strata card 0").contains("GPU 1: ").contains("– Strata card 1").contains("name=\"role-" + GPU1 + "\"");
             save(myai, service, Map.of("service-devices", List.of(GPU0, GPU1), "model", List.of("coder/IQ1_M"),
                     "role-" + GPU0, List.of("helper"), "role-" + GPU1, List.of("main")));
 
