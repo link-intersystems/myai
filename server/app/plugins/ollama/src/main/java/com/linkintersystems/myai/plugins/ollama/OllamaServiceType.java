@@ -8,6 +8,7 @@ import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.HttpResult;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
@@ -27,7 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel {
+final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel {
 
     private static final int API_PORT = 11434;
     private static final String MODELS_TARGET = "/root/.ollama/models";
@@ -93,6 +94,11 @@ final class OllamaServiceType implements ManagedLlmServiceType, SettingsPage<Llm
                 () -> spec.volume(new ContainerVolume("models", MODELS_TARGET, false)));
         backend.passAssignedDevices(spec, config.devices());
         return spec.build();
+    }
+
+    @Override
+    public Settings withImage(Settings settings, String image) {
+        return settings.with(OllamaSettings.IMAGE, Objects.requireNonNull(image, "image"));
     }
 
     @Override

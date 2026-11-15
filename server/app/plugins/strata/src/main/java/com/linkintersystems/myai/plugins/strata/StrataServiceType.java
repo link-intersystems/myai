@@ -8,6 +8,7 @@ import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
@@ -25,10 +26,11 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-final class StrataServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
+final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel,
         BearerAuthenticated, WebInterface {
 
     private static final int API_PORT = 8080;
@@ -98,6 +100,11 @@ final class StrataServiceType implements ManagedLlmServiceType, SettingsPage<Llm
         }
         roles.forEach(role -> role.gpu().deviceNodes().stream().filter(node -> node.contains("/renderD")).forEach(spec::deviceNode));
         return spec.build();
+    }
+
+    @Override
+    public Settings withImage(Settings settings, String image) {
+        return settings.with(StrataSettings.IMAGE, Objects.requireNonNull(image, "image"));
     }
 
     @Override

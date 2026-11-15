@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmDevice;
 import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
@@ -144,6 +145,13 @@ class StrataPluginComponentTest {
     private Object errors(LlmServiceConfig config, Map<String, String> fields) {
         assertThat(strata.settingsPage().submit(config, form(fields), page)).isInstanceOf(SubmitResult.Invalid.class);
         return page.variables().get("errors");
+    }
+
+    @Test
+    void runsThePickedImageVersion() {
+        Settings picked = ((ImageVersioning) strata).withImage(settings, "ghcr.io/niko1221/strata:0.3.0-rocm-gfx120x");
+
+        assertThat(strata.containerSpec(config(picked)).image()).isEqualTo("ghcr.io/niko1221/strata:0.3.0-rocm-gfx120x");
     }
 
     private LlmServiceConfig config(Settings settings, LlmDevice... devices) {

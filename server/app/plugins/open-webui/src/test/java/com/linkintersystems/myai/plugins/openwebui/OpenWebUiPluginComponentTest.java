@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
@@ -62,6 +63,13 @@ class OpenWebUiPluginComponentTest {
             assertThat(saved.settings().get("data-path")).contains("/srv/ai/open-webui");
             assertThat(saved.settings().secret("router-token")).contains(new Secret("t0ken"));
         });
+    }
+
+    @Test
+    void runsThePickedImageVersion() {
+        Settings picked = ((ImageVersioning) type).withImage(type.defaultSettings(), "ghcr.io/open-webui/open-webui:0.7.0");
+
+        assertThat(((ManagedLlmServiceType) type).containerSpec(config(picked)).image()).isEqualTo("ghcr.io/open-webui/open-webui:0.7.0");
     }
 
     private LlmServiceConfig config(Settings settings) {

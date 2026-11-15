@@ -6,6 +6,7 @@ import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
@@ -23,10 +24,11 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-final class OpenWebUiServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, RouterClient, WebInterface {
+final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, RouterClient, WebInterface {
 
     private static final int PORT = 8080;
     private static final String DEFAULT_IMAGE = "ghcr.io/open-webui/open-webui:main";
@@ -81,6 +83,11 @@ final class OpenWebUiServiceType implements ManagedLlmServiceType, SettingsPage<
                 path -> spec.hostMount(new HostMount(path, "/app/backend/data", false)),
                 () -> spec.volume(new ContainerVolume("data", "/app/backend/data", false)));
         return spec.build();
+    }
+
+    @Override
+    public Settings withImage(Settings settings, String image) {
+        return settings.with(OpenWebUiSettings.IMAGE, Objects.requireNonNull(image, "image"));
     }
 
     @Override

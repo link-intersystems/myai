@@ -11,7 +11,11 @@ Add the optional interface `ImageVersioning` (`withImage`, `imageTag` with the d
 
 ## Acceptance criteria
 
-- [ ] `ImageTag` is a versioned tag (variant, orderable version), a floating tag or absent for an unknown tag.
-- [ ] The default `imageTag` reads leading dotted numbers as the version and the rest after `-` as the variant; `latest` and `main` are floating; unit tests cover `0.12.3-rocm`, `0.12.3`, `0.13.0-rc1-rocm`, `latest`, `nightly-build`.
-- [ ] Plugins built against 1.3 still load.
-- [ ] The four plugins return settings with the image replaced, using their own settings key.
+- [x] `ImageTag` is a versioned tag (variant, orderable version), a floating tag or absent for an unknown tag.
+- [x] The default `imageTag` reads leading dotted numbers as the version and the rest after `-` as the variant; `latest` and `main` are floating; unit tests cover `0.12.3-rocm`, `0.12.3`, `0.13.0-rc1-rocm`, `latest`, `nightly-build`.
+- [x] Plugins built against 1.3 still load.
+- [x] The four plugins return settings with the image replaced, using their own settings key.
+
+## Comments
+
+Implemented: `ImageVersioning`, `ImageTag` (`Versioned`/`Floating`), `ImageVersion` (ordered number by number; a longer version with the same prefix is newer, so 1.2.0 > 1.2), `ImageTagClassifier` (default; numbers up to 18 digits) in plugin-api 1.4; `withImage` in Ollama, Strata, Open WebUI, SearXNG with a component test each; plugin-api README. `./gradlew build` passes. Loading 1.3 plugins is covered by the existing `PluginApiVersion` rule. Noticed: `RouterClientsComponentTest.acceptsOnlyTheUnforgedTokenOfAnExistingService` fails when the random token already ends in `0` (1 in 16).

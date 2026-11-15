@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
@@ -79,6 +80,13 @@ class SearxngPluginComponentTest {
 
     private ContainerSpec containerSpec(Settings settings) {
         return ((ManagedLlmServiceType) type).containerSpec(config(settings));
+    }
+
+    @Test
+    void runsThePickedImageVersion() {
+        Settings picked = ((ImageVersioning) type).withImage(type.defaultSettings(), "docker.io/searxng/searxng:2026.11.1-abc123");
+
+        assertThat(((ManagedLlmServiceType) type).containerSpec(config(picked)).image()).isEqualTo("docker.io/searxng/searxng:2026.11.1-abc123");
     }
 
     private LlmServiceConfig config(Settings settings) {

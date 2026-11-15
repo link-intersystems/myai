@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmDevice;
 import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
@@ -196,6 +197,13 @@ class OllamaPluginComponentTest {
     private ManagedLlmServiceType type(String id) {
         return types.stream().filter(type -> type.id().value().equals(id)).map(ManagedLlmServiceType.class::cast)
                 .findFirst().orElseThrow();
+    }
+
+    @Test
+    void runsThePickedImageVersion() {
+        Settings picked = ((ImageVersioning) rocm).withImage(rocm.defaultSettings(), "ollama/ollama:0.41.0-rocm");
+
+        assertThat(rocm.containerSpec(config(picked)).image()).isEqualTo("ollama/ollama:0.41.0-rocm");
     }
 
     private LlmServiceConfig config(Settings settings, LlmDevice... devices) {
