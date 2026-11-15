@@ -20,6 +20,7 @@ final class DeviceCardViews {
                 metrics.map(this::memory).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::temperature).map(temperature -> String.format(Locale.ROOT, "%.0f °C", temperature)).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::power).map(power -> String.format(Locale.ROOT, "%.0f W", power)).orElse(NONE),
+                card.history().stream().map(sample -> sample.memoryPercent().orElse(0)).toList(),
                 card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList(),
                 card.history().stream().map(this::temperatureHeight).toList(),
                 powerBars(card));

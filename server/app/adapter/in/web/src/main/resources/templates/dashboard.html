@@ -24,6 +24,8 @@
                     title="Show or hide the temperature histograms" aria-label="Temperature histograms"><svg th:replace="~{icons :: temperature}"></svg></button>
             <button type="button" class="histogram-toggle" data-histogram-toggle="power" aria-pressed="true"
                     title="Show or hide the power histograms" aria-label="Power histograms"><svg th:replace="~{icons :: power}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="memory" aria-pressed="true"
+                    title="Show or hide the memory histograms" aria-label="Memory histograms"><svg th:replace="~{icons :: memory}"></svg></button>
         </div>
         <div class="cards devices">
             <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
@@ -36,10 +38,10 @@
                                 title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
                     </h3>
                     <div class="readings">
-                        <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
                         <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
                         <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
                         <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
+                        <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
                     </div>
                 </summary>
                 <div class="device-history">
@@ -54,6 +56,10 @@
                     <div class="history" data-histogram="power" title="Power, last 5 minutes">
                         <svg th:replace="~{icons :: power}"></svg>
                         <div class="bars power"><span th:each="h : ${d.powerBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" data-histogram="memory" title="Memory, last 5 minutes">
+                        <svg th:replace="~{icons :: memory}"></svg>
+                        <div class="bars memory"><span th:each="h : ${d.memoryBars()}" th:style="|height: ${h}%|"></span></div>
                     </div>
                 </div>
             </details>
@@ -98,7 +104,21 @@ sudo apt-get install pci.ids libdrm-common</pre>
 <script>
     (() => {
         const dashboard = document.getElementById('dashboard');
-        const expanded = new Set();
+        const expandedKey = 'myai.dashboard.expandedDevices';
+        const loadExpanded = () => {
+            try {
+                return new Set(JSON.parse(sessionStorage.getItem(expandedKey)) || []);
+            } catch {
+                return new Set();
+            }
+        };
+        const expanded = loadExpanded();
+        const saveExpanded = () => {
+            try {
+                sessionStorage.setItem(expandedKey, JSON.stringify([...expanded]));
+            } catch {
+            }
+        };
         const deviceCards = () => dashboard.querySelectorAll('details[data-device]');
         const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
         const hiddenHistogramsKey = 'myai.dashboard.hiddenHistograms';
@@ -127,6 +147,7 @@ sudo apt-get install pci.ids libdrm-common</pre>
             showHistogramVisibility();
         };
         showHistogramVisibility();
+        restoreExpanded();
         const editing = () => document.querySelector('.suggestions:popover-open') || dashboard.querySelector('dialog[open]')
             || dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
         const refresh = async () => {
@@ -150,6 +171,7 @@ sudo apt-get install pci.ids libdrm-common</pre>
             const card = event.target;
             if (card.dataset.device) {
                 card.open ? expanded.add(card.dataset.device) : expanded.delete(card.dataset.device);
+                saveExpanded();
             }
         }, true);
         dashboard.addEventListener('click', event => {

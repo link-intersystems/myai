@@ -84,7 +84,7 @@ The LLM devices an LLM service may run models on. One LLM device, the CPU includ
 An LLM device that is still part of a device assignment but is no longer found on the myai server; an LLM service with a missing device cannot start.
 
 **Telemetry histogram**:
-The bar chart of one measurement of an LLM device (load, temperature or power) over the last 5 minutes.
+The bar chart of one measurement of an LLM device (load, temperature, power or memory) over the last 5 minutes.
 _Avoid_: Device history, histogram telemetry
 
 **Device conflict**:

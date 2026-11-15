@@ -64,11 +64,11 @@ class DashboardSemiIntegrationTest {
             assertThat(page).contains("<details class=\"card device\" data-device=\"0000:03:00.0\">")
                     .contains("<summary class=\"device-info\">").contains("data-cards=\"expand\"").contains("data-cards=\"collapse\"").contains("<span class=\"address\" title=\"PCI address\">0000:03:00.0</span>")
                     .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"")
-                    .contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
+                    .contains("title=\"Memory, last 5 minutes\"").contains("style=\"height: 94%\"").contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
                     .contains("style=\"height: 93%\"")
                     .contains("aria-label=\"Load\"")
-                    .contains("data-histogram-toggle=\"load\"").contains("data-histogram-toggle=\"temperature\"").contains("data-histogram-toggle=\"power\"")
-                    .contains("data-histogram=\"load\"").contains("data-histogram=\"temperature\"").contains("data-histogram=\"power\"");
+                    .contains("data-histogram-toggle=\"memory\"").contains("data-histogram-toggle=\"load\"").contains("data-histogram-toggle=\"temperature\"").contains("data-histogram-toggle=\"power\"")
+                    .contains("data-histogram=\"memory\"").contains("data-histogram=\"load\"").contains("data-histogram=\"temperature\"").contains("data-histogram=\"power\"");
             String id = service.substring("/services/".length());
             assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
                     .contains("<span><span class=\"badge online\">online</span></span>")

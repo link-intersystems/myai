@@ -35,6 +35,14 @@ class DeviceHistoriesTest {
     }
 
     @Test
+    void recordsTheMemoryShareOfEachSample() {
+        histories.record(start, List.of(new DeviceMetrics(gpu, Optional.empty(), Optional.of(8L), Optional.of(32L), Optional.empty(),
+                Optional.empty())));
+
+        assertThat(histories.of(gpu).getFirst().memoryPercent()).contains(25);
+    }
+
+    @Test
     void computesTheMemoryShare() {
         DeviceMetrics metrics = new DeviceMetrics(gpu, Optional.empty(), Optional.of(8L), Optional.of(32L), Optional.empty(),
                 Optional.empty());

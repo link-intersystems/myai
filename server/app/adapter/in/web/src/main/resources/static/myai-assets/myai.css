@@ -1,6 +1,6 @@
-:root { --fg: #1d1d1f; --bg: #fafafa; --muted: #6b6b70; --line: #d9d9de; --accent: #2a5bd7; --warn: #b3261e; --power: #b26a00;
+:root { --fg: #1d1d1f; --bg: #fafafa; --muted: #6b6b70; --line: #d9d9de; --accent: #2a5bd7; --warn: #b3261e; --power: #b26a00; --memory: #00796b;
     --online: #1e7d32; --online-bg: #e3f4e5; --starting: #8a6100; --starting-bg: #fdf1cf; --offline: #b3261e; --offline-bg: #fbe4e2; }
-@media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #17171a; --muted: #9a9aa2; --line: #34343a; --accent: #7aa2ff; --warn: #ff8a80; --power: #ffb74d;
+@media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #17171a; --muted: #9a9aa2; --line: #34343a; --accent: #7aa2ff; --warn: #ff8a80; --power: #ffb74d; --memory: #4db6ac;
     --online: #81c995; --online-bg: #1d3524; --starting: #fdd663; --starting-bg: #3a3116; --offline: #f28b82; --offline-bg: #3d1f1d; } }
 body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
 header { display: flex; gap: 24px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -47,6 +47,7 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .histogram-toggle .icon { stroke: currentColor; }
 .histogram-toggle[aria-pressed="false"]::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px;
     background: currentColor; transform: rotate(45deg); }
+#dashboard[data-hidden-histograms~="memory"] [data-histogram="memory"],
 #dashboard[data-hidden-histograms~="load"] [data-histogram="load"],
 #dashboard[data-hidden-histograms~="temperature"] [data-histogram="temperature"],
 #dashboard[data-hidden-histograms~="power"] [data-histogram="power"] { display: none; }
@@ -61,7 +62,9 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .card.device h3 { flex: 1 1 320px; gap: 8px; font-size: 15px; }
 .card.device h3 .kind { flex: none; font-weight: 600; }
 .card.device h3 .address { flex: none; padding-left: 0; }
-.card.device .readings, .telemetry-row .readings { grid-template-columns: calc(18px + 14ch) calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch);
+.card.device .readings { grid-template-columns: calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch) calc(18px + 14ch);
+    gap: 16px; font-variant-numeric: tabular-nums; }
+.telemetry-row .readings { grid-template-columns: calc(18px + 14ch) calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch);
     gap: 16px; font-variant-numeric: tabular-nums; }
 .telemetry-rows { display: grid; gap: 4px; margin: 8px 0; }
 .telemetry-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 24px; }
@@ -90,6 +93,7 @@ dialog pre { padding: 8px; border: 1px solid var(--line); overflow-x: auto; }
 .bars span { flex: 1; background: var(--accent); min-height: 1px; }
 .bars.hot span { background: var(--warn); }
 .bars.power span { background: var(--power); }
+.bars.memory span { background: var(--memory); }
 
 .form-grid, .form-grid fieldset { display: grid; grid-template-columns: max-content auto 1fr; gap: 8px 12px; align-items: center; }
 .form-grid > div, .form-grid > div > div { display: contents; }
