@@ -27,7 +27,7 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
             Map.of("name", "fast", "service", "", "model", "", "criteria",
                     "Simple explanation, tiny isolated code change, formatting, straightforward test, lookup, or low-risk task."),
             Map.of("name", "coding", "service", "", "model", "", "criteria",
-                    "Normal software implementation, Java development, refactoring, repository exploration, multi-file changes,"
+                    "Normal software implementation, development, refactoring, repository exploration, multi-file changes,"
                     + " tests, API changes, or ordinary debugging."),
             Map.of("name", "reasoning", "service", "", "model", "", "criteria",
                     "Difficult root-cause analysis, concurrency bug, deadlock, race condition, subtle performance issue,"
