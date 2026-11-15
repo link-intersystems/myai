@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     implementation(project(":myai-port-out"))
+    testImplementation(project(":myai-testing-http-stub"))
 }

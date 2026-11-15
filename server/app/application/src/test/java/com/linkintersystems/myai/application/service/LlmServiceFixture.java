@@ -19,14 +19,18 @@ import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
+import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPortMock;
+import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
+import com.linkintersystems.myai.port.out.registry.ImageRegistryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +43,9 @@ final class LlmServiceFixture {
     final SecretStorePortMock secrets = new SecretStorePortMock();
     final ContainerRuntimePortMock runtime = new ContainerRuntimePortMock();
     final LlmServiceRunStatePortMock runState = new LlmServiceRunStatePortMock();
+    final ImageUpdateCheckRepositoryPortMock imageUpdateChecks = new ImageUpdateCheckRepositoryPortMock();
+    final ImageUpdateSettingsRepositoryPortMock imageUpdateSettings = new ImageUpdateSettingsRepositoryPortMock();
+    final ImageRegistryPortMock registry = new ImageRegistryPortMock();
     final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
     final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
@@ -89,7 +96,12 @@ final class LlmServiceFixture {
     }
 
     RemoveLlmServicePortImplementor remove() {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState);
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks);
+    }
+
+    ImageUpdateCheckPortImplementor imageUpdateCheck(Clock clock) {
+        return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, imageUpdateChecks,
+                imageUpdateSettings, clock);
     }
 
     ServicePanelPortImplementor panel() {

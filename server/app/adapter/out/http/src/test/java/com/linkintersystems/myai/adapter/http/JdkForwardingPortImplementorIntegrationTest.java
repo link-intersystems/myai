@@ -3,51 +3,32 @@ package com.linkintersystems.myai.adapter.http;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.port.out.router.ForwardedRequest;
-import com.sun.net.httpserver.HttpServer;
+import com.linkintersystems.myai.testing.httpstub.StubHttpServer;
+import com.linkintersystems.myai.testing.httpstub.StubRequest;
+import com.linkintersystems.myai.testing.httpstub.StubResponse;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class JdkForwardingPortImplementorIntegrationTest {
 
-    private final List<String> received = new CopyOnWriteArrayList<>();
-    private HttpServer upstream;
+    private StubHttpServer upstream;
 
     @BeforeEach
     void startUpstream() throws IOException {
-        upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        upstream.createContext("/v1/messages", exchange -> {
-            received.add(exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Authorization") + " "
-                    + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
-            exchange.sendResponseHeaders(200, 0);
-            try (OutputStream out = exchange.getResponseBody()) {
-                for (String event : List.of("event: one\n\n", "event: two\n\n")) {
-                    out.write(event.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                }
-            }
-        });
-        upstream.createContext("/missing", exchange -> {
-            exchange.sendResponseHeaders(404, -1);
-            exchange.close();
-        });
-        upstream.start();
+        upstream = new StubHttpServer(this::answer);
     }
 
     @AfterEach
-    void stopUpstream() {
-        upstream.stop(0);
+    void stopUpstream() throws IOException {
+        upstream.close();
     }
 
     @Test
@@ -64,7 +45,11 @@ class JdkForwardingPortImplementorIntegrationTest {
                     return body;
                 });
 
-        assertThat(received).containsExactly("POST Bearer k {\"model\":\"m\"}");
+        assertThat(upstream.requests()).singleElement().satisfies(request -> {
+            assertThat(request.method()).isEqualTo("POST");
+            assertThat(request.header("Authorization")).contains("Bearer k");
+            assertThat(request.bodyText()).isEqualTo("{\"model\":\"m\"}");
+        });
         assertThat(statuses).containsExactly(200);
         assertThat(headers.getFirst()).containsEntry("content-type", "text/event-stream").doesNotContainKey("transfer-encoding");
         assertThat(body.toString(StandardCharsets.UTF_8)).isEqualTo("event: one\n\nevent: two\n\n");
@@ -83,7 +68,14 @@ class JdkForwardingPortImplementorIntegrationTest {
         assertThat(statuses).containsExactly(404);
     }
 
+    private StubResponse answer(StubRequest request) {
+        if (request.path().equals("/v1/messages")) {
+            return new StubResponse.Chunked(200, Map.of("Content-Type", "text/event-stream"), List.of("event: one\n\n", "event: two\n\n"));
+        }
+        return new StubResponse.Fixed(404);
+    }
+
     private URI uri(String path) {
-        return URI.create("http://127.0.0.1:" + upstream.getAddress().getPort() + path);
+        return upstream.address().resolve(path);
     }
 }

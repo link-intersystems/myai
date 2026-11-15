@@ -31,6 +31,24 @@
     </table>
     <p class="muted" th:if="${services.isEmpty()}">No LLM services yet.</p>
 
+    <form method="post" th:action="@{/image-updates}" th:if="${currentUser != null and currentUser.admin()}">
+        <fieldset>
+            <legend>Image versions</legend>
+            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${imageUpdates.enabled()}"> Check the registries for newer image versions</label>
+                <span class="muted">Docker Hub and ghcr.io, anonymously; marks LLM services that can be updated</span></p>
+            <p><label>Check every <input name="intervalHours" type="number" min="1" max="168" required th:value="${imageUpdates.intervalHours()}"></label>
+                <span class="muted">hours</span></p>
+            <p><button type="submit">Save</button></p>
+            <ul th:unless="${imageUpdateProblems.isEmpty()}">
+                <li class="warning" th:each="p : ${imageUpdateProblems}">
+                    <span th:text="|${p.name().value()}: ${p.reason()}|">problem</span>
+                    <span class="muted" th:text="|at ${p.at()}|">at</span>
+                    <span class="muted" th:if="${p.retryAt().isPresent()}" th:text="|, next try after ${p.retryAt().get()}|">retry</span>
+                </li>
+            </ul>
+        </fieldset>
+    </form>
+
     <h3>Add an LLM service</h3>
     <p class="muted" th:if="${types.isEmpty()}">No plugin provides an LLM service type.</p>
     <form method="post" th:action="@{/services}" th:unless="${types.isEmpty()}">

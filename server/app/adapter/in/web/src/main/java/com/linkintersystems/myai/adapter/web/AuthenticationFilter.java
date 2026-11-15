@@ -26,7 +26,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     private static final String LOGIN_EXPIRES_HEADER = "X-Myai-Login-Expires";
     private static final List<String> PUBLIC_PATHS = List.of("/login", "/register", "/error");
     private static final List<String> PUBLIC_PREFIXES = List.of("/myai-assets/", RouterController.PREFIX + "/");
-    private static final List<String> ADMIN_PREFIXES = List.of("/users");
+    private static final List<String> ADMIN_PREFIXES = List.of("/users", ImageUpdatesController.PATH);
     private static final Pattern ADMIN_PATHS = Pattern.compile("/services/[^/]+/files(/.*)?");
 
     private final AuthenticateUserPort authentication;

@@ -2,9 +2,9 @@ package com.linkintersystems.myai.adapter.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.sun.net.httpserver.HttpServer;
+import com.linkintersystems.myai.testing.httpstub.StubHttpServer;
+import com.linkintersystems.myai.testing.httpstub.StubResponse;
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.time.Duration;
@@ -32,16 +32,8 @@ class JdkServiceReadinessPortImplementorIntegrationTest {
     }
 
     private boolean answersWith(int status) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
-        server.createContext("/", exchange -> {
-            exchange.sendResponseHeaders(status, -1);
-            exchange.close();
-        });
-        server.start();
-        try {
-            return readiness.answers(URI.create("http://localhost:" + server.getAddress().getPort()));
-        } finally {
-            server.stop(0);
+        try (StubHttpServer server = new StubHttpServer(request -> new StubResponse.Fixed(status))) {
+            return readiness.answers(server.address());
         }
     }
 }

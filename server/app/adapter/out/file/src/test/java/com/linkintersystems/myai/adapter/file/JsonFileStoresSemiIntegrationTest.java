@@ -6,6 +6,12 @@ import com.linkintersystems.myai.domain.containerfile.ContainerFilesSettings;
 import com.linkintersystems.myai.domain.containerfile.ReadBudget;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.image.ImageDigest;
+import com.linkintersystems.myai.domain.image.ImageRepository;
+import com.linkintersystems.myai.domain.image.ImageUpdateCheck;
+import com.linkintersystems.myai.domain.image.ImageUpdateFailure;
+import com.linkintersystems.myai.domain.image.ImageUpdateSettings;
+import com.linkintersystems.myai.domain.image.RegistryTag;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -20,7 +26,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -121,5 +130,35 @@ class JsonFileStoresSemiIntegrationTest {
         store.delete(id);
 
         assertThat(store.secretsOf(id)).isEmpty();
+    }
+
+    @Test
+    void storesAndReloadsImageUpdateChecksAndForgetsDeletedOnes() {
+        JsonImageUpdateCheckRepositoryPortImplementor store = new JsonImageUpdateCheckRepositoryPortImplementor(data);
+        Instant at = Instant.parse("2026-11-15T10:00:00Z");
+        ImageUpdateCheck check = new ImageUpdateCheck(id, new ImageRepository("docker.io", "ollama/ollama"), at,
+                List.of(new RegistryTag("0.13.1-rocm", Optional.of(at)), new RegistryTag("rocm", Optional.empty())),
+                Map.of("rocm", new ImageDigest("sha256:abc")))
+                .failed(new ImageUpdateFailure("The registry is rate-limiting requests", at.plusSeconds(60), Optional.of(at.plusSeconds(3600))));
+        store.save(check);
+
+        assertThat(new JsonImageUpdateCheckRepositoryPortImplementor(data).find(id)).contains(check);
+        assertThat(store.findAll()).containsExactly(check);
+
+        store.delete(id);
+
+        assertThat(store.find(id)).isEmpty();
+    }
+
+    @Test
+    void storesTheImageUpdateSettingsAndDefaultsWithoutAFile() {
+        JsonImageUpdateSettingsRepositoryPortImplementor store = new JsonImageUpdateSettingsRepositoryPortImplementor(data);
+        assertThat(store.load()).isEqualTo(ImageUpdateSettings.DEFAULTS);
+        ImageUpdateSettings changed = ImageUpdateSettings.DEFAULTS.changed(false, Duration.ofHours(6), Instant.EPOCH)
+                .changed(true, Duration.ofHours(6), Instant.parse("2026-11-15T10:00:00Z"));
+
+        store.save(changed);
+
+        assertThat(new JsonImageUpdateSettingsRepositoryPortImplementor(data).load()).isEqualTo(changed);
     }
 }

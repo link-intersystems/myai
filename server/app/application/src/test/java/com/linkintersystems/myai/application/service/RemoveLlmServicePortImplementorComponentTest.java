@@ -8,6 +8,7 @@ import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,16 @@ class RemoveLlmServicePortImplementorComponentTest {
         fixture.remove().remove(id);
 
         assertThat(fixture.runState.running()).isEmpty();
+    }
+
+    @Test
+    void removesTheImageUpdateCheckOfTheService() {
+        LlmServiceId id = fixture.createService("Ollama");
+        fixture.imageUpdateCheck(Clock.systemUTC()).checkDue();
+
+        fixture.remove().remove(id);
+
+        assertThat(fixture.imageUpdateChecks.find(id)).isEmpty();
     }
 
     @Test

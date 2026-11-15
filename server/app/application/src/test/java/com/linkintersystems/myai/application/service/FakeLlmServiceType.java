@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.service;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
@@ -23,7 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 
 public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated, WebInterface {
+        BearerAuthenticated, WebInterface, ImageVersioning {
 
     @Override
     public TypeId id() {
@@ -67,7 +68,7 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
 
     @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
-        ContainerSpec.Builder spec = new ContainerSpec.Builder("fake/llm:1", 8000)
+        ContainerSpec.Builder spec = new ContainerSpec.Builder(config.settings().get("image").orElse("fake/llm:1"), 8000)
                 .environment("CONTEXT", config.settings().get("context").orElse(""));
         config.settings().secret("token").ifPresent(token -> spec.environment("TOKEN", token.reveal()));
         config.devices().forEach(device -> device.deviceNodes().forEach(spec::deviceNode));
@@ -110,5 +111,10 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     @Override
     public Set<ApiFlavor> apis() {
         return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
+    }
+
+    @Override
+    public Settings withImage(Settings settings, String image) {
+        return settings.with("image", image);
     }
 }

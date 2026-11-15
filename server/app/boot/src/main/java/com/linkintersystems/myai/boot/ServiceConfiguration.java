@@ -37,6 +37,7 @@ import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
+import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
@@ -123,8 +124,8 @@ public class ServiceConfiguration {
 
     @Bean
     RemoveLlmServicePort removeLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
-            ContainerRuntimePort runtime, LlmServiceRunStatePort runState) {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState);
+            ContainerRuntimePort runtime, LlmServiceRunStatePort runState, ImageUpdateCheckRepositoryPort imageUpdateChecks) {
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks);
     }
 
     @Bean

@@ -31,6 +31,7 @@ listOf(
     "plugins/routing-support",
     "plugins/searxng",
     "plugins/strata",
+    "testing/http-stub",
 ).forEach { path ->
     val name = "myai-" + path.replace('/', '-')
     include(name)

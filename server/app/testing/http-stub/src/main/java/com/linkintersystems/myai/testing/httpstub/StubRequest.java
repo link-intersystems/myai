@@ -1,27 +1,38 @@
-package com.linkintersystems.myai.adapter.registry;
+package com.linkintersystems.myai.testing.httpstub;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-record StubRequest(String method, URI target, Map<String, String> headers) {
+public record StubRequest(String method, URI target, Map<String, String> headers, byte[] body) {
 
-    StubRequest {
+    public StubRequest {
         Objects.requireNonNull(method, "method");
         Objects.requireNonNull(target, "target");
         headers = Map.copyOf(Objects.requireNonNull(headers, "headers"));
+        body = Objects.requireNonNull(body, "body").clone();
     }
 
-    String path() {
+    @Override
+    public byte[] body() {
+        return body.clone();
+    }
+
+    public String bodyText() {
+        return new String(body, StandardCharsets.UTF_8);
+    }
+
+    public String path() {
         return target.getPath();
     }
 
-    String query() {
+    public String query() {
         return Objects.requireNonNullElse(target.getRawQuery(), "");
     }
 
-    Optional<String> header(String name) {
+    public Optional<String> header(String name) {
         return Optional.ofNullable(headers.get(name.toLowerCase()));
     }
 

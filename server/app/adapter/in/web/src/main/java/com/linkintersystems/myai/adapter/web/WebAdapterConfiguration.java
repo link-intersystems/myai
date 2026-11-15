@@ -1,6 +1,8 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
+import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
+import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
@@ -47,8 +49,14 @@ public class WebAdapterConfiguration {
 
     @Bean
     LlmServicesController llmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
-            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels) {
-        return new LlmServicesController(services, types, create, edit, remove, panels);
+            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels,
+            ImageUpdateSettingsPort imageUpdateSettings, ImageUpdateCheckPort imageUpdateChecks) {
+        return new LlmServicesController(services, types, create, edit, remove, panels, imageUpdateSettings, imageUpdateChecks);
+    }
+
+    @Bean
+    ImageUpdatesController imageUpdatesController(ImageUpdateSettingsPort imageUpdateSettings) {
+        return new ImageUpdatesController(imageUpdateSettings);
     }
 
     @Bean

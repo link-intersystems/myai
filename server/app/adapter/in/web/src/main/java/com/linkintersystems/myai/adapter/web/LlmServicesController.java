@@ -4,6 +4,8 @@ import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
+import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditOutcome;
@@ -45,21 +47,28 @@ public final class LlmServicesController {
     private final EditLlmServicePort edit;
     private final RemoveLlmServicePort remove;
     private final ServicePanelPort panels;
+    private final ImageUpdateSettingsPort imageUpdateSettings;
+    private final ImageUpdateCheckPort imageUpdateChecks;
 
     public LlmServicesController(ListLlmServicesPort services, ListLlmServiceTypesPort types,
-            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels) {
+            CreateLlmServicePort create, EditLlmServicePort edit, RemoveLlmServicePort remove, ServicePanelPort panels,
+            ImageUpdateSettingsPort imageUpdateSettings, ImageUpdateCheckPort imageUpdateChecks) {
         this.services = Objects.requireNonNull(services, "services");
         this.types = Objects.requireNonNull(types, "types");
         this.create = Objects.requireNonNull(create, "create");
         this.edit = Objects.requireNonNull(edit, "edit");
         this.remove = Objects.requireNonNull(remove, "remove");
         this.panels = Objects.requireNonNull(panels, "panels");
+        this.imageUpdateSettings = Objects.requireNonNull(imageUpdateSettings, "imageUpdateSettings");
+        this.imageUpdateChecks = Objects.requireNonNull(imageUpdateChecks, "imageUpdateChecks");
     }
 
     @GetMapping("/services")
     public String list(Model model) {
         model.addAttribute("services", services.services());
         model.addAttribute("types", types.types());
+        model.addAttribute("imageUpdates", imageUpdateSettings.settings());
+        model.addAttribute("imageUpdateProblems", imageUpdateChecks.problems());
         return "services";
     }
 

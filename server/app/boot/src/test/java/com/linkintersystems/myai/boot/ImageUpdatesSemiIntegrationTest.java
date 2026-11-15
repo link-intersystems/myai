@@ -1,0 +1,99 @@
+package com.linkintersystems.myai.boot;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.linkintersystems.myai.domain.image.ImageRepository;
+import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
+import com.linkintersystems.myai.port.out.registry.ImageRegistryPortMock;
+import com.linkintersystems.myai.port.out.registry.RegistryRateLimitedException;
+import java.io.IOException;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ImageUpdatesSemiIntegrationTest {
+
+    private static final ImageRepository OLLAMA = new ImageRepository("docker.io", "ollama/ollama");
+
+    @TempDir
+    private Path root;
+
+    @BeforeEach
+    void bundleTheBuiltPlugins() throws IOException {
+        new BuiltPlugins().copyTo(root.resolve("bundled"));
+        Files.createDirectories(root.resolve("proc"));
+    }
+
+    @Test
+    void storesTheTagsOfTheServiceImageAndForgetsThemWhenTheServiceIsRemoved() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            ImageRegistryPortMock registry = myai.bean(ImageRegistryPortMock.class);
+            registry.putTags(OLLAMA, List.of(new RegistryTag("0.41.0-rocm", Optional.empty())));
+            String service = add(myai, "ollama-rocm", "GPU");
+            add(myai, "ollama-vulkan", "Vulkan");
+
+            myai.bean(ImageUpdateCheckPort.class).checkDue();
+
+            Path checks = root.resolve("data/image-update-checks.json");
+            assertThat(registry.tagRequests(OLLAMA)).isEqualTo(1);
+            assertThat(Files.readString(checks)).contains("0.41.0-rocm").contains("ollama/ollama");
+
+            myai.post(service + "/delete", Map.of());
+
+            assertThat(Files.readString(checks)).contains("0.41.0-rocm");
+            assertThat(Files.readString(checks)).doesNotContain(service.substring("/services/".length()));
+        }
+    }
+
+    @Test
+    void anAdminSwitchesTheCheckOffAndSetsItsInterval() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            ImageRegistryPortMock registry = myai.bean(ImageRegistryPortMock.class);
+            add(myai, "ollama-rocm", "GPU");
+            assertThat(myai.get("/services").body()).contains("Check the registries for newer image versions")
+                    .contains("name=\"intervalHours\"").contains("value=\"24\"");
+
+            HttpResponse<String> changed = myai.post("/image-updates", Map.of("intervalHours", List.of("6")));
+            myai.bean(ImageUpdateCheckPort.class).checkDue();
+
+            assertThat(changed.statusCode()).isEqualTo(302);
+            assertThat(registry.tagRequests(OLLAMA)).isZero();
+            assertThat(myai.get("/services").body()).contains("value=\"6\"");
+        }
+    }
+
+    @Test
+    void showsAFailedCheckToAdmins() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            myai.bean(ImageRegistryPortMock.class).fail(OLLAMA, new RegistryRateLimitedException("limited", Optional.empty()));
+            add(myai, "ollama-rocm", "GPU");
+
+            myai.bean(ImageUpdateCheckPort.class).checkDue();
+
+            assertThat(myai.get("/services").body()).contains("GPU: The registry is rate-limiting requests");
+        }
+    }
+
+    @Test
+    void onlyAnAdminMayChangeTheCheck() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root); RunningMyai stranger = myai.anotherBrowser()) {
+            HttpResponse<String> rejected = stranger.post("/image-updates", Map.of("intervalHours", List.of("6")));
+
+            assertThat(rejected.statusCode()).isNotEqualTo(200);
+            assertThat(myai.get("/services").body()).contains("value=\"24\"");
+        }
+    }
+
+    private String add(RunningMyai myai, String type, String name) throws Exception {
+        HttpResponse<String> created = myai.post("/services", Map.of("type", List.of(type), "name", List.of(name)));
+        String location = created.headers().firstValue("Location").orElseThrow();
+        return location.substring(location.indexOf("/services/"));
+    }
+}
