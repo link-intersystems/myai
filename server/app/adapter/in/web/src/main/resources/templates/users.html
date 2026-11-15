@@ -69,7 +69,7 @@
             <p><button type="submit">Save</button></p>
         </fieldset>
     </form>
-    <table>
+    <table class="trailing-actions">
         <thead><tr><th>Name</th><th>Role</th><th>State</th><th>API token</th><th></th></tr></thead>
         <tbody>
         <tr th:each="u : ${users}">
@@ -80,17 +80,17 @@
                 <span class="saved" th:if="${param.password != null and param.password[0] == u.name()}">password set</span></td>
             <td th:text="${u.hasApiToken()} ? 'yes' : 'no'">no</td>
             <td class="actions">
-                <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button>Approve</button></form>
+                <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button type="submit" class="icon-button" title="Approve" aria-label="Approve"><svg th:replace="~{icons :: action-approve}"></svg></button></form>
                 <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/role(n=${u.name()})}"
                       th:data-confirm="${u.admin()} ? |Do you really want to take the admin role from ${u.name()}?| : |Do you really want to make ${u.name()} an admin?|">
                     <input type="hidden" name="role" th:value="${u.admin()} ? 'USER' : 'ADMIN'">
-                    <button th:text="${u.admin()} ? 'Make user' : 'Make admin'">Make admin</button>
+                    <button type="submit" class="icon-button" th:title="${u.admin()} ? 'Make user' : 'Make admin'" th:aria-label="${u.admin()} ? 'Make user' : 'Make admin'"><svg th:replace="${u.admin()} ? ~{icons :: action-make-user} : ~{icons :: action-make-admin}"></svg></button>
                 </form>
                 <form method="post" class="set-password" th:action="@{/users/{n}/password(n=${u.name()})}">
                     <input type="password" name="password" minlength="8" required autocomplete="new-password"
-                           th:aria-label="|New password for ${u.name()}|" placeholder="new password"><button>Set password</button>
+                           th:aria-label="|New password for ${u.name()}|" placeholder="new password"><button type="submit" class="icon-button" title="Set password" aria-label="Set password"><svg th:replace="~{icons :: action-password}"></svg></button>
                 </form>
-                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}" th:data-confirm="|Do you really want to delete the user ${u.name()}?|"><button>Delete</button></form>
+                <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}" th:data-confirm="|Do you really want to delete the user ${u.name()}?|"><button type="submit" class="icon-button" title="Delete" aria-label="Delete"><svg th:replace="~{icons :: action-remove}"></svg></button></form>
             </td>
         </tr>
         </tbody>

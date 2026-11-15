@@ -1,7 +1,7 @@
 <div class="ollama-panel">
     <h3>Loaded models</h3>
     <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
-    <table th:unless="${loaded.isEmpty()}">
+    <table class="trailing-actions" th:unless="${loaded.isEmpty()}">
         <thead><tr><th>Model</th><th>Size</th><th>On GPU</th><th>Context</th><th></th></tr></thead>
         <tbody>
         <tr th:each="m : ${loaded}">
@@ -9,7 +9,7 @@
             <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
             <td th:text="${m.gpuPercent()} + '%'"></td>
             <td th:text="${m.contextLength()}"></td>
-            <td><form method="post" th:action="|${serviceId}/actions/unload|"><input type="hidden" name="model" th:value="${m.name()}"><button>Unload</button></form></td>
+            <td class="actions"><form method="post" th:action="|${serviceId}/actions/unload|"><input type="hidden" name="model" th:value="${m.name()}"><button class="icon-button" title="Unload" aria-label="Unload"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5l7 8H5zM5 18h14"/></svg></button></form></td>
         </tr>
         </tbody>
     </table>
@@ -48,12 +48,12 @@
 
     <h3 th:unless="${pulls.isEmpty()}">In progress</h3>
     <ul th:unless="${pulls.isEmpty()}">
-        <li th:each="p : ${pulls}"><strong th:text="${p.key}">model</strong>
+        <li class="row-with-actions" th:each="p : ${pulls}"><strong th:text="${p.key}">model</strong>
             <span th:classappend="${p.value.failed()} ? 'error' : 'muted'" th:text="${p.value.status()}">status</span>
             <th:block th:if="${p.value.hasSize()}"><progress max="100" th:value="${p.value.percent()}" th:text="|${p.value.percent()}%|"></progress>
                 <span th:text="|${p.value.percent()}% · ${p.value.size()}|"></span></th:block>
-            <form method="post" th:action="|${serviceId}/actions/dismiss|" th:if="${p.value.failed()}" style="display: inline">
-                <input type="hidden" name="job" th:value="${p.key}"><button>Dismiss</button></form>
+            <form method="post" class="actions" th:action="|${serviceId}/actions/dismiss|" th:if="${p.value.failed()}">
+                <input type="hidden" name="job" th:value="${p.key}"><button class="icon-button" title="Dismiss" aria-label="Dismiss"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
         </li>
     </ul>
 

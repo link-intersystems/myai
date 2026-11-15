@@ -24,15 +24,15 @@
                         <span th:replace="~{service-state :: badge(${c.service().status()})}"></span>
                         <span th:replace="~{service-state :: updateable(${c.service().status()})}"></span>
                         <span class="warning" th:if="${c.service().status().restartRequired()}">restart required</span></h3>
+                    <a class="icon-button" th:each="w : ${c.service().webInterfaces()}" th:href="|${c.service().urlSegment()}/${w.name()}/${webInterfaceQuery}|"
+                       target="_blank" rel="noopener" th:title="|Open ${w.title()}|" th:aria-label="|Open ${w.title()}|"><svg th:replace="~{icons :: action-open}"></svg></a>
+                    <a class="icon-button" th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}" th:href="|${sid}/files|" title="Files" aria-label="Files"><svg th:replace="~{icons :: action-files}"></svg></a>
                     <form method="post" class="service-action" th:if="${c.service().status().isManaged() and !c.service().status().isRunning()}" th:action="|${sid}/start|">
-                        <input type="hidden" name="from" value="dashboard"><button type="submit">Start</button>
+                        <input type="hidden" name="from" value="dashboard"><button type="submit" class="icon-button" title="Start" aria-label="Start"><svg th:replace="~{icons :: action-start}"></svg></button>
                     </form>
                     <form method="post" class="service-action" th:if="${c.service().status().isRunning()}" th:action="|${sid}/stop|">
-                        <input type="hidden" name="from" value="dashboard"><button type="submit">Stop</button>
+                        <input type="hidden" name="from" value="dashboard"><button type="submit" class="icon-button" title="Stop" aria-label="Stop"><svg th:replace="~{icons :: action-stop}"></svg></button>
                     </form>
-                    <a class="details" th:each="w : ${c.service().webInterfaces()}" th:href="|${c.service().urlSegment()}/${w.name()}/${webInterfaceQuery}|"
-                       target="_blank" rel="noopener" th:text="${w.title()}">Web UI</a>
-                    <a class="details" th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}" th:href="|${sid}/files|">files</a>
                 </div>
                 <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
                 <div class="service-devices" th:unless="${c.devices().isEmpty()}">

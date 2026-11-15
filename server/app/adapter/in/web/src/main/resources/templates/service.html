@@ -11,7 +11,7 @@
         <div class="actions">
             <th:block th:replace="~{service-title :: links(${service.id().value()}, ${service.status()}, ${service.urlSegment()}, ${service.webInterfaces().?[exported()]})}"></th:block>
             <form method="post" th:if="${service.status().isManaged() and service.status().isRunning()}" th:action="@{/services/{id}/restart(id=${service.id().value()})}">
-                <button type="submit">Restart</button>
+                <button type="submit" class="icon-button" title="Restart" aria-label="Restart"><svg th:replace="~{icons :: action-restart}"></svg></button>
             </form>
             <th:block th:replace="~{service-title :: actions(${service.id().value()}, ${service.name().value()}, ${service.status()}, true, '')}"></th:block>
         </div>

@@ -35,7 +35,7 @@ header .login-timer { font-size: 12px; }
 main.narrow { max-width: 480px; }
 code.token { user-select: all; word-break: break-all; }
 td.actions form { display: inline; }
-td.actions a { margin-right: 8px; }
+td.actions a:not(.icon-button) { margin-right: 8px; }
 table.trailing-actions td.actions { text-align: right; white-space: nowrap; }
 td.actions dialog { text-align: left; white-space: normal; }
 td.actions dialog form { display: block; }
@@ -59,7 +59,6 @@ legend { padding: 6px 10px; font-weight: 600; }
 .cards.services { grid-template-columns: 1fr; }
 .service-head { display: flex; align-items: baseline; gap: 8px; }
 .service-head h3.title { flex: 1; min-width: 0; }
-.service-head .details { font-size: 13px; white-space: nowrap; }
 .service-head .service-action { margin: 0; }
 .page-title { align-items: center; margin-bottom: 16px; }
 .page-title h2.title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -125,6 +124,11 @@ legend { padding: 6px 10px; font-weight: 600; }
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button.icon-button { padding: 4px 6px; line-height: 0; }
 button.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
+a.icon-button { display: inline-flex; align-items: center; padding: 4px 6px; border-radius: var(--radius); vertical-align: middle; }
+a.icon-button:hover { background: var(--secondary-bg); text-decoration: none; }
+a.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
+.row-with-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row-with-actions > .actions { margin: 0 0 0 auto; }
 .device-history { display: grid; gap: 4px; }
 .history { display: flex; gap: 6px; align-items: flex-end; }
 .history .bars { flex: 1; height: 24px; }

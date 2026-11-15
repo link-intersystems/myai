@@ -11,21 +11,22 @@
     <span class="warning" th:if="${missingDevices}">missing device</span>
 </th:block>
 <th:block th:fragment="links(id, status, urlSegment, webInterfaces)">
-    <th:block th:if="${status.isRunning()}"><a th:each="w : ${webInterfaces}"
+    <th:block th:if="${status.isRunning()}"><a th:each="w : ${webInterfaces}" class="icon-button"
        th:href="@{/services/{id}/{name}/(id=${urlSegment},name=${w.name()})} + ${webInterfaceQuery ?: ''}" target="_blank" rel="noopener"
-       th:text="${w.title()}">Web UI</a></th:block>
-    <a th:if="${containerFilesEnabled == true and currentUser != null and currentUser.admin() and status.isManaged()}" th:href="@{/services/{id}/files(id=${id})}">Files</a>
+       th:title="|Open ${w.title()}|" th:aria-label="|Open ${w.title()}|"><svg th:replace="~{icons :: action-open}"></svg></a></th:block>
+    <a th:if="${containerFilesEnabled == true and currentUser != null and currentUser.admin() and status.isManaged()}" class="icon-button"
+       th:href="@{/services/{id}/files(id=${id})}" title="Files" aria-label="Files"><svg th:replace="~{icons :: action-files}"></svg></a>
 </th:block>
 <th:block th:fragment="actions(id, name, status, startable, from)">
     <form method="post" th:if="${status.isManaged() and !status.isRunning() and startable}" th:action="@{/services/{id}/start(id=${id})}">
-        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit">Start</button>
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" class="icon-button" title="Start" aria-label="Start"><svg th:replace="~{icons :: action-start}"></svg></button>
     </form>
     <form method="post" th:if="${status.isRunning()}" th:action="@{/services/{id}/stop(id=${id})}">
-        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit">Stop</button>
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" class="icon-button" title="Stop" aria-label="Stop"><svg th:replace="~{icons :: action-stop}"></svg></button>
     </form>
     <form method="post" th:action="@{/services/{id}/delete(id=${id})}"
           th:data-confirm="|Do you really want to remove the LLM service ${name}?|">
-        <button type="submit">Remove</button>
+        <button type="submit" class="icon-button" title="Remove" aria-label="Remove"><svg th:replace="~{icons :: action-remove}"></svg></button>
     </form>
 </th:block>
 </body>
