@@ -35,7 +35,7 @@ header .login-timer { font-size: 12px; }
 main.narrow { max-width: 480px; }
 code.token { user-select: all; word-break: break-all; }
 td.actions form { display: inline; }
-table.service-list td.actions { text-align: right; white-space: nowrap; }
+table.trailing-actions td.actions { text-align: right; white-space: nowrap; }
 main a { color: var(--accent-text); text-decoration: none; }
 main a:hover { text-decoration: underline; }
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
