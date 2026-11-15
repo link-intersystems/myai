@@ -1,0 +1,39 @@
+# LLM service image versions
+
+Label: wayfinder:map
+
+## Destination
+
+A spec at `.scratch/llm-service-versions/spec.md`, ready to split into implementation tickets: the app regularly checks a managed LLM service's registry for newer image versions and marks the service **updateable**. The service page gets a "Browse versions" button that opens a dialog listing the available image versions.
+
+## Notes
+
+- Domain: myai app (`server/app/`), hexagonal; ADR 0002 (plugins decide, core acts), ADR 0003 (plugin pages). Terms: **Image version**, **Updateable** (`GLOSSARY.md`).
+- Grilling tickets: call the skills "grilling" and "domain-modeling".
+- Settled while charting:
+  - An image version is the image tag; only managed LLM services have one.
+  - Picking a version only sets the image setting, so the service shows *Restart required*. Nothing restarts automatically.
+  - "Newer" counts only tags of the same variant. The LLM service type plugin decides which tags match and how they are ordered; the core fetches the tags.
+  - Admins can switch the feature on and off; it is on by default. The switch and the check interval (default daily) sit on `/services`, for admins.
+  - A fresh fetch also happens whenever the dialog opens.
+  - The "Updateable" badge shows on the dashboard card and on `/services/{id}`.
+  - Whoever may edit the service's settings may browse and pick versions.
+  - Dialog: a sortable table with columns tag and published date. It sorts by the plugin's version order (newest first) by default, shows the same variant by default with a "show all tags" switch, and marks the current version.
+  - Floating tags (e.g. `latest`): the service is updateable when the registry digest differs from the digest of the image it runs.
+  - Only public registries with anonymous access (Docker Hub, ghcr.io) are supported.
+  - Images the plugin cannot place in a variant: their tags are still listed, but the service is never marked updateable.
+
+## Decisions so far
+
+- [How do Docker Hub and ghcr.io expose an image's tags, publish dates and digests anonymously?](issues/01-registry-tag-apis.md): both list tags and digests through the OCI registry API (manifest HEAD, free on Hub); only Docker Hub gives per-tag push dates anonymously (`tag_last_pushed`); ghcr.io dates need a token, so the fallback is the build date or none; `RepoDigests` via the already-allowed image inspect.
+
+## Not yet specified
+
+- Caching and rate-limit handling when the registry is slow or unreachable, and what the user sees then.
+- Whether the plugin-API change needs an ADR and a `myaiPluginApiVersion` bump, and how existing plugins (Ollama, Strata, Open WebUI, SearXNG) declare their variants.
+
+## Out of scope
+
+- Private registries and registry credentials.
+- Automatically pulling or restarting a service on a new version.
+- External LLM services (they have no image).
