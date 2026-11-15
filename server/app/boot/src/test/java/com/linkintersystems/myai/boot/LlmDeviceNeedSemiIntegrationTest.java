@@ -35,7 +35,8 @@ class LlmDeviceNeedSemiIntegrationTest {
     void offersLlmDevicesOnlyToServiceTypesThatNeedThem() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, new ServiceHttpPortMock(), new ForwardingPortMock())) {
             assertThat(myai.get(add(myai, "ollama-rocm", "Ollama")).body()).contains(DEVICES_LEGEND);
-            assertThat(myai.get(add(myai, "searxng", "SearXNG")).body()).doesNotContain(DEVICES_LEGEND);
+            assertThat(myai.get(add(myai, "searxng", "SearXNG")).body()).doesNotContain(DEVICES_LEGEND)
+                    .contains("<legend>Web interfaces</legend>").contains("name=\"service-web-interfaces\" value=\"web\" checked");
             assertThat(myai.get(add(myai, "open-webui", "Chat")).body()).doesNotContain(DEVICES_LEGEND);
         }
     }

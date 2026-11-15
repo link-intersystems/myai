@@ -47,20 +47,6 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Web-search MCP tool for coding agents. Reached only through nginx at /mcp.
-  # SearXNG itself is an LLM service of the myai app (type SearXNG); myai names its container on
-  # myai-llm after the service, so a service named "SearXNG" is reached as searxng.
-  searxng-mcp:
-    build: ./mcp
-    restart: unless-stopped
-    environment:
-      SEARXNG_URL: http://searxng:8080
-    networks:
-      - default
-      - llm
-    security_opt:
-      - no-new-privileges:true
-
   # Passes only the Docker API calls the myai app needs to run the LLM services (each pattern must
   # match the whole path): ping, list, inspect, create, start, stop, restart, remove and read the
   # logs of containers, inspect and pull images. Not exec, build, volumes or networks. Which

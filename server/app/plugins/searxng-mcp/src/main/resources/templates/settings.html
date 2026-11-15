@@ -1,0 +1,9 @@
+<div class="searxng-mcp-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Image <input name="image" th:value="${image}" size="50"></label>
+        <span class="muted">built on the server from <code>server/mcp</code></span></p>
+    <p><label>SearXNG address <input name="searxng-url" th:value="${searxngUrl}" size="40"></label>
+        <span class="muted">a SearXNG service named "SearXNG" is <code>http://searxng:8080</code></span></p>
+</div>

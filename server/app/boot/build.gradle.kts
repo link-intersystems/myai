@@ -35,6 +35,7 @@ dependencies {
     bundledPlugins(project(":myai-plugins-passthrough"))
     bundledPlugins(project(":myai-plugins-payload-based"))
     bundledPlugins(project(":myai-plugins-searxng"))
+    bundledPlugins(project(":myai-plugins-searxng-mcp"))
     bundledPlugins(project(":myai-plugins-strata"))
 }
 

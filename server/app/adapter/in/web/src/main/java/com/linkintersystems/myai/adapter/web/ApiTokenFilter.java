@@ -15,7 +15,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 public final class ApiTokenFilter extends OncePerRequestFilter {
 
-    private static final String BEARER = "Bearer ";
     private static final String UNAUTHORIZED = """
             {"type":"error","error":{"type":"authentication_error","message":"Send your myai API token as Bearer token or x-api-key"}}""";
 
@@ -38,7 +37,7 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<String> token = token(request);
+        Optional<String> token = new ApiTokenHeader(request).token();
         if (access.anonymousAllowed() || token.flatMap(authentication::byApiToken).isPresent()
                 || token.filter(services::accepts).isPresent()) {
             chain.doFilter(request, response);
@@ -47,13 +46,5 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.getOutputStream().write(UNAUTHORIZED.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private Optional<String> token(HttpServletRequest request) {
-        Optional<String> bearer = Optional.ofNullable(request.getHeader("Authorization"))
-                .filter(header -> header.regionMatches(true, 0, BEARER, 0, BEARER.length()))
-                .map(header -> header.substring(BEARER.length()).strip());
-        return bearer.or(() -> Optional.ofNullable(request.getHeader("x-api-key")).map(String::strip))
-                .filter(token -> !token.isEmpty());
     }
 }

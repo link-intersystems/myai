@@ -8,7 +8,7 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 ## Repository Layout
 
-Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, the SearXNG MCP tool, a Docker socket proxy, nginx; Open WebUI and SearXNG are myai LLM services, `plugins/open-webui`, `plugins/searxng`) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
+Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, a Docker socket proxy, nginx; Open WebUI, SearXNG and the SearXNG MCP server are myai LLM services, `plugins/open-webui`, `plugins/searxng`, `plugins/searxng-mcp` with its image from `server/mcp`) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
 
 ## myai app (`server/app/`)
 
@@ -32,7 +32,7 @@ Conventions that the code does not show:
 
 ## Server stack (`server/`)
 
-`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` the app (`/myai/…` redirects there; service web UIs only below `/services/<id>/web/direct/`), `/router/` the app's router, `/mcp` SearXNG MCP. The LLM services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the LLM services.
+`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` the app (`/myai/…` redirects there; service web UIs only below `/services/<id>/web/direct/`), `/router/` the app's router. The LLM services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the LLM services.
 
 ## Coding-agent scripts (`coding-agents/`)
 

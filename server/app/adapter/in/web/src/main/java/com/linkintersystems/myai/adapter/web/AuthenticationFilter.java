@@ -52,7 +52,8 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
         if (session.isEmpty()) {
             remembered.ifPresent(found -> sessionUser.logIn(found.user()));
         }
-        Optional<AuthenticatedUser> user = session.or(() -> remembered.map(RecalledLogin::user));
+        Optional<AuthenticatedUser> user = session.or(() -> remembered.map(RecalledLogin::user))
+                .or(() -> apiTokenUser(request, path));
         user.ifPresent(found -> {
             request.setAttribute(SessionUser.REQUEST_ATTRIBUTE, found);
             if (!isStatic(path)) {
@@ -96,6 +97,13 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
         } else {
             response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Log in first");
         }
+    }
+
+    private Optional<AuthenticatedUser> apiTokenUser(HttpServletRequest request, String path) {
+        if (!new WebInterfacePath(path).isWebInterface()) {
+            return Optional.empty();
+        }
+        return new ApiTokenHeader(request).token().flatMap(authentication::byApiToken);
     }
 
     private boolean isPublic(String path) {

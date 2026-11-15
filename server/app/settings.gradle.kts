@@ -30,6 +30,7 @@ listOf(
     "plugins/payload-based",
     "plugins/routing-support",
     "plugins/searxng",
+    "plugins/searxng-mcp",
     "plugins/strata",
     "testing/http-stub",
 ).forEach { path ->
