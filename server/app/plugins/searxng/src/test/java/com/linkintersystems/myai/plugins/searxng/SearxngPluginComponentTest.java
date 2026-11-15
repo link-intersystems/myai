@@ -14,7 +14,8 @@ import com.linkintersystems.myai.plugin.api.RoutingTarget;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,16 +55,15 @@ class SearxngPluginComponentTest {
     }
 
     @Test
-    void servesNoModelsAndExportsItsWebInterfaceUnlessSwitchedOff() {
+    void servesNoModelsAndExportsItsWebInterfaceByDefault() {
         LlmServiceConfig config = config(type.defaultSettings());
         assertThat(type.apis()).isEmpty();
-        assertThat(((WebInterface) type).webInterfacePath(config)).contains("/");
+        assertThat(((WebInterfaces) type).webInterfaces()).containsExactly(new WebInterfaceDefinition("web", "Web UI", "/", true));
 
         SubmitResult result = type.settingsPage().submit(config, new FormData(Map.of("image", List.of("my/searxng:1"),
                 "config-path", List.of("/srv/ai/searxng"))), new NoPages());
 
         assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> {
-            assertThat(((WebInterface) type).webInterfacePath(config(saved.settings()))).isEmpty();
             assertThat(saved.settings().get("image")).contains("my/searxng:1");
             assertThat(saved.settings().get("config-path")).contains("/srv/ai/searxng");
             assertThat(saved.settings().secret("secret-key")).isEqualTo(config.settings().secret("secret-key"));

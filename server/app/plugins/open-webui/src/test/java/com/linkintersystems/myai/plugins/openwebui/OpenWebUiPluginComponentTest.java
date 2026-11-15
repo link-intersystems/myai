@@ -17,7 +17,8 @@ import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,15 +52,14 @@ class OpenWebUiPluginComponentTest {
     }
 
     @Test
-    void exportsItsWebInterfaceUnlessSwitchedOffAndSavesItsSettings() {
+    void exportsItsWebInterfaceByDefaultAndSavesItsSettings() {
         LlmServiceConfig config = config(type.defaultSettings());
-        assertThat(((WebInterface) type).webInterfacePath(config)).contains("/");
+        assertThat(((WebInterfaces) type).webInterfaces()).containsExactly(new WebInterfaceDefinition("web", "Web UI", "/", true));
 
         SubmitResult result = type.settingsPage().submit(config, new FormData(Map.of("image", List.of("my/webui:1"),
                 "data-path", List.of("/srv/ai/open-webui"), "router-token", List.of("t0ken"))), new NoPages());
 
         assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> {
-            assertThat(((WebInterface) type).webInterfacePath(config(saved.settings()))).isEmpty();
             assertThat(saved.settings().get("data-path")).contains("/srv/ai/open-webui");
             assertThat(saved.settings().secret("router-token")).contains(new Secret("t0ken"));
         });

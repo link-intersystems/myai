@@ -27,7 +27,7 @@ public final class ForwardWebInterfacePortImplementor implements ForwardWebInter
     public void forward(WebInterfaceRequest request, WebInterfaceResponse response) throws IOException {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(response, "response");
-        switch (endpoints.webInterfaceOf(request.serviceId())) {
+        switch (endpoints.webInterfaceOf(request.serviceId(), request.name())) {
             case ServiceEndpoint.Reachable web -> forwarding.forward(new ForwardedRequest(request.method(),
                     URI.create(withoutTrailingSlash(web.address().toString()) + request.path()),
                     new WebInterfaceHeaders().of(request.headers(), web.headers()), request.body()),

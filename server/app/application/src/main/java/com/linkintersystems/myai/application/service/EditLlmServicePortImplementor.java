@@ -8,12 +8,15 @@ import com.linkintersystems.myai.domain.device.LlmDeviceKind;
 import com.linkintersystems.myai.domain.image.ImageReference;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.WebInterfaceName;
+import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.DeviceChoice;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
@@ -22,6 +25,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceEditor;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
+import com.linkintersystems.myai.port.in.service.WebInterfaceChoice;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
@@ -33,6 +37,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class EditLlmServicePortImplementor implements EditLlmServicePort {
@@ -78,8 +83,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         ProvidedLlmServiceType type = typeOf(service);
         List<LlmDevice> found = devices.devices();
         new LlmServiceNames(repository).requireUnique(changes.name(), Optional.of(id));
-        LlmService changed = service.configured(changes.name(), service.settings(),
-                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found)));
+        LlmService changed = exporting(service.configured(changes.name(), service.settings(),
+                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found))), type, changes);
         SubmitResult result = type.type().settingsPage()
                 .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
         return switch (result) {
@@ -137,7 +142,20 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
                 statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type),
-                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices());
+                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices(), webInterfaceChoices(service, type));
+    }
+
+    private LlmService exporting(LlmService service, ProvidedLlmServiceType type, LlmServiceChanges changes) {
+        return changes.webInterfaces().map(names -> service.exporting(new WebInterfaceSelection(
+                new WebInterfaceDefinitions(type.type()).all().stream().map(WebInterfaceDefinition::name).filter(names::contains)
+                        .map(WebInterfaceName::new).collect(Collectors.toSet())))).orElse(service);
+    }
+
+    private List<WebInterfaceChoice> webInterfaceChoices(LlmService service, ProvidedLlmServiceType type) {
+        WebInterfaceDefinitions definitions = new WebInterfaceDefinitions(type.type());
+        return definitions.all().stream()
+                .map(definition -> new WebInterfaceChoice(definition.name(), definition.title(), definitions.isExported(definition, service)))
+                .toList();
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {

@@ -13,7 +13,6 @@ final class SearxngSettings {
 
     static final String IMAGE = "image";
     static final String CONFIG_PATH = "config-path";
-    static final String WEB_INTERFACE = "web-interface";
     static final String SECRET_KEY = "secret-key";
 
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
@@ -32,10 +31,6 @@ final class SearxngSettings {
         return settings.get(CONFIG_PATH).filter(path -> !path.isBlank());
     }
 
-    boolean webInterface() {
-        return !settings.get(WEB_INTERFACE).orElse("true").equals("false");
-    }
-
     Optional<Secret> secretKey() {
         return settings.secret(SECRET_KEY);
     }
@@ -50,8 +45,7 @@ final class SearxngSettings {
         if (!configPath.isEmpty() && (!configPath.startsWith("/") || configPath.contains(".."))) {
             errors.add("Settings host path must be empty or an absolute host path");
         }
-        Settings parsed = settings.with(IMAGE, image).with(CONFIG_PATH, configPath)
-                .with(WEB_INTERFACE, String.valueOf(form.first(WEB_INTERFACE).isPresent()));
+        Settings parsed = settings.with(IMAGE, image).with(CONFIG_PATH, configPath);
         return new Validated(parsed, errors);
     }
 

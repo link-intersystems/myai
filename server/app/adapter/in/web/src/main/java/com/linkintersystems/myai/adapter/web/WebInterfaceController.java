@@ -2,11 +2,11 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
-import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,44 +20,46 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @Controller
 public final class WebInterfaceController {
 
-    private static final String DIRECT = "/direct";
+    private static final String EMBED = "embed";
 
     private final ForwardWebInterfacePort webInterfaces;
-    private final WebInterfaceFramingPort framing;
     private final ListLlmServicesPort services;
 
-    public WebInterfaceController(ForwardWebInterfacePort webInterfaces, WebInterfaceFramingPort framing,
-            ListLlmServicesPort services) {
+    public WebInterfaceController(ForwardWebInterfacePort webInterfaces, ListLlmServicesPort services) {
         this.webInterfaces = Objects.requireNonNull(webInterfaces, "webInterfaces");
-        this.framing = Objects.requireNonNull(framing, "framing");
         this.services = Objects.requireNonNull(services, "services");
     }
 
-    @GetMapping("/services/{id}/web")
-    public void root(HttpServletResponse response) {
-        redirect(response, "web/");
+    @GetMapping("/services/{id}/{name}")
+    public void root(@PathVariable String name, HttpServletRequest request, HttpServletResponse response) {
+        String query = request.getQueryString();
+        redirect(response, name + "/" + (query == null ? "" : "?" + query));
     }
 
-    @GetMapping("/services/{id}/web/")
-    public String frame(@PathVariable String id, Model model, HttpServletResponse response) {
-        if (!framing.framed()) {
-            redirect(response, "direct/");
-            return null;
+    @RequestMapping("/services/{id}/{name}/**")
+    public String serve(@PathVariable String id, @PathVariable String name, HttpServletRequest request, HttpServletResponse response,
+            Model model) throws IOException {
+        EmbedRequest embed = new EmbedRequest(request);
+        if (embed.isEmbedded()) {
+            return framePage(id, name, embed, model);
         }
+        forward(id, name, request, response);
+        return null;
+    }
+
+    private String framePage(String id, String name, EmbedRequest embed, Model model) {
         model.addAttribute("serviceId", id);
         model.addAttribute("serviceName", services.services().stream().filter(service -> service.id().value().equals(id))
                 .map(service -> service.name().value()).findFirst().orElse(id));
+        model.addAttribute("webInterfaceTitle", services.services().stream().filter(service -> service.id().value().equals(id))
+                .flatMap(service -> service.webInterfaces().stream()).filter(link -> link.name().equals(name))
+                .map(link -> link.title()).findFirst().orElse(name));
+        model.addAttribute("frameSource", embed.withoutEmbed());
         return "web-interface";
     }
 
-    @GetMapping("/services/{id}/web/direct")
-    public void directRoot(HttpServletResponse response) {
-        redirect(response, "direct/");
-    }
-
-    @RequestMapping("/services/{id}/web/direct/**")
-    public void forward(@PathVariable String id, HttpServletRequest request, HttpServletResponse response) throws IOException {
-        webInterfaces.forward(new WebInterfaceRequest(id, request.getMethod(), pathOf(request, id), headersOf(request),
+    private void forward(String id, String name, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        webInterfaces.forward(new WebInterfaceRequest(id, name, request.getMethod(), pathOf(request, id, name), headersOf(request),
                 request.getInputStream().readAllBytes()), (status, headers) -> {
                     response.setStatus(status);
                     headers.forEach(response::setHeader);
@@ -65,8 +67,8 @@ public final class WebInterfaceController {
                 });
     }
 
-    private String pathOf(HttpServletRequest request, String id) {
-        String prefix = request.getContextPath() + "/services/" + id + "/web" + DIRECT;
+    private String pathOf(HttpServletRequest request, String id, String name) {
+        String prefix = request.getContextPath() + "/services/" + id + "/" + name;
         String query = request.getQueryString();
         return request.getRequestURI().substring(prefix.length()) + (query == null ? "" : "?" + query);
     }
@@ -78,7 +80,21 @@ public final class WebInterfaceController {
 
     private Map<String, String> headersOf(HttpServletRequest request) {
         Map<String, String> headers = new LinkedHashMap<>();
-        Collections.list(request.getHeaderNames()).forEach(name -> headers.put(name, request.getHeader(name)));
+        Collections.list(request.getHeaderNames()).forEach(header -> headers.put(header, request.getHeader(header)));
         return headers;
+    }
+
+    private record EmbedRequest(HttpServletRequest request) {
+
+        boolean isEmbedded() {
+            return request.getMethod().equals("GET") && "true".equals(request.getParameter(EMBED));
+        }
+
+        String withoutEmbed() {
+            String query = request.getQueryString();
+            String remaining = query == null ? "" : String.join("&", Arrays.stream(query.split("&"))
+                    .filter(parameter -> !parameter.equals(EMBED) && !parameter.startsWith(EMBED + "=")).toList());
+            return request.getRequestURI() + (remaining.isEmpty() ? "" : "?" + remaining);
+        }
     }
 }

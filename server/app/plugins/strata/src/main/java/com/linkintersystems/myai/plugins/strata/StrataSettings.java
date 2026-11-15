@@ -23,7 +23,6 @@ final class StrataSettings {
     static final List<String> CONTEXT_LENGTHS = List.of("32768", "65536", "98304", "131072", "163840", "196608", "229376", "262144",
             "327680", "393216", "458752", "524288");
     static final String DATA_PATH = "data-path";
-    static final String WEB_INTERFACE = "web-interface";
     static final String ROLE_PREFIX = "role-";
     static final List<String> ROLES = List.of("main", "helper");
 
@@ -51,10 +50,6 @@ final class StrataSettings {
         return settings.get(DATA_PATH).filter(path -> !path.isBlank());
     }
 
-    boolean webInterface() {
-        return Boolean.parseBoolean(value(WEB_INTERFACE));
-    }
-
     Optional<Secret> apiKey() {
         return settings.secret(API_KEY);
     }
@@ -79,8 +74,7 @@ final class StrataSettings {
                 .with(CONTEXT, checked(form, CONTEXT, text -> isBetween(text, 4096, 1_048_576), "Context must be 4096 to 1048576 tokens", errors))
                 .with(PARALLEL, checked(form, PARALLEL, text -> isBetween(text, 0, 7), "Parallel requests beside the first must be 0 to 7", errors))
                 .with(DATA_PATH, checked(form, DATA_PATH, text -> text.isEmpty() || (text.startsWith("/") && !text.contains("..")),
-                        "Data path must be empty or an absolute host path", errors))
-                .with(WEB_INTERFACE, String.valueOf(form.first(WEB_INTERFACE).isPresent()));
+                        "Data path must be empty or an absolute host path", errors));
         for (GpuRole role : new StrataSettings(parsed).roles(assigned)) {
             if (form.first(role.field()).isPresent()) {
                 parsed = parsed.with(role.field(), checked(form, role.field(), ROLES::contains, "Unknown GPU role", errors));

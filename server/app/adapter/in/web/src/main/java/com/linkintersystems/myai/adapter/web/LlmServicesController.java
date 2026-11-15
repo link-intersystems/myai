@@ -42,6 +42,8 @@ public final class LlmServicesController {
     static final String NAME_FIELD = "service-name";
     static final String DEVICES_FIELD = "service-devices";
     static final String PICKED_IMAGE_FIELD = "service-image";
+    static final String WEB_INTERFACES_FIELD = "service-web-interfaces";
+    static final String WEB_INTERFACES_SHOWN_FIELD = "service-web-interfaces-shown";
 
     private final ListLlmServicesPort services;
     private final ListLlmServiceTypesPort types;
@@ -133,6 +135,8 @@ public final class LlmServicesController {
         model.addAttribute("nameField", NAME_FIELD);
         model.addAttribute("devicesField", DEVICES_FIELD);
         model.addAttribute("pickedImageField", PICKED_IMAGE_FIELD);
+        model.addAttribute("webInterfacesField", WEB_INTERFACES_FIELD);
+        model.addAttribute("webInterfacesShownField", WEB_INTERFACES_SHOWN_FIELD);
         return "service";
     }
 
@@ -144,7 +148,11 @@ public final class LlmServicesController {
         pluginFields.remove(NAME_FIELD);
         pluginFields.remove(DEVICES_FIELD);
         pluginFields.remove(PICKED_IMAGE_FIELD);
+        pluginFields.remove(WEB_INTERFACES_FIELD);
+        pluginFields.remove(WEB_INTERFACES_SHOWN_FIELD);
         Optional<String> pickedImage = Optional.ofNullable(form.getFirst(PICKED_IMAGE_FIELD)).map(String::strip).filter(image -> !image.isEmpty());
-        return new LlmServiceChanges(name, devices, pluginFields, pickedImage);
+        Optional<Set<String>> webInterfaces = form.containsKey(WEB_INTERFACES_SHOWN_FIELD)
+                ? Optional.of(Set.copyOf(form.getOrDefault(WEB_INTERFACES_FIELD, List.of()))) : Optional.empty();
+        return new LlmServiceChanges(name, devices, pluginFields, pickedImage, webInterfaces);
     }
 }

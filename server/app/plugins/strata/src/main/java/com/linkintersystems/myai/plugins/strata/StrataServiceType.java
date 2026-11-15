@@ -19,7 +19,8 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HashMap;
@@ -31,7 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 
 final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated, WebInterface {
+        BearerAuthenticated, WebInterfaces {
 
     private static final int API_PORT = 8080;
     private static final String DEFAULT_IMAGE = "ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x";
@@ -113,8 +114,8 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
     }
 
     @Override
-    public Optional<String> webInterfacePath(LlmServiceConfig config) {
-        return new StrataSettings(config.settings()).webInterface() ? Optional.of("/") : Optional.empty();
+    public List<WebInterfaceDefinition> webInterfaces() {
+        return List.of(new WebInterfaceDefinition("web", "Web UI", "/", false));
     }
 
     @Override
@@ -158,7 +159,6 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
                 "roles", StrataSettings.ROLES,
                 "errors", errors));
         variables.put("contextLengths", StrataSettings.CONTEXT_LENGTHS);
-        variables.put("webInterfaceOn", settings.webInterface());
         return context.render("settings", variables);
     }
 

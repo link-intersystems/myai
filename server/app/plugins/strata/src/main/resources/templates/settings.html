@@ -23,7 +23,5 @@
                              th:placeholder="${apiKeySet} ? 'set, leave empty to keep it' : 'not set'"></label>
         <button type="button" data-generate-secret="api-key">Generate</button></p>
     <p><label>Image <input name="image" th:value="${image}" size="50"></label></p>
-    <p><label><input type="checkbox" name="web-interface" th:checked="${webInterfaceOn}"> Export web interface</label>
-        <span class="muted">at <code>web/</code> below this page, opened from the dashboard</span></p>
     <p><label>Data host path <input name="data-path" th:value="${dataPath}" size="40" placeholder="empty: a Docker volume"></label></p>
 </div>

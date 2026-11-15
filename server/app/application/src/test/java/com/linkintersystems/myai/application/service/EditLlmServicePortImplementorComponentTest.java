@@ -13,6 +13,7 @@ import com.linkintersystems.myai.port.in.service.DeviceChoice;
 import com.linkintersystems.myai.port.in.service.EditOutcome;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
+import com.linkintersystems.myai.port.in.service.WebInterfaceChoice;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -47,6 +48,20 @@ class EditLlmServicePortImplementorComponentTest {
         assertThat(saved.settings()).containsEntry("context", "8192");
         assertThat(saved.devices().devices()).containsExactlyInAnyOrder(fixture.gpu0.id(), fixture.gpu1.id());
         assertThat(edit.editor(id).settingsHtml()).endsWith("devices=2");
+    }
+
+    @Test
+    void exportsTheChosenWebInterfacesAndKeepsThemWhenTheFormDoesNotShowThem() {
+        assertThat(edit.editor(id).webInterfaces()).containsExactly(new WebInterfaceChoice("ui", "UI", false),
+                new WebInterfaceChoice("admin", "Admin", false));
+        Map<String, List<String>> form = Map.of("context", List.of("4096"), "token", List.of(""));
+
+        edit.submit(id, new LlmServiceChanges(new LlmServiceName("Ollama GPU"), Set.of(), form, Optional.empty(),
+                Optional.of(Set.of("admin", "unknown"))));
+        edit.submit(id, new LlmServiceChanges(new LlmServiceName("Ollama GPU"), Set.of(), form));
+
+        assertThat(edit.editor(id).webInterfaces()).containsExactly(new WebInterfaceChoice("ui", "UI", false),
+                new WebInterfaceChoice("admin", "Admin", true));
     }
 
     @Test

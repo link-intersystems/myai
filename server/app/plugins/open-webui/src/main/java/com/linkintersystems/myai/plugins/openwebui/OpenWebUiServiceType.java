@@ -18,7 +18,8 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
@@ -28,7 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, RouterClient, WebInterface {
+final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, RouterClient, WebInterfaces {
 
     private static final int PORT = 8080;
     private static final String DEFAULT_IMAGE = "ghcr.io/open-webui/open-webui:main";
@@ -47,7 +48,7 @@ final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioni
     public Settings defaultSettings() {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        return new Settings(Map.of(OpenWebUiSettings.IMAGE, DEFAULT_IMAGE, OpenWebUiSettings.WEB_INTERFACE, "true"),
+        return new Settings(Map.of(OpenWebUiSettings.IMAGE, DEFAULT_IMAGE),
                 Map.of(OpenWebUiSettings.SECRET_KEY, new Secret(HexFormat.of().formatHex(key))));
     }
 
@@ -102,8 +103,8 @@ final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioni
     }
 
     @Override
-    public Optional<String> webInterfacePath(LlmServiceConfig config) {
-        return new OpenWebUiSettings(config.settings()).webInterface() ? Optional.of("/") : Optional.empty();
+    public List<WebInterfaceDefinition> webInterfaces() {
+        return List.of(new WebInterfaceDefinition("web", "Web UI", "/", true));
     }
 
     @Override
@@ -118,6 +119,6 @@ final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioni
 
     private Html page(OpenWebUiSettings settings, List<String> errors, PageContext context) {
         return context.render("settings", Map.of("image", settings.image(), "dataPath", settings.dataPath().orElse(""),
-                "webInterfaceOn", settings.webInterface(), "routerTokenSet", settings.routerToken().isPresent(), "errors", errors));
+                "routerTokenSet", settings.routerToken().isPresent(), "errors", errors));
     }
 }

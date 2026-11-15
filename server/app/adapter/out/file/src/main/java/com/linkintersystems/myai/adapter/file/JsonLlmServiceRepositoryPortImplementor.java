@@ -7,6 +7,8 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.service.WebInterfaceName;
+import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -59,18 +61,23 @@ public final class JsonLlmServiceRepositoryPortImplementor implements LlmService
         });
     }
 
-    record StoredLlmService(String id, String name, String type, Map<String, String> settings, List<String> devices) {
+    record StoredLlmService(String id, String name, String type, Map<String, String> settings, List<String> devices,
+            List<String> webInterfaces) {
 
         StoredLlmService(LlmService service) {
             this(service.id().value(), service.name().value(), service.type().value(), service.settings(),
-                    service.devices().devices().stream().map(LlmDeviceId::value).sorted().toList());
+                    service.devices().devices().stream().map(LlmDeviceId::value).sorted().toList(),
+                    service.webInterfaces().chosen().map(names -> names.stream().map(WebInterfaceName::value).sorted().toList())
+                            .orElse(null));
         }
 
         LlmService toDomain() {
             return new LlmService(new LlmServiceId(id), new LlmServiceName(name), new LlmServiceTypeId(type),
                     settings == null ? Map.of() : settings,
                     new DeviceAssignment(devices == null ? Set.of()
-                            : devices.stream().map(LlmDeviceId::new).collect(Collectors.toSet())));
+                            : devices.stream().map(LlmDeviceId::new).collect(Collectors.toSet())),
+                    webInterfaces == null ? WebInterfaceSelection.DEFAULTS
+                            : new WebInterfaceSelection(webInterfaces.stream().map(WebInterfaceName::new).collect(Collectors.toSet())));
         }
     }
 }

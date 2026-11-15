@@ -13,7 +13,6 @@ final class OpenWebUiSettings {
 
     static final String IMAGE = "image";
     static final String DATA_PATH = "data-path";
-    static final String WEB_INTERFACE = "web-interface";
     static final String ROUTER_TOKEN = "router-token";
     static final String SECRET_KEY = "secret-key";
 
@@ -31,10 +30,6 @@ final class OpenWebUiSettings {
 
     Optional<String> dataPath() {
         return settings.get(DATA_PATH).filter(path -> !path.isBlank());
-    }
-
-    boolean webInterface() {
-        return !settings.get(WEB_INTERFACE).orElse("true").equals("false");
     }
 
     Optional<Secret> routerToken() {
@@ -55,8 +50,7 @@ final class OpenWebUiSettings {
         if (!dataPath.isEmpty() && (!dataPath.startsWith("/") || dataPath.contains(".."))) {
             errors.add("Data path must be empty or an absolute host path");
         }
-        Settings parsed = settings.with(IMAGE, image).with(DATA_PATH, dataPath)
-                .with(WEB_INTERFACE, String.valueOf(form.first(WEB_INTERFACE).isPresent()));
+        Settings parsed = settings.with(IMAGE, image).with(DATA_PATH, dataPath);
         if (form.first("remove-router-token").isPresent()) {
             parsed = parsed.without(ROUTER_TOKEN);
         }

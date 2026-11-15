@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 public final class LoadPluginsPortImplementor implements LoadPluginsPort {
@@ -96,7 +97,13 @@ public final class LoadPluginsPortImplementor implements LoadPluginsPort {
 
     private void loadInto(List<LoadedPlugin> loaded, PluginArchive archive, List<RejectedPlugin> rejected) {
         try {
-            loaded.add(classLoading.load(archive));
+            LoadedPlugin plugin = classLoading.load(archive);
+            Optional<String> problem = new PluginWebInterfaceNames(plugin.plugin()).problem();
+            if (problem.isPresent()) {
+                rejected.add(rejection(archive, problem.get()));
+                return;
+            }
+            loaded.add(plugin);
         } catch (PluginLoadingException e) {
             rejected.add(rejection(archive, e.getMessage()));
         }

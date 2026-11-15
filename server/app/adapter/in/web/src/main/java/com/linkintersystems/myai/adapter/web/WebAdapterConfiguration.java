@@ -78,9 +78,13 @@ public class WebAdapterConfiguration {
     }
 
     @Bean
-    WebInterfaceController webInterfaceController(ForwardWebInterfacePort webInterfaces, WebInterfaceFramingPort framing,
-            ListLlmServicesPort services) {
-        return new WebInterfaceController(webInterfaces, framing, services);
+    WebInterfaceController webInterfaceController(ForwardWebInterfacePort webInterfaces, ListLlmServicesPort services) {
+        return new WebInterfaceController(webInterfaces, services);
+    }
+
+    @Bean
+    WebInterfaceLinks webInterfaceLinks(WebInterfaceFramingPort framing) {
+        return new WebInterfaceLinks(framing);
     }
 
     @Bean

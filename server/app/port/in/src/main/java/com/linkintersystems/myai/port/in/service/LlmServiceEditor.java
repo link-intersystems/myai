@@ -8,7 +8,7 @@ import java.util.Optional;
 
 public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String typeDisplayName, List<DeviceChoice> devices,
         String settingsHtml, LlmServiceStatus status, boolean imageVersions, Optional<String> imageField,
-        boolean needsLlmDevices) {
+        boolean needsLlmDevices, List<WebInterfaceChoice> webInterfaces) {
 
     public LlmServiceEditor {
         Objects.requireNonNull(id, "id");
@@ -18,5 +18,6 @@ public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String type
         Objects.requireNonNull(settingsHtml, "settingsHtml");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(imageField, "imageField");
+        webInterfaces = List.copyOf(Objects.requireNonNull(webInterfaces, "webInterfaces"));
     }
 }

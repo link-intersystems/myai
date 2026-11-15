@@ -22,6 +22,9 @@
             <button type="submit">Stop</button>
         </form>
         <a th:if="${containerFilesEnabled and currentUser != null and currentUser.admin()}" th:href="@{/services/{id}/files(id=${service.id().value()})}">Files</a>
+        <th:block th:if="${service.status().isRunning()}"><a th:each="w : ${service.webInterfaces()}" th:if="${w.exported()}"
+           th:href="@{/services/{id}/{name}/(id=${service.id().value()},name=${w.name()})} + ${webInterfaceQuery}" target="_blank" rel="noopener"
+           th:text="${w.title()}">Web UI</a></th:block>
     </section>
     <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
     <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
@@ -37,6 +40,17 @@
                     <span th:unless="${d.missing()}" th:text="|${d.label()}: ${d.name()}|" th:title="|PCI address ${d.id().value()}|">GPU 0: name</span>
                     <span th:if="${d.missing()}" th:text="${d.id().value()}">id</span>
                     <span class="warning" th:if="${d.missing()}">missing</span>
+                </label>
+            </div>
+        </fieldset>
+        <fieldset th:unless="${service.webInterfaces().isEmpty()}">
+            <legend>Web interfaces</legend>
+            <input type="hidden" th:name="${webInterfacesShownField}" value="true">
+            <div th:each="w : ${service.webInterfaces()}">
+                <label>
+                    <input type="checkbox" th:name="${webInterfacesField}" th:value="${w.name()}" th:checked="${w.exported()}">
+                    <span th:text="${w.title()}">Web UI</span>
+                    <span class="muted" th:text="|/services/${service.id().value()}/${w.name()}/|">path</span>
                 </label>
             </div>
         </fieldset>

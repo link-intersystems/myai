@@ -30,7 +30,8 @@
                     <form method="post" class="service-action" th:if="${c.service().status().isRunning()}" th:action="|${sid}/stop|">
                         <input type="hidden" name="from" value="dashboard"><button type="submit">Stop</button>
                     </form>
-                    <a class="details" th:if="${c.service().webInterface()}" th:href="|${sid}/web/|" target="_blank" rel="noopener">open web UI</a>
+                    <a class="details" th:each="w : ${c.service().webInterfaces()}" th:href="|${sid}/${w.name()}/${webInterfaceQuery}|"
+                       target="_blank" rel="noopener" th:text="${w.title()}">Web UI</a>
                     <a class="details" th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}" th:href="|${sid}/files|">files</a>
                 </div>
                 <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>

@@ -16,7 +16,8 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.HexFormat;
@@ -26,7 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, WebInterface {
+final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, WebInterfaces {
 
     private static final int PORT = 8080;
     private static final String DEFAULT_IMAGE = "docker.io/searxng/searxng:latest";
@@ -59,7 +60,7 @@ final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning
     public Settings defaultSettings() {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
-        return new Settings(Map.of(SearxngSettings.IMAGE, DEFAULT_IMAGE, SearxngSettings.WEB_INTERFACE, "true"),
+        return new Settings(Map.of(SearxngSettings.IMAGE, DEFAULT_IMAGE),
                 Map.of(SearxngSettings.SECRET_KEY, new Secret(HexFormat.of().formatHex(key))));
     }
 
@@ -106,8 +107,8 @@ final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning
     }
 
     @Override
-    public Optional<String> webInterfacePath(LlmServiceConfig config) {
-        return new SearxngSettings(config.settings()).webInterface() ? Optional.of("/") : Optional.empty();
+    public List<WebInterfaceDefinition> webInterfaces() {
+        return List.of(new WebInterfaceDefinition("web", "Web UI", "/", true));
     }
 
     @Override
@@ -128,6 +129,6 @@ final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning
 
     private Html page(SearxngSettings settings, List<String> errors, PageContext context) {
         return context.render("settings", Map.of("image", settings.image(), "configPath", settings.configPath().orElse(""),
-                "webInterfaceOn", settings.webInterface(), "errors", errors));
+                "errors", errors));
     }
 }

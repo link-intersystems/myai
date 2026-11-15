@@ -17,14 +17,15 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
-import com.linkintersystems.myai.plugin.api.WebInterface;
+import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
+import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated, WebInterface, ImageVersioning {
+        BearerAuthenticated, WebInterfaces, ImageVersioning {
 
     @Override
     public TypeId id() {
@@ -99,8 +100,9 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     }
 
     @Override
-    public Optional<String> webInterfacePath(LlmServiceConfig config) {
-        return config.settings().get("web");
+    public List<WebInterfaceDefinition> webInterfaces() {
+        return List.of(new WebInterfaceDefinition("ui", "UI", "/ui", false),
+                new WebInterfaceDefinition("admin", "Admin", "/", Optional.of(9000), false));
     }
 
     @Override
