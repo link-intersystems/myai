@@ -95,8 +95,8 @@ public class UserConfiguration {
 
     @Bean
     ManageUsersPort manageUsersPort(UserRepositoryPort users, RegistrationSettingsPort settings,
-            RememberedLoginRepositoryPort rememberedLogins) {
-        return new ManageUsersPortImplementor(users, settings, rememberedLogins);
+            RememberedLoginRepositoryPort rememberedLogins, InitialPasswordPort initialPassword) {
+        return new ManageUsersPortImplementor(users, settings, rememberedLogins, initialPassword);
     }
 
     @Bean

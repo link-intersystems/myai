@@ -35,10 +35,7 @@ public final class ManageAccountPortImplementor implements ManageAccountPort {
         }
         passwords.requireAcceptable(String.valueOf(changed));
         users.save(user.withPassword(passwords.hash(changed)));
-        rememberedLogins.deleteAllOf(user.name());
-        if (user.name().equals(InitializeUsersPortImplementor.ADMIN)) {
-            initialPassword.withdraw();
-        }
+        new PasswordChange(rememberedLogins, initialPassword).ended(user.name());
     }
 
     @Override

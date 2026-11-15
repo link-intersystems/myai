@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.adapter.json;
 
 import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
@@ -16,6 +17,11 @@ import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.domain.service.WebInterfaceName;
 import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
+import com.linkintersystems.myai.domain.user.ApiTokenHash;
+import com.linkintersystems.myai.domain.user.PasswordHash;
+import com.linkintersystems.myai.domain.user.UserName;
+import com.linkintersystems.myai.domain.user.UserRole;
+import com.linkintersystems.myai.domain.user.UserStatus;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,13 +29,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-record BackupDocument(String format, int version, List<Service> services, Map<String, Map<String, String>> secrets, Routing routing) {
+record BackupDocument(String format, int version, List<Service> services, Map<String, Map<String, String>> secrets, Routing routing,
+        List<Account> users) {
 
     private static final String FORMAT = "myai-backup";
     private static final int VERSION = 1;
 
     BackupDocument(Backup backup) {
-        this(FORMAT, VERSION, backup.services().stream().map(Service::new).toList(), secretsOf(backup), new Routing(backup.routing()));
+        this(FORMAT, VERSION, backup.services().stream().map(Service::new).toList(), secretsOf(backup), new Routing(backup.routing()),
+                backup.users().stream().map(Account::new).toList());
     }
 
     Backup toDomain() {
@@ -40,7 +48,8 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
         Objects.requireNonNullElse(secrets, Map.<String, Map<String, String>>of())
                 .forEach((id, values) -> restoredSecrets.put(new LlmServiceId(id), values));
         return new Backup(Objects.requireNonNullElse(services, List.<Service>of()).stream().map(Service::toDomain).toList(),
-                restoredSecrets, Objects.requireNonNullElse(routing, new Routing(null, List.of())).toDomain());
+                restoredSecrets, Objects.requireNonNullElse(routing, new Routing(null, List.of())).toDomain(),
+                Objects.requireNonNullElse(users, List.<Account>of()).stream().map(Account::toDomain).toList());
     }
 
     private static Map<String, Map<String, String>> secretsOf(Backup backup) {
@@ -81,6 +90,19 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
         RouterSettings toDomain() {
             return new RouterSettings(Optional.ofNullable(active).map(RoutingStrategyId::new),
                     Objects.requireNonNullElse(strategies, List.<Strategy>of()).stream().map(Strategy::toDomain).toList());
+        }
+    }
+
+    record Account(String name, String role, String status, String passwordHash, String apiTokenHash) {
+
+        Account(BackupUser user) {
+            this(user.name().value(), user.role().name(), user.status().name(), user.password().map(PasswordHash::value).orElse(null),
+                    user.apiToken().map(ApiTokenHash::value).orElse(null));
+        }
+
+        BackupUser toDomain() {
+            return new BackupUser(new UserName(name), UserRole.valueOf(role), UserStatus.valueOf(status),
+                    Optional.ofNullable(passwordHash).map(PasswordHash::new), Optional.ofNullable(apiTokenHash).map(ApiTokenHash::new));
         }
     }
 

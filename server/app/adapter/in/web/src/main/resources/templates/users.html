@@ -75,7 +75,9 @@
         <tr th:each="u : ${users}">
             <td th:text="${u.name()}">name</td>
             <td th:text="${u.admin()} ? 'admin' : 'user'">role</td>
-            <td th:text="${u.active()} ? 'active' : 'awaiting approval'" th:classappend="${u.active()} ? '' : 'warning'">state</td>
+            <td><span th:text="${u.active()} ? 'active' : 'awaiting approval'" th:classappend="${u.active()} ? '' : 'warning'">state</span>
+                <span class="warning" th:unless="${u.hasPassword()}">no password</span>
+                <span class="saved" th:if="${param.password != null and param.password[0] == u.name()}">password set</span></td>
             <td th:text="${u.hasApiToken()} ? 'yes' : 'no'">no</td>
             <td class="actions">
                 <form method="post" th:unless="${u.active()}" th:action="@{/users/{n}/approve(n=${u.name()})}"><button>Approve</button></form>
@@ -83,6 +85,10 @@
                       th:data-confirm="${u.admin()} ? |Do you really want to take the admin role from ${u.name()}?| : |Do you really want to make ${u.name()} an admin?|">
                     <input type="hidden" name="role" th:value="${u.admin()} ? 'USER' : 'ADMIN'">
                     <button th:text="${u.admin()} ? 'Make user' : 'Make admin'">Make admin</button>
+                </form>
+                <form method="post" class="set-password" th:action="@{/users/{n}/password(n=${u.name()})}">
+                    <input type="password" name="password" minlength="8" required autocomplete="new-password"
+                           th:aria-label="|New password for ${u.name()}|" placeholder="new password"><button>Set password</button>
                 </form>
                 <form method="post" th:unless="${u.name() == currentUser.name()}" th:action="@{/users/{n}/delete(n=${u.name()})}" th:data-confirm="|Do you really want to delete the user ${u.name()}?|"><button>Delete</button></form>
             </td>

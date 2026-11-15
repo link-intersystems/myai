@@ -8,6 +8,7 @@ import com.linkintersystems.myai.domain.user.UserStatus;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.in.user.ManageUsersPort;
 import com.linkintersystems.myai.port.in.user.UserSummary;
+import com.linkintersystems.myai.port.out.user.InitialPasswordPort;
 import com.linkintersystems.myai.port.out.user.RegistrationSettingsPort;
 import com.linkintersystems.myai.port.out.user.RememberedLoginRepositoryPort;
 import com.linkintersystems.myai.port.out.user.UserRepositoryPort;
@@ -19,18 +20,21 @@ public final class ManageUsersPortImplementor implements ManageUsersPort {
     private final UserRepositoryPort users;
     private final RegistrationSettingsPort settings;
     private final RememberedLoginRepositoryPort rememberedLogins;
+    private final InitialPasswordPort initialPassword;
 
     public ManageUsersPortImplementor(UserRepositoryPort users, RegistrationSettingsPort settings,
-            RememberedLoginRepositoryPort rememberedLogins) {
+            RememberedLoginRepositoryPort rememberedLogins, InitialPasswordPort initialPassword) {
         this.users = Objects.requireNonNull(users, "users");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.rememberedLogins = Objects.requireNonNull(rememberedLogins, "rememberedLogins");
+        this.initialPassword = Objects.requireNonNull(initialPassword, "initialPassword");
     }
 
     @Override
     public List<UserSummary> users() {
         return users.findAll().stream().sorted((a, b) -> a.name().compareTo(b.name()))
-                .map(user -> new UserSummary(user.name().value(), user.isAdmin(), user.isActive(), user.apiToken().isPresent()))
+                .map(user -> new UserSummary(user.name().value(), user.isAdmin(), user.isActive(), user.apiToken().isPresent(),
+                        !user.password().isUnset()))
                 .toList();
     }
 
@@ -47,6 +51,15 @@ public final class ManageUsersPortImplementor implements ManageUsersPort {
     @Override
     public synchronized void approve(String name) {
         users.save(existing(name).withStatus(UserStatus.ACTIVE));
+    }
+
+    @Override
+    public synchronized void setPassword(String name, String password) {
+        User user = existing(name);
+        Passwords passwords = new Passwords();
+        passwords.requireAcceptable(String.valueOf(password));
+        users.save(user.withPassword(passwords.hash(password)));
+        new PasswordChange(rememberedLogins, initialPassword).ended(user.name());
     }
 
     @Override

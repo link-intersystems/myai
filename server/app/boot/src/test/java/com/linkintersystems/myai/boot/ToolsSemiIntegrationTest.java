@@ -34,19 +34,29 @@ class ToolsSemiIntegrationTest {
             source.post("/services/" + id, Map.of("service-name", List.of("Search"), "image", List.of("example/search:1"),
                     "secret-environment", List.of("TOKEN=t-1"), "port", List.of("8080")));
             source.routingStrategy("passthrough", "Direct");
+            source.post("/users/registration", Map.of("mode", List.of("AUTOMATIC_APPROVAL")));
+            try (RunningMyai ada = source.anotherBrowser()) {
+                ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
+            }
 
             HttpResponse<String> export = source.post("/tools/backup/export", Map.of());
             assertThat(export.headers().firstValue("Content-Disposition").orElseThrow()).contains("attachment").contains("myai-backup-");
             exported = export.body();
             withSecrets = source.post("/tools/backup/export", Map.of("secrets", List.of("true"))).body();
         }
-        assertThat(exported).contains("\"Search\"").contains("\"Direct\"").doesNotContain("t-1");
-        assertThat(withSecrets).contains("t-1");
+        assertThat(exported).contains("\"Search\"").contains("\"Direct\"").contains("\"ada\"").doesNotContain("t-1")
+                .doesNotContain("pbkdf2");
+        assertThat(withSecrets).contains("t-1").contains("pbkdf2");
 
         try (RunningMyai target = new RunningMyai(root.resolve("target"))) {
             String page = target.upload("/tools/backup/import", "file", "backup.json", withSecrets).body();
 
-            assertThat(page).contains("1 LLM services added, 0 replaced; 1 routing strategies added").contains("secrets restored");
+            assertThat(page).contains("1 LLM services added, 0 replaced; 1 routing strategies added").contains("1 users added")
+                    .contains("secrets restored").contains("Your own account was left unchanged");
+            try (RunningMyai ada = target.anotherBrowser()) {
+                ada.logIn("ada", "lovelace1");
+                assertThat(ada.get("/").body()).contains("href=\"/services\"");
+            }
             assertThat(target.get("/services").body()).contains("Search");
             assertThat(target.get("/routing").body()).contains("Direct");
             assertThat(target.upload("/tools/backup/import", "file", "backup.json", exported).body())

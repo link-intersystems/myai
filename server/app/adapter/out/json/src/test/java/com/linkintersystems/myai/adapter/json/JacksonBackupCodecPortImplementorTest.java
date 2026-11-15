@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
@@ -19,6 +20,11 @@ import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.domain.service.WebInterfaceName;
 import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
+import com.linkintersystems.myai.domain.user.ApiTokenHash;
+import com.linkintersystems.myai.domain.user.PasswordHash;
+import com.linkintersystems.myai.domain.user.UserName;
+import com.linkintersystems.myai.domain.user.UserRole;
+import com.linkintersystems.myai.domain.user.UserStatus;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +45,10 @@ class JacksonBackupCodecPortImplementorTest {
         RoutingStrategyConfig strategy = new RoutingStrategyConfig(new RoutingStrategyId("r1"), new RoutingStrategyName("Models"),
                 new RoutingStrategyTypeId("model-based"), Map.of("rules", "a=b"));
         Backup backup = new Backup(List.of(strata, plain), Map.of(strata.id(), Map.of("token", "t")),
-                new RouterSettings(Optional.of(strategy.id()), List.of(strategy)));
+                new RouterSettings(Optional.of(strategy.id()), List.of(strategy)),
+                List.of(new BackupUser(new UserName("ada"), UserRole.ADMIN, UserStatus.ACTIVE, Optional.of(new PasswordHash("p")),
+                        Optional.of(new ApiTokenHash("t"))),
+                        new BackupUser(new UserName("bob"), UserRole.USER, UserStatus.PENDING, Optional.empty(), Optional.empty())));
 
         String written = codec.encode(backup);
 

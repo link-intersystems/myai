@@ -10,6 +10,7 @@ import com.linkintersystems.myai.domain.user.UserRole;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.in.user.RecalledLogin;
 import com.linkintersystems.myai.port.in.user.RegistrationOutcome;
+import com.linkintersystems.myai.port.in.user.UserSummary;
 import com.linkintersystems.myai.port.out.user.InitialPasswordPortMock;
 import com.linkintersystems.myai.port.out.user.RegistrationSettingsPortMock;
 import com.linkintersystems.myai.port.out.user.RememberMeSettingsPortMock;
@@ -55,7 +56,7 @@ class UsersComponentTest {
     private final InitializeUsersPortImplementor initialize = new InitializeUsersPortImplementor(users, initialPassword);
     private final AuthenticateUserPortImplementor authentication = new AuthenticateUserPortImplementor(users);
     private final RegisterUserPortImplementor registration = new RegisterUserPortImplementor(users, settings);
-    private final ManageUsersPortImplementor management = new ManageUsersPortImplementor(users, settings, rememberedLogins);
+    private final ManageUsersPortImplementor management = new ManageUsersPortImplementor(users, settings, rememberedLogins, initialPassword);
     private final ManageAccountPortImplementor account = new ManageAccountPortImplementor(users, initialPassword, rememberedLogins);
 
     @Test
@@ -81,6 +82,29 @@ class UsersComponentTest {
 
         assertThat(initialPassword.published()).isEmpty();
         assertThat(authentication.login("admin", "changed-1")).isPresent();
+    }
+
+    @Test
+    void letsAnAdminSetAPasswordWhichEndsRememberedLoginsAndTheInitialPassword() {
+        initialize.initialize();
+        String initial = initialPassword.published().orElseThrow();
+        settings.save(RegistrationMode.AUTOMATIC_APPROVAL);
+        registration.register("ada", "lovelace1");
+        RememberMeSettingsPortMock rememberSettings = new RememberMeSettingsPortMock();
+        rememberSettings.save(new RememberMeSettings(true, Duration.ofDays(2), true));
+        RememberMePortImplementor rememberMe = new RememberMePortImplementor(rememberedLogins, rememberSettings, users, new MutableClock());
+        String remembered = rememberMe.remember("ada");
+
+        assertThatIllegalArgumentException().isThrownBy(() -> management.setPassword("ada", "short"));
+        management.setPassword("ada", "babbage12");
+        management.setPassword("admin", "changed-by-admin");
+
+        assertThat(authentication.login("ada", "lovelace1")).isEmpty();
+        assertThat(authentication.login("ada", "babbage12")).isPresent();
+        assertThat(rememberMe.recall(remembered)).isEmpty();
+        assertThat(initialPassword.published()).isEmpty();
+        assertThat(authentication.login("admin", initial)).isEmpty();
+        assertThat(management.users()).allMatch(UserSummary::hasPassword);
     }
 
     @Test

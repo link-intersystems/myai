@@ -3,6 +3,7 @@ package com.linkintersystems.myai.adapter.web;
 import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -57,9 +58,10 @@ public final class ToolsController {
     }
 
     @PostMapping(PATH + "/backup/import")
-    public String restore(@RequestParam("file") MultipartFile file, Model model) throws IOException {
+    public String restore(@RequestParam("file") MultipartFile file, HttpServletRequest request, Model model) throws IOException {
         try {
-            model.addAttribute("restored", backup.restore(new String(file.getBytes(), StandardCharsets.UTF_8)));
+            model.addAttribute("restored", backup.restore(new String(file.getBytes(), StandardCharsets.UTF_8),
+                    new SessionUser(request).current()));
         } catch (BackupRejectedException e) {
             model.addAttribute("error", e.getMessage());
         }

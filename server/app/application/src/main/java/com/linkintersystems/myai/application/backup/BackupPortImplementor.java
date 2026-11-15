@@ -1,20 +1,26 @@
 package com.linkintersystems.myai.application.backup;
 
+import com.linkintersystems.myai.application.user.PasswordChange;
 import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.user.UserName;
 import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
 import com.linkintersystems.myai.port.in.backup.BackupRestore;
+import com.linkintersystems.myai.port.in.backup.BackupRestore.Restored;
+import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPort;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import com.linkintersystems.myai.port.out.user.UserRepositoryPort;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,14 +33,18 @@ public final class BackupPortImplementor implements BackupPort {
     private final RouterSettingsRepositoryPort routing;
     private final BackupCodecPort codec;
     private final BackupSettingsRepositoryPort settings;
+    private final UserRepositoryPort users;
+    private final PasswordChange passwordChange;
 
     public BackupPortImplementor(LlmServiceRepositoryPort services, SecretStorePort secrets, RouterSettingsRepositoryPort routing,
-            BackupCodecPort codec, BackupSettingsRepositoryPort settings) {
+            BackupCodecPort codec, BackupSettingsRepositoryPort settings, UserRepositoryPort users, PasswordChange passwordChange) {
         this.services = Objects.requireNonNull(services, "services");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.routing = Objects.requireNonNull(routing, "routing");
         this.codec = Objects.requireNonNull(codec, "codec");
         this.settings = Objects.requireNonNull(settings, "settings");
+        this.users = Objects.requireNonNull(users, "users");
+        this.passwordChange = Objects.requireNonNull(passwordChange, "passwordChange");
     }
 
     @Override
@@ -51,12 +61,14 @@ public final class BackupPortImplementor implements BackupPort {
     public synchronized String export(boolean includeSecrets) {
         requireEnabled();
         List<LlmService> all = services.findAll();
-        return codec.encode(new Backup(all, includeSecrets ? secretsOf(all) : Map.of(), routing.load()));
+        return codec.encode(new Backup(all, includeSecrets ? secretsOf(all) : Map.of(), routing.load(),
+                users.findAll().stream().map(user -> BackupUser.of(user, includeSecrets)).toList()));
     }
 
     @Override
-    public synchronized BackupRestore restore(String content) {
+    public synchronized BackupRestore restore(String content, AuthenticatedUser acting) {
         Objects.requireNonNull(content, "content");
+        Objects.requireNonNull(acting, "acting");
         requireEnabled();
         Backup backup = decoded(content);
         RouterSettings restoredRouting = new RestoredRouting(routing.load()).with(backup.routing());
@@ -67,8 +79,11 @@ public final class BackupPortImplementor implements BackupPort {
         backup.services().forEach(services::save);
         backup.secrets().forEach(secrets::replace);
         routing.save(restoredRouting);
-        return new BackupRestore(backup.services().size() - replacedServices, replacedServices,
-                backup.strategies().size() - replacedStrategies, replacedStrategies, backup.hasSecrets());
+        RestoredUsers.Result restoredUsers = new RestoredUsers(users, passwordChange, new UserName(acting.name()))
+                .restore(backup.users());
+        return new BackupRestore(new Restored(backup.services().size() - replacedServices, replacedServices),
+                new Restored(backup.strategies().size() - replacedStrategies, replacedStrategies), restoredUsers.counts(),
+                restoredUsers.withoutPassword(), restoredUsers.actingKept(), backup.hasSecrets());
     }
 
     private Backup decoded(String content) {

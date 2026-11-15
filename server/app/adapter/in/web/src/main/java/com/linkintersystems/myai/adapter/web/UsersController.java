@@ -126,6 +126,17 @@ public final class UsersController {
         }
     }
 
+    @PostMapping("/users/{name}/password")
+    public String setPassword(@PathVariable String name, @RequestParam String password, Model model) {
+        try {
+            users.setPassword(name, password);
+            return "redirect:/users?password=" + name;
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error", e.getMessage());
+            return page(model);
+        }
+    }
+
     @PostMapping("/users/{name}/delete")
     public String delete(@PathVariable String name, HttpServletRequest request, Model model) {
         try {
