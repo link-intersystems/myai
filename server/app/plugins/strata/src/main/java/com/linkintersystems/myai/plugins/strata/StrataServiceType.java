@@ -124,10 +124,19 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
 
     @Override
     public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return context.render("panel", telemetryVariables(config, connection));
+    }
+
+    @Override
+    public Optional<Html> renderSummary(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return Optional.of(context.render("summary", telemetryVariables(config, connection)));
+    }
+
+    private Map<String, Object> telemetryVariables(LlmServiceConfig config, ServiceConnection connection) {
         Map<String, Object> variables = new HashMap<>();
         variables.put("telemetry", new StrataApi(connection).telemetry().orElse(null));
         variables.put("model", new StrataSettings(config.settings()).model().label());
-        return context.render("panel", variables);
+        return variables;
     }
 
     @Override

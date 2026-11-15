@@ -5,7 +5,7 @@ import java.time.Duration;
 
 public class RememberMeSettingsPortMock implements RememberMeSettingsPort {
 
-    private RememberMeSettings settings = new RememberMeSettings(true, Duration.ofDays(30), true);
+    private RememberMeSettings settings = new RememberMeSettings(true, Duration.ofDays(5), true);
 
     @Override
     public synchronized RememberMeSettings settings() {

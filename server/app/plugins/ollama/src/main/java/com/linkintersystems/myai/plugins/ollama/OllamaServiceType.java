@@ -115,6 +115,11 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     }
 
     @Override
+    public Optional<Html> renderSummary(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return Optional.of(context.render("summary", Map.of("loaded", new OllamaApi(connection).loaded())));
+    }
+
+    @Override
     public Optional<Html> renderStoppedPanel(LlmServiceConfig config, PageContext context) {
         return Optional.of(context.render("stopped-panel", Map.of()));
     }

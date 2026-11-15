@@ -14,7 +14,7 @@ public final class JsonRememberMeSettingsPortImplementor implements RememberMeSe
     private static final String ENABLED = "enabled";
     private static final String DURATION = "duration";
     private static final String RENEW_ON_USE = "renewOnUse";
-    private static final RememberMeSettings DEFAULT = new RememberMeSettings(true, Duration.ofDays(30), true);
+    private static final RememberMeSettings DEFAULT = new RememberMeSettings(true, Duration.ofDays(5), true);
 
     private final Path dataDirectory;
 

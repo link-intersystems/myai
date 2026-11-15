@@ -6,7 +6,9 @@
         return [days ? `${days}d` : '', hours ? `${hours}h` : '', `${minutes % 60}m`].filter(Boolean).join(' ');
     };
     const tick = () => document.querySelectorAll('[data-login-expires]').forEach(timer => {
-        timer.textContent = format(Number(timer.dataset.loginExpires) - Date.now());
+        const expires = Number(timer.dataset.loginExpires);
+        timer.textContent = `(${format(expires - Date.now())})`;
+        timer.title = `Your login is valid until ${new Date(expires).toLocaleString()}; then you have to log in again.`;
     });
     document.addEventListener('DOMContentLoaded', () => {
         tick();

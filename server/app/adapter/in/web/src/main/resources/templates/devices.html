@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>myai</title>
+    <link rel="stylesheet" th:href="@{/myai-assets/myai.css}">
+    <script th:src="@{/myai-assets/login-timer.js}" defer></script>
+    <script th:src="@{/myai-assets/live-cards.js}" defer></script>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="devices" th:data-refresh="@{/devices/cards}">
+    <div th:fragment="cards" class="device-cards">
+        <h2>LLM devices</h2>
+        <div class="toolbar" role="toolbar" aria-label="LLM devices">
+            <button type="button" data-cards="expand">Expand all</button>
+            <button type="button" data-cards="collapse">Collapse all</button>
+            <span class="toolbar-label">Telemetry histograms:</span>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="load" aria-pressed="true"
+                    title="Show or hide the load histograms" aria-label="Load histograms"><svg th:replace="~{icons :: load}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="temperature" aria-pressed="true"
+                    title="Show or hide the temperature histograms" aria-label="Temperature histograms"><svg th:replace="~{icons :: temperature}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="power" aria-pressed="true"
+                    title="Show or hide the power histograms" aria-label="Power histograms"><svg th:replace="~{icons :: power}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="memory" aria-pressed="true"
+                    title="Show or hide the memory histograms" aria-label="Memory histograms"><svg th:replace="~{icons :: memory}"></svg></button>
+        </div>
+        <div class="cards devices">
+            <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
+                <summary class="device-info">
+                    <h3>
+                        <span class="kind" th:unless="${d.kind() == d.name()}" th:text="${d.kind()}">GPU</span>
+                        <span class="address" th:unless="${d.kind() == 'CPU'}" th:text="${d.id()}" title="PCI address">0000:03:00.0</span>
+                        <span class="name" th:text="${d.name()}" th:title="${d.name()}">device</span>
+                        <button type="button" class="info" th:unless="${d.nameIdentified()}" data-dialog="gpu-name-help"
+                                title="Why is the GPU name missing?" aria-label="Why is the GPU name missing?">i</button>
+                    </h3>
+                    <div class="readings">
+                        <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
+                        <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
+                        <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
+                        <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
+                    </div>
+                </summary>
+                <div class="device-history">
+                    <div class="history" data-histogram="load" title="Load, last 5 minutes">
+                        <svg th:replace="~{icons :: load}"></svg>
+                        <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" data-histogram="temperature" title="Temperature, last 5 minutes">
+                        <svg th:replace="~{icons :: temperature}"></svg>
+                        <div class="bars hot"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" data-histogram="power" title="Power, last 5 minutes">
+                        <svg th:replace="~{icons :: power}"></svg>
+                        <div class="bars power"><span th:each="h : ${d.powerBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" data-histogram="memory" title="Memory, last 5 minutes">
+                        <svg th:replace="~{icons :: memory}"></svg>
+                        <div class="bars memory"><span th:each="h : ${d.memoryBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                </div>
+                <p class="assigned-services" th:if="${d.assignedServices().isEmpty()}"><span class="muted">No LLM service is assigned to this device.</span></p>
+                <p class="assigned-services" th:unless="${d.assignedServices().isEmpty()}">LLM services:
+                    <th:block th:each="service, state : ${d.assignedServices()}"><a th:href="@{/services/{id}(id=${service.id()})}" th:text="${service.name()}">service</a><th:block th:unless="${state.last}">, </th:block></th:block>
+                </p>
+            </details>
+        </div>
+    </div>
+</main>
+<dialog id="gpu-name-help" aria-labelledby="gpu-name-help-title">
+    <h3 id="gpu-name-help-title">GPU name not found</h3>
+    <p>The GPU reports no product name, and its PCI id is in none of the GPU name databases on the myai server
+        (<code>/usr/share/libdrm/amdgpu.ids</code>, <code>/usr/share/misc/pci.ids</code>).</p>
+    <p>Install them on the myai server:</p>
+    <pre>sudo apt-get update
+sudo apt-get install pci.ids libdrm-common</pre>
+    <p>If they are installed but the GPU is newer than them, download the latest PCI id database:</p>
+    <pre>sudo update-pciids</pre>
+    <p class="muted">The page shows the name at its next refresh; no restart is needed.</p>
+    <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+    (() => {
+        const page = document.getElementById('devices');
+        const expandedKey = 'myai.devices.expanded';
+        const hiddenHistogramsKey = 'myai.devices.hiddenHistograms';
+        const loadSet = (storage, key) => {
+            try {
+                return new Set(JSON.parse(storage.getItem(key)) || []);
+            } catch {
+                return new Set();
+            }
+        };
+        const saveSet = (storage, key, set) => {
+            try {
+                storage.setItem(key, JSON.stringify([...set]));
+            } catch {
+            }
+        };
+        const expanded = loadSet(sessionStorage, expandedKey);
+        const hiddenHistograms = loadSet(localStorage, hiddenHistogramsKey);
+        const deviceCards = () => page.querySelectorAll('details[data-device]');
+        const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
+        const showHistogramVisibility = () => {
+            page.dataset.hiddenHistograms = [...hiddenHistograms].join(' ');
+            page.querySelectorAll('[data-histogram-toggle]')
+                .forEach(toggle => toggle.setAttribute('aria-pressed', String(!hiddenHistograms.has(toggle.dataset.histogramToggle))));
+        };
+        const toggleHistogram = histogram => {
+            hiddenHistograms.has(histogram) ? hiddenHistograms.delete(histogram) : hiddenHistograms.add(histogram);
+            saveSet(localStorage, hiddenHistogramsKey, hiddenHistograms);
+            showHistogramVisibility();
+        };
+        const showSavedState = () => {
+            restoreExpanded();
+            showHistogramVisibility();
+        };
+        showSavedState();
+        page.addEventListener('cards-refreshed', showSavedState);
+        page.addEventListener('toggle', event => {
+            const card = event.target;
+            if (card.dataset.device) {
+                card.open ? expanded.add(card.dataset.device) : expanded.delete(card.dataset.device);
+                saveSet(sessionStorage, expandedKey, expanded);
+            }
+        }, true);
+        page.addEventListener('click', event => {
+            const opener = event.target.closest('[data-dialog]');
+            if (opener) {
+                event.preventDefault();
+                document.getElementById(opener.dataset.dialog).showModal();
+            }
+            const all = event.target.closest('[data-cards]');
+            if (all) {
+                deviceCards().forEach(card => card.open = all.dataset.cards === 'expand');
+            }
+            const histogramToggle = event.target.closest('[data-histogram-toggle]');
+            if (histogramToggle) {
+                toggleHistogram(histogramToggle.dataset.histogramToggle);
+            }
+        });
+    })();
+</script>
+</body>
+</html>

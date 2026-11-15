@@ -12,6 +12,10 @@ public record DeviceAssignment(Set<LlmDeviceId> devices) {
         devices = Set.copyOf(Objects.requireNonNull(devices, "devices"));
     }
 
+    public boolean includes(LlmDeviceId device) {
+        return devices.contains(Objects.requireNonNull(device, "device"));
+    }
+
     public List<AssignedDevice> resolveAgainst(Collection<LlmDevice> found) {
         Objects.requireNonNull(found, "found");
         return new TreeSet<>(devices).stream()

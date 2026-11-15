@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 public final class ServicePanelPortImplementor implements ServicePanelPort {
 
@@ -53,15 +54,24 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         if (running.isEmpty()) {
             return stopped(service);
         }
-        return running.map(panel -> {
-            try {
-                return panel.panel().renderPanel(panel.config(), panel.connection(), panel.pageContext(renderer)).value();
-            } catch (ServiceUnavailableException e) {
-                return "<p class=\"warning\">The service does not answer yet. See its <a href=\"" + escaped(id.value())
-                        + "#logs\">log</a> for what it is doing.<br><span class=\"muted\">" + escaped(e.getMessage())
-                        + "</span></p>";
-            }
-        });
+        return running.flatMap(panel -> answered(id,
+                () -> Optional.of(panel.panel().renderPanel(panel.config(), panel.connection(), panel.pageContext(renderer)))));
+    }
+
+    @Override
+    public Optional<String> summary(LlmServiceId id) {
+        return running(service(id)).flatMap(panel -> answered(id,
+                () -> panel.panel().renderSummary(panel.config(), panel.connection(), panel.pageContext(renderer))));
+    }
+
+    private Optional<String> answered(LlmServiceId id, Supplier<Optional<Html>> rendering) {
+        try {
+            return rendering.get().map(Html::value);
+        } catch (ServiceUnavailableException e) {
+            return Optional.of("<p class=\"warning\">The service does not answer yet. See its <a href=\"" + escaped(id.value())
+                    + "#logs\">log</a> for what it is doing.<br><span class=\"muted\">" + escaped(e.getMessage())
+                    + "</span></p>");
+        }
     }
 
     @Override

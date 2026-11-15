@@ -11,7 +11,7 @@ The one application that operates the myai server: it manages LLM services, cont
 _Avoid_: Dashboard (as a name for the whole application)
 
 **Dashboard**:
-The part of the myai app that gives an overview of all LLM services, their state, loaded models and metrics, and of the LLM devices and their load.
+The part of the myai app that gives an overview of all LLM services, their state, loaded models and metrics.
 
 **Router**:
 The part of the myai app that receives an inference request on its OpenAI- or Anthropic-compatible endpoint and forwards it to an LLM service according to the active routing strategy.

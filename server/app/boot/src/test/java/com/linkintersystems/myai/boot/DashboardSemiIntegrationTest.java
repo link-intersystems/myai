@@ -2,7 +2,6 @@ package com.linkintersystems.myai.boot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.linkintersystems.myai.port.in.dashboard.SampleDeviceMetricsPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
@@ -45,30 +44,24 @@ class DashboardSemiIntegrationTest {
     }
 
     @Test
-    void showsTheDevicesWithMetricsAndHistoryAndTheServicesWithTheirPanels() throws Exception {
+    void showsTheServicesWithTheirSummaryAndTheTelemetryOfTheirAssignedDevices() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, http)) {
             HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));
             String location = created.headers().firstValue("Location").orElseThrow();
             String service = location.substring(location.indexOf("/services/"));
+            myai.post(service, Map.of("service-name", List.of("Ollama GPU"), "service-devices", List.of("0000:03:00.0"),
+                    "image", List.of("ollama/ollama:rocm"), "context-length", List.of("8192"), "parallel", List.of("1"),
+                    "max-loaded-models", List.of("1"), "keep-alive", List.of("5m"), "kv-cache-type", List.of("f16")));
             myai.post(service + "/start", Map.of());
             http.respond("GET", "http://c1:11434/api/tags", 200, "{\"models\":[{\"name\":\"qwen3:8b\",\"size\":5368709120}]}");
-            http.respond("GET", "http://c1:11434/api/ps", 200, "{\"models\":[]}");
-            myai.bean(SampleDeviceMetricsPort.class).sample();
+            http.respond("GET", "http://c1:11434/api/ps", 200, "{\"models\":[{\"name\":\"qwen3:8b\",\"size\":100,\"size_vram\":100,\"context_length\":4096}]}");
 
             String page = myai.get("/").body();
 
-            assertThat(page).contains("<base href=\"/services/\">").contains("AMD Radeon AI PRO R9700").contains("97%")
-                    .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("style=\"height: 97%\"")
-                    .contains("Ollama GPU").contains("qwen3:8b")
-                    .doesNotContain("data-dialog=\"gpu-name-help\"");
-            assertThat(page).contains("<details class=\"card device\" data-device=\"0000:03:00.0\">")
-                    .contains("<summary class=\"device-info\">").contains("data-cards=\"expand\"").contains("data-cards=\"collapse\"").contains("<span class=\"address\" title=\"PCI address\">0000:03:00.0</span>")
-                    .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"")
-                    .contains("title=\"Memory, last 5 minutes\"").contains("style=\"height: 94%\"").contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
-                    .contains("style=\"height: 93%\"")
-                    .contains("aria-label=\"Load\"")
-                    .contains("data-histogram-toggle=\"memory\"").contains("data-histogram-toggle=\"load\"").contains("data-histogram-toggle=\"temperature\"").contains("data-histogram-toggle=\"power\"")
-                    .contains("data-histogram=\"memory\"").contains("data-histogram=\"load\"").contains("data-histogram=\"temperature\"").contains("data-histogram=\"power\"");
+            assertThat(page).contains("<base href=\"/services/\">").contains("Ollama GPU").contains("qwen3:8b")
+                    .doesNotContain("data-device=").doesNotContain("data-histogram")
+                    .contains("class=\"mini-histogram load\"").contains("class=\"mini-histogram memory\"").contains("97%").contains("30.0 / 32.0 GB")
+                    .doesNotContain("Install a model").doesNotContain(">Unload<");
             String id = service.substring("/services/".length());
             assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
                     .contains("<span><span class=\"badge online\">online</span></span>")
@@ -99,17 +92,6 @@ class DashboardSemiIntegrationTest {
             HttpResponse<String> stopped = myai.post("/services/" + id + "/stop", Map.of("from", List.of("dashboard")));
             assertThat(stopped.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/"));
             assertThat(myai.get("/").body()).contains("class=\"badge offline\">offline</span>");
-        }
-    }
-
-    @Test
-    void offersHelpForAGpuWithoutAnIdentifiedName() throws Exception {
-        Files.delete(root.resolve("sys/bus/pci/devices/0000:03:00.0/product_name"));
-        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
-            String page = myai.get("/").body();
-
-            assertThat(page).contains("GPU 0x1002:0x7551").contains("data-dialog=\"gpu-name-help\"")
-                    .contains("<dialog id=\"gpu-name-help\"").contains("sudo apt-get install pci.ids libdrm-common");
         }
     }
 }

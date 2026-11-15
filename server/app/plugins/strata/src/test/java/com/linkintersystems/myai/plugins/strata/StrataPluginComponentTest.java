@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmDevice;
 import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
@@ -133,6 +134,17 @@ class StrataPluginComponentTest {
             assertThat(telemetry.lastSpeed()).isEqualTo("50.0 tok/s");
             assertThat(telemetry.devices()).singleElement().satisfies(device -> assertThat(device.utilization()).isEqualTo(97));
         });
+    }
+
+    @Test
+    void summarizesItsTelemetryOnTheDashboard() {
+        service.respond("GET /v1/telemetry", "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen3.8-flash-next\",\"context\":327680},"
+                + "\"work\":{\"active\":1,\"slots_effective\":3,\"queued\":0},\"recent\":[],\"ram\":{\"used\":1,\"total\":2},"
+                + "\"totals\":{\"requests\":7,\"output_tokens\":900},\"devices\":[]}");
+
+        assertThat(((ServicePanel) strata).renderSummary(config(settings, GPU0), service, page)).map(Html::value).contains("summary");
+        assertThat(page.variables().get("telemetry")).isInstanceOfSatisfying(Telemetry.class,
+                telemetry -> assertThat(telemetry.state()).isEqualTo("ready"));
     }
 
     @Test

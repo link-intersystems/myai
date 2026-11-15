@@ -32,7 +32,6 @@ public final class DashboardController {
 
     private void addCards(Model model) {
         DashboardView view = dashboard.dashboard();
-        model.addAttribute("services", view.services());
-        model.addAttribute("devices", new DeviceCardViews().of(view.devices()));
+        model.addAttribute("services", new ServiceCardViews().of(view.services()));
     }
 }

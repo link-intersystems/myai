@@ -64,6 +64,14 @@ class OpenAiCompatiblePluginComponentTest {
     }
 
     @Test
+    void summarizesWithItsModelsOnTheDashboard() {
+        service.respond("GET /v1/models", "{\"object\":\"list\",\"data\":[{\"id\":\"qwen3\"}]}");
+
+        assertThat(((ServicePanel) type).renderSummary(config(type.defaultSettings()), service, page)).isPresent();
+        assertThat(page.variables()).containsEntry("models", List.of("qwen3"));
+    }
+
+    @Test
     void showsWhyTheServiceIsNotReachable() {
         ((ServicePanel) type).renderPanel(config(type.defaultSettings()), service, page);
 

@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
+import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
@@ -41,6 +42,11 @@ public class WebAdapterConfiguration {
     @Bean
     DashboardController dashboardController(ViewDashboardPort dashboard) {
         return new DashboardController(dashboard);
+    }
+
+    @Bean
+    LlmDevicesController llmDevicesController(ViewLlmDevicesPort devices) {
+        return new LlmDevicesController(devices);
     }
 
     @Bean

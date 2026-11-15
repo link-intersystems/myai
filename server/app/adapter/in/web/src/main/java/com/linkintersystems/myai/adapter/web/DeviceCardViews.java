@@ -2,7 +2,7 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.device.DeviceMetrics;
 import com.linkintersystems.myai.domain.device.MetricSample;
-import com.linkintersystems.myai.port.in.dashboard.DeviceCard;
+import com.linkintersystems.myai.port.in.device.DeviceCard;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -23,7 +23,8 @@ final class DeviceCardViews {
                 card.history().stream().map(sample -> sample.memoryPercent().orElse(0)).toList(),
                 card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList(),
                 card.history().stream().map(this::temperatureHeight).toList(),
-                powerBars(card));
+                powerBars(card),
+                card.assignedServices().stream().map(service -> new AssignedServiceView(service.id().value(), service.name().value())).toList());
     }
 
     private String kind(DeviceCard card) {

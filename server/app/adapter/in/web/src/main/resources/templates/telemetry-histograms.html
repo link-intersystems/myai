@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="small(d)" class="mini-histograms">
+    <div class="mini-reading" th:title="|Load ${d.load()}, histogram of the last 5 minutes|">
+        <svg th:replace="~{icons :: load}"></svg>
+        <div class="mini-histogram load">
+            <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
+            <span class="value" th:text="${d.load()}"></span>
+        </div>
+    </div>
+    <div class="mini-reading" th:title="|Temperature ${d.temperature()}, histogram of the last 5 minutes|">
+        <svg th:replace="~{icons :: temperature}"></svg>
+        <div class="mini-histogram temperature">
+            <div class="bars"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
+            <span class="value" th:text="${d.temperature()}"></span>
+        </div>
+    </div>
+    <div class="mini-reading" th:title="|Power ${d.power()}, histogram of the last 5 minutes|">
+        <svg th:replace="~{icons :: power}"></svg>
+        <div class="mini-histogram power">
+            <div class="bars"><span th:each="h : ${d.powerBars()}" th:style="|height: ${h}%|"></span></div>
+            <span class="value" th:text="${d.power()}"></span>
+        </div>
+    </div>
+    <div class="mini-reading" th:title="|Memory ${d.memory()}, histogram of the last 5 minutes|">
+        <svg th:replace="~{icons :: memory}"></svg>
+        <div class="mini-histogram memory">
+            <div class="bars"><span th:each="h : ${d.memoryBars()}" th:style="|height: ${h}%|"></span></div>
+            <span class="value" th:text="${d.memory()}"></span>
+        </div>
+    </div>
+</div>
+</body>
+</html>

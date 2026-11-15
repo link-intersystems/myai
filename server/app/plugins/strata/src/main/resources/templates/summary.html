@@ -1,0 +1,12 @@
+<div class="strata-panel">
+    <p class="muted" th:if="${telemetry == null}" th:text="|${model}: no telemetry yet.|"></p>
+    <th:block th:if="${telemetry != null}">
+        <p>
+            <span th:text="|State ${telemetry.state()}|"></span> ·
+            <span th:text="|${telemetry.model()}, context ${telemetry.context()}|"></span> ·
+            <span th:text="|slots ${telemetry.active()}/${telemetry.slots()}, queued ${telemetry.queued()}|"></span> ·
+            <span th:text="${telemetry.lastSpeed()}"></span>
+        </p>
+        <p class="muted" th:text="|RAM ${#numbers.formatDecimal(telemetry.ramUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(telemetry.ramTotal() / 1073741824.0, 1, 1)} GB · ${telemetry.requests()} requests · ${telemetry.outputTokens()} output tokens|"></p>
+    </th:block>
+</div>

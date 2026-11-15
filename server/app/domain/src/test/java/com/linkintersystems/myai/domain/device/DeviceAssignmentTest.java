@@ -27,6 +27,14 @@ class DeviceAssignmentTest {
     }
 
     @Test
+    void includesOnlyTheAssignedDevices() {
+        DeviceAssignment assignment = new DeviceAssignment(Set.of(gpu0.id()));
+
+        assertThat(assignment.includes(gpu0.id())).isTrue();
+        assertThat(assignment.includes(gpu1.id())).isFalse();
+    }
+
+    @Test
     void namesTheDevicesTwoAssignmentsShare() {
         DeviceAssignment both = new DeviceAssignment(Set.of(gpu0.id(), gpu1.id(), LlmDeviceId.CPU));
 

@@ -1,16 +1,13 @@
 package com.linkintersystems.myai.application.dashboard;
 
-import com.linkintersystems.myai.domain.device.DeviceHistories;
-import com.linkintersystems.myai.domain.device.DeviceMetrics;
-import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.port.in.dashboard.DashboardView;
-import com.linkintersystems.myai.port.in.dashboard.DeviceCard;
 import com.linkintersystems.myai.port.in.dashboard.ServiceCard;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
-import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.device.DeviceCard;
+import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
-import com.linkintersystems.myai.port.out.device.DeviceMetricsPort;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,31 +16,30 @@ public final class ViewDashboardPortImplementor implements ViewDashboardPort {
 
     private final ListLlmServicesPort services;
     private final ServicePanelPort panels;
-    private final ListLlmDevicesPort devices;
-    private final DeviceMetricsPort metrics;
-    private final DeviceHistories histories;
+    private final ViewLlmDevicesPort devices;
 
-    public ViewDashboardPortImplementor(ListLlmServicesPort services, ServicePanelPort panels, ListLlmDevicesPort devices,
-            DeviceMetricsPort metrics, DeviceHistories histories) {
+    public ViewDashboardPortImplementor(ListLlmServicesPort services, ServicePanelPort panels, ViewLlmDevicesPort devices) {
         this.services = Objects.requireNonNull(services, "services");
         this.panels = Objects.requireNonNull(panels, "panels");
         this.devices = Objects.requireNonNull(devices, "devices");
-        this.metrics = Objects.requireNonNull(metrics, "metrics");
-        this.histories = Objects.requireNonNull(histories, "histories");
     }
 
     @Override
     public DashboardView dashboard() {
-        List<DeviceMetrics> measured = metrics.read();
-        List<DeviceCard> deviceCards = devices.devices().stream().map(device -> card(device, measured)).toList();
-        List<ServiceCard> serviceCards = services.services().stream()
-                .map(service -> new ServiceCard(service, service.isUnknownType() ? Optional.empty() : panels.panel(service.id())))
-                .toList();
-        return new DashboardView(serviceCards, deviceCards);
+        List<DeviceCard> deviceCards = devices.deviceCards();
+        return new DashboardView(services.services().stream().sorted(new OnlineFirstServiceOrder())
+                .map(service -> card(service, deviceCards)).toList());
     }
 
-    private DeviceCard card(LlmDevice device, List<DeviceMetrics> measured) {
-        return new DeviceCard(device, measured.stream().filter(metrics -> metrics.device().equals(device.id())).findFirst(),
-                histories.of(device.id()));
+    private ServiceCard card(LlmServiceSummary service, List<DeviceCard> deviceCards) {
+        return new ServiceCard(service, summaryOf(service), devicesAssignedTo(service, deviceCards));
+    }
+
+    private Optional<String> summaryOf(LlmServiceSummary service) {
+        return service.isUnknownType() ? Optional.empty() : panels.summary(service.id());
+    }
+
+    private List<DeviceCard> devicesAssignedTo(LlmServiceSummary service, List<DeviceCard> deviceCards) {
+        return deviceCards.stream().filter(card -> service.devices().includes(card.device().id())).toList();
     }
 }

@@ -4,10 +4,12 @@ import com.linkintersystems.myai.adapter.scheduler.DeviceSampler;
 import com.linkintersystems.myai.adapter.sysfs.SysfsDeviceMetricsPortImplementor;
 import com.linkintersystems.myai.application.dashboard.SampleDeviceMetricsPortImplementor;
 import com.linkintersystems.myai.application.dashboard.ViewDashboardPortImplementor;
+import com.linkintersystems.myai.application.device.ViewLlmDevicesPortImplementor;
 import com.linkintersystems.myai.domain.device.DeviceHistories;
 import com.linkintersystems.myai.port.in.dashboard.SampleDeviceMetricsPort;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.device.DeviceMetricsPort;
@@ -43,8 +45,13 @@ public class DashboardConfiguration {
     }
 
     @Bean
-    ViewDashboardPort viewDashboardPort(ListLlmServicesPort services, ServicePanelPort panels, ListLlmDevicesPort devices,
-            DeviceMetricsPort metrics, DeviceHistories histories) {
-        return new ViewDashboardPortImplementor(services, panels, devices, metrics, histories);
+    ViewDashboardPort viewDashboardPort(ListLlmServicesPort services, ServicePanelPort panels, ViewLlmDevicesPort devices) {
+        return new ViewDashboardPortImplementor(services, panels, devices);
+    }
+
+    @Bean
+    ViewLlmDevicesPort viewLlmDevicesPort(ListLlmDevicesPort devices, DeviceMetricsPort metrics, DeviceHistories histories,
+            ListLlmServicesPort services) {
+        return new ViewLlmDevicesPortImplementor(devices, metrics, histories, services);
     }
 }

@@ -13,10 +13,10 @@
 <body>
 <header th:fragment="header">
     <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="myai" width="36" height="36"></a></h1>
-    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a> · <a th:href="@{/services}">LLM services</a> · <a th:href="@{/routing}">Routing</a><th:block th:if="${currentUser.admin()}"> · <a th:href="@{/users}">Users</a></th:block></nav>
+    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a> · <a th:href="@{/devices}">LLM devices</a> · <a th:href="@{/services}">LLM services</a> · <a th:href="@{/routing}">Routing</a><th:block th:if="${currentUser.admin()}"> · <a th:href="@{/users}">Users</a></th:block></nav>
     <form class="user" method="post" th:if="${currentUser}" th:action="@{/logout}">
         <a th:href="@{/account}" th:text="${currentUser.name()}">user</a>
-        <span class="muted login-timer" th:if="${loginExpiresAt}" th:data-login-expires="${loginExpiresAt}" title="Login valid for"></span>
+        <span class="muted login-timer" th:if="${loginExpiresAt}" th:data-login-expires="${loginExpiresAt}" title="How long your login stays valid"></span>
         <button type="submit">Log out</button>
     </form>
 </header>

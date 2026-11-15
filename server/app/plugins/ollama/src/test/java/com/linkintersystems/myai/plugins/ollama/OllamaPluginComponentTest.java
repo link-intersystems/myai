@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmDevice;
 import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
@@ -114,6 +115,14 @@ class OllamaPluginComponentTest {
         assertThat(page.variables()).containsEntry("serviceId", "s1")
                 .containsEntry("contextLengths", List.of("32768", "65536", "98304", "131072", "163840", "196608", "229376", "262144",
                         "327680", "393216", "458752", "524288"));
+    }
+
+    @Test
+    void summarizesOnlyItsLoadedModels() {
+        ollama.respond("GET /api/ps", "{\"models\":[{\"name\":\"qwen3:8b\",\"size\":200,\"size_vram\":150,\"context_length\":8192}]}");
+
+        assertThat(((ServicePanel) rocm).renderSummary(config(rocm.defaultSettings()), ollama, page)).map(Html::value).contains("summary");
+        assertThat(page.variables()).containsOnlyKeys("loaded");
     }
 
     @Test

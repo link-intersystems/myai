@@ -115,6 +115,11 @@ final class OpenAiCompatibleServiceType implements ExternalLlmServiceType, Setti
     }
 
     @Override
+    public Optional<Html> renderSummary(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return Optional.of(renderPanel(config, connection, context));
+    }
+
+    @Override
     public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
             PageContext context) {
         return new ActionResult(false, "No action " + action);
