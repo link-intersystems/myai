@@ -61,8 +61,13 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         LlmService service = new LlmDeviceNeed(type).effective(stored);
         List<LlmDevice> found = devices.devices();
         requireAllDevicesFound(service, found);
+        List<ConflictingService> sameUrlName = runningWithSameUrlName(service);
+        if (!sameUrlName.isEmpty() && resolution == ConflictResolution.ASK) {
+            return new StartOutcome.UrlNameConflict(sameUrlName);
+        }
+        sameUrlName.forEach(holder -> stop(holder.id()));
         List<ConflictingService> conflicts = conflictsOf(service, found);
-        if (!conflicts.isEmpty() && resolution == ConflictResolution.ASK) {
+        if (!conflicts.isEmpty() && asksAboutDevices(resolution)) {
             return new StartOutcome.DeviceConflict(conflicts);
         }
         if (resolution == ConflictResolution.STOP_CONFLICTING) {
@@ -106,6 +111,19 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         if (service.devices().hasMissingDevices(found)) {
             throw new LlmServiceCannotStartException(service.name() + " has a missing LLM device");
         }
+    }
+
+    private List<ConflictingService> runningWithSameUrlName(LlmService starting) {
+        List<ManagedContainer> containers = runtime.containers();
+        return repository.findAll().stream()
+                .filter(starting::sharesUrlNameWith)
+                .filter(other -> new ServiceContainers(runtime).isRunning(other.id(), containers))
+                .map(other -> new ConflictingService(other.id(), other.name(), List.of()))
+                .toList();
+    }
+
+    private boolean asksAboutDevices(ConflictResolution resolution) {
+        return resolution == ConflictResolution.ASK || resolution == ConflictResolution.STOP_SAME_URL_NAME;
     }
 
     private List<ConflictingService> conflictsOf(LlmService starting, List<LlmDevice> found) {

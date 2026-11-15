@@ -1,7 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.service.LlmService;
-import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
@@ -40,7 +39,7 @@ public final class ServiceEndpoints {
     }
 
     private ServiceEndpoint endpoint(String serviceId, TargetOf targetOf) {
-        Optional<LlmService> service = parsed(serviceId).flatMap(repository::find);
+        Optional<LlmService> service = serviceAt(serviceId);
         if (service.isEmpty()) {
             return new ServiceEndpoint.Unreachable("There is no LLM service " + serviceId);
         }
@@ -60,9 +59,13 @@ public final class ServiceEndpoints {
                 .orElseGet(() -> new ServiceEndpoint.Unreachable(service.get().name() + " is not running"));
     }
 
+    public Optional<LlmService> serviceAt(String urlSegment) {
+        return new ServiceUrlSegments(repository, runtime).serviceAt(urlSegment);
+    }
+
     public List<ReachableService> services() {
-        return repository.findAll().stream()
-                .map(service -> new ReachableService(service.id().value(), service.name().value(), service.type().value(),
+        return new ServiceUrlSegments(repository, runtime).activeServices().stream()
+                .map(service -> new ReachableService(service.urlSegment(), service.name().value(), service.type().value(),
                         endpointOf(service.id().value()) instanceof ServiceEndpoint.Reachable))
                 .toList();
     }
@@ -79,14 +82,6 @@ public final class ServiceEndpoints {
             String text = base.toString();
             return path.isEmpty() ? base
                     : URI.create((text.endsWith("/") ? text.substring(0, text.length() - 1) : text) + (path.startsWith("/") ? path : "/" + path));
-        }
-    }
-
-    private Optional<LlmServiceId> parsed(String serviceId) {
-        try {
-            return Optional.of(new LlmServiceId(serviceId));
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
         }
     }
 

@@ -2,15 +2,18 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
 import com.linkintersystems.myai.port.in.service.WebInterfaceRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,14 +51,19 @@ public final class WebInterfaceController {
     }
 
     private String framePage(String id, String name, EmbedRequest embed, Model model) {
-        model.addAttribute("serviceId", id);
-        model.addAttribute("serviceName", services.services().stream().filter(service -> service.id().value().equals(id))
-                .map(service -> service.name().value()).findFirst().orElse(id));
-        model.addAttribute("webInterfaceTitle", services.services().stream().filter(service -> service.id().value().equals(id))
-                .flatMap(service -> service.webInterfaces().stream()).filter(link -> link.name().equals(name))
-                .map(link -> link.title()).findFirst().orElse(name));
+        Optional<LlmServiceSummary> service = serviceAt(id);
+        model.addAttribute("serviceId", service.map(found -> found.id().value()).orElse(id));
+        model.addAttribute("serviceName", service.map(found -> found.name().value()).orElse(id));
+        model.addAttribute("webInterfaceTitle", service.stream().flatMap(found -> found.webInterfaces().stream())
+                .filter(link -> link.name().equals(name)).map(link -> link.title()).findFirst().orElse(name));
         model.addAttribute("frameSource", embed.withoutEmbed());
         return "web-interface";
+    }
+
+    private Optional<LlmServiceSummary> serviceAt(String urlSegment) {
+        return services.services().stream().filter(service -> service.id().value().equals(urlSegment)
+                        || service.urlSegment().equals(urlSegment))
+                .min(Comparator.comparing(service -> !service.status().isRunning()));
     }
 
     private void forward(String id, String name, HttpServletRequest request, HttpServletResponse response) throws IOException {

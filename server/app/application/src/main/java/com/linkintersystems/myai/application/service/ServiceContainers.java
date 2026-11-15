@@ -19,6 +19,10 @@ final class ServiceContainers {
         return containers.stream().filter(container -> container.service().equals(service)).findFirst();
     }
 
+    boolean isRunning(LlmServiceId service, List<ManagedContainer> containers) {
+        return of(service, containers).filter(ManagedContainer::isRunning).isPresent();
+    }
+
     Optional<ManagedContainer> of(LlmServiceId service) {
         return of(service, runtime.containers());
     }

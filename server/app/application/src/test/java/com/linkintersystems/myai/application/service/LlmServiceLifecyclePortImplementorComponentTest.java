@@ -14,6 +14,7 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
+import com.linkintersystems.myai.port.in.service.ConflictingService;
 import com.linkintersystems.myai.port.in.service.LlmServiceCannotStartException;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
@@ -77,6 +78,41 @@ class LlmServiceLifecyclePortImplementorComponentTest {
 
         assertThatThrownBy(() -> lifecycle.start(ollama, ConflictResolution.ASK)).isInstanceOf(LlmServiceCannotStartException.class)
                 .hasMessage("Building fake/llm:1 failed: When using COPY with more than one source file, the destination must be a directory");
+    }
+
+    @Test
+    void reportsTheRunningServiceWithTheSameUrlNameAndStartsNothingWhenAsked() {
+        LlmServiceId other = runningServiceReachableAs("Ollama old", "ollama");
+        fixture.reachableAs(ollama, "ollama");
+
+        StartOutcome outcome = lifecycle.start(ollama, ConflictResolution.ASK);
+
+        assertThat(outcome).isInstanceOfSatisfying(StartOutcome.UrlNameConflict.class, conflict ->
+                assertThat(conflict.running()).extracting(ConflictingService::id).containsExactly(other));
+        assertThat(fixture.runtime.containerOf(ollama)).isEmpty();
+    }
+
+    @Test
+    void stopsTheServiceWithTheSameUrlNameWhenTheUserChoosesSoOrStartsAnyway() {
+        LlmServiceId other = runningServiceReachableAs("Ollama old", "ollama");
+        fixture.reachableAs(ollama, "ollama");
+
+        assertThat(lifecycle.start(ollama, ConflictResolution.STOP_SAME_URL_NAME)).isInstanceOf(StartOutcome.Started.class);
+        assertThat(status(other)).isEqualTo(LlmServiceState.STOPPED);
+
+        lifecycle.start(other, ConflictResolution.START_ANYWAY);
+        assertThat(status(ollama)).isEqualTo(LlmServiceState.STOPPED);
+        assertThat(status(other)).isEqualTo(LlmServiceState.RUNNING);
+    }
+
+    @Test
+    void stillAsksAboutSharedDevicesAfterStoppingTheServiceWithTheSameUrlName() {
+        runningServiceReachableAs("Ollama old", "ollama");
+        runningServiceOn("Strata", fixture.gpu1.id());
+        fixture.assign(ollama, fixture.gpu1.id());
+        fixture.reachableAs(ollama, "ollama");
+
+        assertThat(lifecycle.start(ollama, ConflictResolution.STOP_SAME_URL_NAME)).isInstanceOf(StartOutcome.DeviceConflict.class);
     }
 
     @Test
@@ -238,6 +274,13 @@ class LlmServiceLifecyclePortImplementorComponentTest {
 
         fixture.remove().remove(ollama);
         assertThat(fixture.runtime.containers()).isEmpty();
+    }
+
+    private LlmServiceId runningServiceReachableAs(String name, String urlName) {
+        LlmServiceId id = fixture.createService(name);
+        fixture.reachableAs(id, urlName);
+        lifecycle.start(id, ConflictResolution.START_ANYWAY);
+        return id;
     }
 
     private LlmServiceId runningServiceOn(String name, LlmDeviceId... devices) {

@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 public final class LlmServicesController {
 
     static final String NAME_FIELD = "service-name";
+    static final String URL_NAME_FIELD = "service-url-name";
     static final String DEVICES_FIELD = "service-devices";
     static final String PICKED_IMAGE_FIELD = "service-image";
     static final String WEB_INTERFACES_FIELD = "service-web-interfaces";
@@ -133,6 +134,7 @@ public final class LlmServicesController {
             model.addAttribute("error", error);
         }
         model.addAttribute("nameField", NAME_FIELD);
+        model.addAttribute("urlNameField", URL_NAME_FIELD);
         model.addAttribute("devicesField", DEVICES_FIELD);
         model.addAttribute("pickedImageField", PICKED_IMAGE_FIELD);
         model.addAttribute("webInterfacesField", WEB_INTERFACES_FIELD);
@@ -146,6 +148,7 @@ public final class LlmServicesController {
                 .map(LlmDeviceId::new).collect(Collectors.toSet());
         Map<String, List<String>> pluginFields = new LinkedHashMap<>(form);
         pluginFields.remove(NAME_FIELD);
+        pluginFields.remove(URL_NAME_FIELD);
         pluginFields.remove(DEVICES_FIELD);
         pluginFields.remove(PICKED_IMAGE_FIELD);
         pluginFields.remove(WEB_INTERFACES_FIELD);
@@ -153,6 +156,7 @@ public final class LlmServicesController {
         Optional<String> pickedImage = Optional.ofNullable(form.getFirst(PICKED_IMAGE_FIELD)).map(String::strip).filter(image -> !image.isEmpty());
         Optional<Set<String>> webInterfaces = form.containsKey(WEB_INTERFACES_SHOWN_FIELD)
                 ? Optional.of(Set.copyOf(form.getOrDefault(WEB_INTERFACES_FIELD, List.of()))) : Optional.empty();
-        return new LlmServiceChanges(name, devices, pluginFields, pickedImage, webInterfaces);
+        Optional<String> urlName = Optional.ofNullable(form.getFirst(URL_NAME_FIELD));
+        return new LlmServiceChanges(name, devices, pluginFields, pickedImage, webInterfaces, urlName);
     }
 }

@@ -25,6 +25,7 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.secret.Secret;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.domain.service.WebInterfaceName;
 import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
 import java.io.IOException;
@@ -51,7 +52,7 @@ class JsonFileStoresSemiIntegrationTest {
     void storesAndReloadsServices() {
         LlmService service = new LlmService(id, new LlmServiceName("Strata big"), new LlmServiceTypeId("strata"),
                 Map.of("context", "32768"), new DeviceAssignment(Set.of(new LlmDeviceId("0000:03:00.0"), LlmDeviceId.CPU)),
-                new WebInterfaceSelection(Set.of(new WebInterfaceName("web"))));
+                new WebInterfaceSelection(Set.of(new WebInterfaceName("web"))), Optional.of(new LlmServiceUrlName("big")));
 
         new JsonLlmServiceRepositoryPortImplementor(data).save(service);
 

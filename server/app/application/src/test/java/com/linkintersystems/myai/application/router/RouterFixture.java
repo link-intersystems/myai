@@ -47,6 +47,7 @@ import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 final class RouterFixture {
@@ -98,7 +99,7 @@ final class RouterFixture {
     }
 
     EndpointServiceDirectory directory() {
-        return new EndpointServiceDirectory(endpoints(), repository, serviceTypes, devices, secrets, http);
+        return new EndpointServiceDirectory(endpoints(), serviceTypes, devices, secrets, http);
     }
 
     ActivateRoutingStrategyPortImplementor activation() {
@@ -122,13 +123,18 @@ final class RouterFixture {
     }
 
     LlmServiceId managedService(String name, String token) {
+        return managedService(name, token, "");
+    }
+
+    LlmServiceId managedService(String name, String token, String urlName) {
         LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
         new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
                 runtime, routerClients, new ServiceReadinessPortMock(),
                 new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(), new ImageUpdateSettingsRepositoryPortMock(), runtime))
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
-                        Map.of("context", List.of("4096"), "token", List.of(token))));
+                        Map.of("context", List.of("4096"), "token", List.of(token)), Optional.empty(), Optional.empty(),
+                        Optional.of(urlName)));
         return id;
     }
 

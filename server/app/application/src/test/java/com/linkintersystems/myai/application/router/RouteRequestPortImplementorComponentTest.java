@@ -217,6 +217,23 @@ class RouteRequestPortImplementorComponentTest {
                 .containsExactlyInAnyOrder("Ollama true", "Remote true");
     }
 
+    @Test
+    void routesToTheRunningOneOfTheServicesSharingAUrlNameAndOffersThemAsOneTarget() throws IOException {
+        activate();
+        LlmServiceId old = fixture.managedService("Ollama old", "t", "ollama");
+        LlmServiceId current = fixture.managedService("Ollama", "t", "ollama");
+        fixture.start(old);
+        fixture.start(current);
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo("ollama", "qwen3-coder:30b"));
+        fixture.forwarding.respond(200, Map.of("Content-Type", "application/json"), "{}");
+
+        route("POST", "/v1/messages", MESSAGE, Map.of("Content-Type", "application/json"));
+
+        assertThat(fixture.forwarding.forwarded().getFirst().uri()).hasToString("http://c2:8000/v1/messages");
+        assertThat(fixture.strategy.lastContext().services()).extracting(target -> target.id() + " " + target.name())
+                .containsExactly("ollama Ollama");
+    }
+
     private void activate() {
         fixture.activation().activate(fixture.fakeStrategy("Fake"));
     }

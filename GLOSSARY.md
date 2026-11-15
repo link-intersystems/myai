@@ -58,6 +58,10 @@ _Avoid_: Registry login, registry account
 **Host name**:
 The name under which the other containers on the myai server reach a managed LLM service, made from its name; renaming the service changes it after a restart.
 
+**URL name**:
+The fixed name under which clients reach an LLM service's web interfaces (`/services/<URL name>/…`) and routing strategies refer to it, chosen by the admin; without one it is the service's id. Several LLM services may share a URL name, so a recreated service takes over the old one's address, but only one of them runs at a time.
+_Avoid_: Alias, slug
+
 **Container files**:
 The files inside the container of a managed LLM service, running or stopped, that an admin can browse, view and download, but not change.
 _Avoid_: Service files

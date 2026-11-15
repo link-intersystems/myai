@@ -9,6 +9,7 @@ import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
 import com.linkintersystems.myai.domain.plugin.PluginVersion;
+import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
@@ -34,6 +35,7 @@ import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 final class LlmServiceFixture {
@@ -129,6 +131,12 @@ final class LlmServiceFixture {
     void assign(LlmServiceId id, LlmDeviceId... assigned) {
         edit().submit(id, new LlmServiceChanges(repository.find(id).orElseThrow().name(), Set.of(assigned),
                 Map.of("context", List.of(repository.find(id).orElseThrow().settings().get("context")))));
+    }
+
+    void reachableAs(LlmServiceId id, String urlName) {
+        LlmService stored = repository.find(id).orElseThrow();
+        edit().submit(id, new LlmServiceChanges(stored.name(), stored.devices().devices(),
+                Map.of("context", List.of(stored.settings().get("context"))), Optional.empty(), Optional.empty(), Optional.of(urlName)));
     }
 
     LlmServiceId createService(String name) {

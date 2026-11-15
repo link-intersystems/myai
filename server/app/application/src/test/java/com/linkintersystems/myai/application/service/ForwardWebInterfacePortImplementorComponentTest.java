@@ -79,6 +79,22 @@ class ForwardWebInterfacePortImplementorComponentTest {
         assertThat(status).isEqualTo(503);
     }
 
+    @Test
+    void forwardsByUrlNameToTheRunningOneOfTheServicesSharingIt() throws IOException {
+        LlmServiceId replacement = fixture.createService("Strata new");
+        fixture.reachableAs(service, "strata");
+        fixture.reachableAs(replacement, "strata");
+        export("ui");
+        fixture.edit().submit(replacement, new LlmServiceChanges(new LlmServiceName("Strata new"), Set.of(),
+                Map.of("context", List.of("4096")), Optional.empty(), Optional.of(Set.of("ui"))));
+        fixture.lifecycle().start(service, ConflictResolution.ASK);
+        fixture.lifecycle().start(replacement, ConflictResolution.STOP_SAME_URL_NAME);
+
+        forwardTo("strata", "ui", "/");
+
+        assertThat(forwarding.forwarded()).extracting(ForwardedRequest::uri).containsExactly(URI.create("http://c2:8000/ui/"));
+    }
+
     private void export(String name) {
         fixture.edit().submit(service, new LlmServiceChanges(new LlmServiceName("Strata"), Set.of(),
                 Map.of("context", List.of("4096"), "token", List.of("s3cret")), Optional.empty(), Optional.of(Set.of(name))));
@@ -89,7 +105,15 @@ class ForwardWebInterfacePortImplementorComponentTest {
     }
 
     private void forward(String name, String path, Map<String, String> headers) throws IOException {
-        webInterfaces.forward(new WebInterfaceRequest(service.value(), name, "GET", path, headers, new byte[0]), (code, answered) -> {
+        forwardTo(service.value(), name, path, headers);
+    }
+
+    private void forwardTo(String urlSegment, String name, String path) throws IOException {
+        forwardTo(urlSegment, name, path, Map.of());
+    }
+
+    private void forwardTo(String urlSegment, String name, String path, Map<String, String> headers) throws IOException {
+        webInterfaces.forward(new WebInterfaceRequest(urlSegment, name, "GET", path, headers, new byte[0]), (code, answered) -> {
             status = code;
             answeredHeaders = answered;
             return body;

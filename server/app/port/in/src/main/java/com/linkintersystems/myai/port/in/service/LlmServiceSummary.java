@@ -10,7 +10,7 @@ import java.util.Optional;
 
 public record LlmServiceSummary(LlmServiceId id, LlmServiceName name, LlmServiceTypeId type,
         Optional<String> typeDisplayName, DeviceAssignment devices, boolean missingDevices, LlmServiceStatus status,
-        List<WebInterfaceLink> webInterfaces) {
+        List<WebInterfaceLink> webInterfaces, String urlSegment) {
 
     public LlmServiceSummary {
         Objects.requireNonNull(id, "id");
@@ -20,6 +20,7 @@ public record LlmServiceSummary(LlmServiceId id, LlmServiceName name, LlmService
         Objects.requireNonNull(devices, "devices");
         Objects.requireNonNull(status, "status");
         webInterfaces = List.copyOf(Objects.requireNonNull(webInterfaces, "webInterfaces"));
+        Objects.requireNonNull(urlSegment, "urlSegment");
     }
 
     public boolean isUnknownType() {

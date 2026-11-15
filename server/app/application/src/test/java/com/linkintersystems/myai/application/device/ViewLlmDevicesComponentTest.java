@@ -71,6 +71,6 @@ class ViewLlmDevicesComponentTest {
 
     private LlmServiceSummary summary(String id, Set<LlmDeviceId> assigned) {
         return new LlmServiceSummary(new LlmServiceId(id), new LlmServiceName(id), new LlmServiceTypeId("t"), Optional.of("Type"),
-                new DeviceAssignment(assigned), false, new LlmServiceStatus(LlmServiceState.RUNNING, false), List.of());
+                new DeviceAssignment(assigned), false, new LlmServiceStatus(LlmServiceState.RUNNING, false), List.of(), id);
     }
 }

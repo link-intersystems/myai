@@ -2,10 +2,12 @@ package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
+import com.linkintersystems.myai.port.in.service.ConflictingService;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
 import com.linkintersystems.myai.port.in.service.LlmServiceCannotStartException;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.StartOutcome;
+import java.util.List;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -34,7 +36,8 @@ public final class LlmServiceLifecycleController {
             StartOutcome outcome = lifecycle.start(serviceId, resolution);
             return switch (outcome) {
                 case StartOutcome.Started started -> redirectBack(id, from);
-                case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict, from, model);
+                case StartOutcome.UrlNameConflict conflict -> conflictPage(serviceId, conflict.running(), "service-url-name-conflict", from, model);
+                case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict.running(), "service-conflict", from, model);
             };
         } catch (LlmServiceCannotStartException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
@@ -57,13 +60,13 @@ public final class LlmServiceLifecycleController {
         }
     }
 
-    private String conflictPage(LlmServiceId id, StartOutcome.DeviceConflict conflict, String from, Model model) {
+    private String conflictPage(LlmServiceId id, List<ConflictingService> running, String page, String from, Model model) {
         model.addAttribute("service", edit.editor(id));
-        model.addAttribute("running", conflict.running());
+        model.addAttribute("running", running);
         LifecycleOrigin origin = new LifecycleOrigin(from);
         model.addAttribute("from", origin.from());
         model.addAttribute("backTo", origin.page(id.value()));
-        return "service-conflict";
+        return page;
     }
 
     private String redirectBack(String id, String from) {

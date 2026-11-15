@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.Set;
 
 public record LlmServiceChanges(LlmServiceName name, Set<LlmDeviceId> devices, Map<String, List<String>> form,
-        Optional<String> pickedImage, Optional<Set<String>> webInterfaces) {
+        Optional<String> pickedImage, Optional<Set<String>> webInterfaces, Optional<String> urlName) {
 
     public LlmServiceChanges {
         Objects.requireNonNull(name, "name");
@@ -17,6 +17,12 @@ public record LlmServiceChanges(LlmServiceName name, Set<LlmDeviceId> devices, M
         form = Map.copyOf(Objects.requireNonNull(form, "form"));
         Objects.requireNonNull(pickedImage, "pickedImage");
         webInterfaces = Objects.requireNonNull(webInterfaces, "webInterfaces").map(Set::copyOf);
+        Objects.requireNonNull(urlName, "urlName");
+    }
+
+    public LlmServiceChanges(LlmServiceName name, Set<LlmDeviceId> devices, Map<String, List<String>> form,
+            Optional<String> pickedImage, Optional<Set<String>> webInterfaces) {
+        this(name, devices, form, pickedImage, webInterfaces, Optional.empty());
     }
 
     public LlmServiceChanges(LlmServiceName name, Set<LlmDeviceId> devices, Map<String, List<String>> form,

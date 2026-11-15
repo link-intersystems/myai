@@ -8,6 +8,7 @@ import com.linkintersystems.myai.domain.device.LlmDeviceKind;
 import com.linkintersystems.myai.domain.image.ImageReference;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.domain.service.WebInterfaceName;
 import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
 import com.linkintersystems.myai.plugin.api.FormData;
@@ -27,6 +28,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.WebInterfaceChoice;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
@@ -84,7 +86,9 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         List<LlmDevice> found = devices.devices();
         new LlmServiceNames(repository).requireUnique(changes.name(), Optional.of(id));
         LlmService changed = exporting(service.configured(changes.name(), service.settings(),
-                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found))), type, changes);
+                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found))), type, changes)
+                .reachableAs(urlNameOf(changes, service));
+        requireNoActiveUrlNameClash(changed);
         SubmitResult result = type.type().settingsPage()
                 .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
         return switch (result) {
@@ -102,6 +106,25 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private ProvidedLlmServiceType typeOf(LlmService service) {
         return types.find(service.type())
                 .orElseThrow(() -> new LlmServiceNotEditableException(service.id(), service.type()));
+    }
+
+    private Optional<LlmServiceUrlName> urlNameOf(LlmServiceChanges changes, LlmService service) {
+        return changes.urlName().map(String::strip)
+                .map(text -> text.isEmpty() ? Optional.<LlmServiceUrlName>empty() : Optional.of(new LlmServiceUrlName(text)))
+                .orElse(service.urlName());
+    }
+
+    private void requireNoActiveUrlNameClash(LlmService changed) {
+        List<ManagedContainer> containers = runtime.containers();
+        ServiceContainers running = new ServiceContainers(runtime);
+        if (!running.isRunning(changed.id(), containers)) {
+            return;
+        }
+        repository.findAll().stream().filter(changed::sharesUrlNameWith).filter(other -> running.isRunning(other.id(), containers)).findFirst()
+                .ifPresent(other -> {
+                    throw new IllegalArgumentException("The running LLM service " + other.name() + " has the URL name "
+                            + changed.urlSegment() + "; stop one of them first");
+                });
     }
 
     private DeviceAssignment assignment(LlmServiceChanges changes, LlmService service, List<LlmDevice> found) {
@@ -142,7 +165,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
                 statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type),
-                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices(), webInterfaceChoices(service, type));
+                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices(), webInterfaceChoices(service, type),
+                service.urlName());
     }
 
     private LlmService exporting(LlmService service, ProvidedLlmServiceType type, LlmServiceChanges changes) {

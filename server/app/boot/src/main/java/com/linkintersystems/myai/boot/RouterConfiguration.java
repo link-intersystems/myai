@@ -76,9 +76,9 @@ public class RouterConfiguration {
     }
 
     @Bean
-    ServiceDirectory serviceDirectory(ServiceEndpoints endpoints, LlmServiceRepositoryPort repository, LlmServiceTypes types,
+    ServiceDirectory serviceDirectory(ServiceEndpoints endpoints, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ServiceHttpPort http) {
-        return new EndpointServiceDirectory(endpoints, repository, types, devices, secrets, http);
+        return new EndpointServiceDirectory(endpoints, types, devices, secrets, http);
     }
 
     @Bean

@@ -60,7 +60,7 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
                 service.devices(),
                 service.devices().hasMissingDevices(found),
                 statuses.statusOf(service, new ServiceContainers(runtime).of(service.id(), containers), found),
-                webInterfaceLinks(service));
+                webInterfaceLinks(service), service.urlSegment());
     }
 
     private List<WebInterfaceLink> webInterfaceLinks(LlmService service) {

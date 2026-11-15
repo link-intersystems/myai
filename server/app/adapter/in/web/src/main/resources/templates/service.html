@@ -23,7 +23,7 @@
         </form>
         <a th:if="${containerFilesEnabled and currentUser != null and currentUser.admin()}" th:href="@{/services/{id}/files(id=${service.id().value()})}">Files</a>
         <th:block th:if="${service.status().isRunning()}"><a th:each="w : ${service.webInterfaces()}" th:if="${w.exported()}"
-           th:href="@{/services/{id}/{name}/(id=${service.id().value()},name=${w.name()})} + ${webInterfaceQuery}" target="_blank" rel="noopener"
+           th:href="@{/services/{id}/{name}/(id=${service.urlSegment()},name=${w.name()})} + ${webInterfaceQuery}" target="_blank" rel="noopener"
            th:text="${w.title()}">Web UI</a></th:block>
     </section>
     <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
@@ -31,6 +31,9 @@
         <fieldset class="form-grid">
             <legend>General</legend>
             <p><label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label></p>
+            <p><label>URL name <input th:name="${urlNameField}" th:value="${service.urlName().isPresent() ? service.urlName().get().value() : ''}"
+                    th:placeholder="${service.id().value()}" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+                <span class="muted" th:text="|/services/${service.urlSegment()}/…, for the web interfaces and routing; services with the same URL name run one at a time|">path</span></p>
         </fieldset>
         <fieldset th:if="${service.status().isManaged() and service.needsLlmDevices()}">
             <legend>LLM devices</legend>
@@ -50,7 +53,7 @@
                 <label>
                     <input type="checkbox" th:name="${webInterfacesField}" th:value="${w.name()}" th:checked="${w.exported()}">
                     <span th:text="${w.title()}">Web UI</span>
-                    <span class="muted" th:text="|/services/${service.id().value()}/${w.name()}/|">path</span>
+                    <span class="muted" th:text="|/services/${service.urlSegment()}/${w.name()}/|">path</span>
                 </label>
             </div>
         </fieldset>

@@ -9,6 +9,8 @@ import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.port.in.service.ConflictResolution;
+import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.port.in.service.DeviceChoice;
 import com.linkintersystems.myai.port.in.service.EditOutcome;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
@@ -62,6 +64,32 @@ class EditLlmServicePortImplementorComponentTest {
 
         assertThat(edit.editor(id).webInterfaces()).containsExactly(new WebInterfaceChoice("ui", "UI", false),
                 new WebInterfaceChoice("admin", "Admin", true));
+    }
+
+    @Test
+    void savesTheUrlNameKeepsItWhenTheFormDoesNotShowItAndClearsItWhenEmpty() {
+        fixture.reachableAs(id, "ollama");
+        assertThat(edit.editor(id).urlSegment()).isEqualTo("ollama");
+
+        fixture.assign(id, fixture.gpu0.id());
+        assertThat(fixture.repository.find(id).orElseThrow().urlName()).contains(new LlmServiceUrlName("ollama"));
+
+        fixture.reachableAs(id, " ");
+        assertThat(edit.editor(id).urlSegment()).isEqualTo(id.value());
+    }
+
+    @Test
+    void rejectsTheUrlNameOfAnotherRunningServiceWhileThisOneRuns() {
+        LlmServiceId other = fixture.createService("Ollama old");
+        fixture.reachableAs(other, "ollama");
+        fixture.lifecycle().start(other, ConflictResolution.START_ANYWAY);
+        fixture.lifecycle().start(id, ConflictResolution.START_ANYWAY);
+
+        assertThatIllegalArgumentException().isThrownBy(() -> fixture.reachableAs(id, "ollama")).withMessageContaining("Ollama old");
+
+        fixture.lifecycle().stop(other);
+        fixture.reachableAs(id, "ollama");
+        assertThat(edit.editor(id).urlSegment()).isEqualTo("ollama");
     }
 
     @Test

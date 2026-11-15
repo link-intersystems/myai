@@ -2,14 +2,12 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.domain.service.LlmService;
-import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.RoutingTarget;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.ServiceUnavailableException;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
-import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.util.List;
 import java.util.Objects;
@@ -18,16 +16,14 @@ import java.util.Optional;
 public final class EndpointServiceDirectory implements ServiceDirectory {
 
     private final ServiceEndpoints endpoints;
-    private final LlmServiceRepositoryPort repository;
     private final LlmServiceTypes types;
     private final ListLlmDevicesPort devices;
     private final SecretStorePort secrets;
     private final ServiceHttpPort http;
 
-    public EndpointServiceDirectory(ServiceEndpoints endpoints, LlmServiceRepositoryPort repository, LlmServiceTypes types,
+    public EndpointServiceDirectory(ServiceEndpoints endpoints, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ServiceHttpPort http) {
         this.endpoints = Objects.requireNonNull(endpoints, "endpoints");
-        this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
@@ -50,7 +46,7 @@ public final class EndpointServiceDirectory implements ServiceDirectory {
 
     @Override
     public List<String> modelsOf(String service) {
-        Optional<LlmService> stored = parsed(service).flatMap(repository::find);
+        Optional<LlmService> stored = endpoints.serviceAt(service);
         Optional<ProvidedLlmServiceType> type = stored.flatMap(found -> types.find(found.type()));
         Optional<ServiceConnection> connection = connectionTo(service);
         if (stored.isEmpty() || type.isEmpty() || connection.isEmpty()) {
@@ -61,14 +57,6 @@ public final class EndpointServiceDirectory implements ServiceDirectory {
             return type.get().type().availableModels(config, connection.get());
         } catch (ServiceUnavailableException | IllegalStateException e) {
             return List.of();
-        }
-    }
-
-    private Optional<LlmServiceId> parsed(String service) {
-        try {
-            return Optional.of(new LlmServiceId(service));
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
         }
     }
 }
