@@ -63,7 +63,7 @@ class DashboardSemiIntegrationTest {
                     .contains("class=\"mini-histogram load\"").contains("class=\"mini-histogram memory\"").contains("97%").contains("30.0 / 32.0 GB")
                     .doesNotContain("Install a model").doesNotContain(">Unload<");
             String id = service.substring("/services/".length());
-            assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
+            assertThat(page).contains("– <span>Ollama (ROCm)</span></span>")
                     .contains("class=\"badge online\"").contains("title=\"Online: the service answers requests\"")
                     .contains("action=\"" + id + "/stop\"")
                     .contains("<a class=\"details\" href=\"" + id + "/files\">files</a>")

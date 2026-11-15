@@ -20,7 +20,7 @@
             <section class="card service" th:each="c : ${services}" th:with="sid=${c.service().id().value()}">
                 <div class="service-head">
                     <h3 class="title" th:title="${c.service().name().value()}"><a th:href="@{/services/{id}(id=${sid})}" th:text="${c.service().name().value()}">service</a>
-                        <span class="muted">(<span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span>)</span>
+                        <span class="muted">– <span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span></span>
                         <span th:replace="~{service-state :: badge(${c.service().status()})}"></span>
                         <span th:replace="~{service-state :: updateable(${c.service().status()})}"></span>
                         <span class="warning" th:if="${c.service().status().restartRequired()}">restart required</span></h3>
