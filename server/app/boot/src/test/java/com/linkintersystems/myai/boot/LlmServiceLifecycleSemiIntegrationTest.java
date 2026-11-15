@@ -34,7 +34,7 @@ class LlmServiceLifecycleSemiIntegrationTest {
 
             assertThat(myai.post(service + "/start", Map.of()).statusCode()).isEqualTo(302);
             assertThat(myai.get(service).body()).contains("running").contains("Stop").doesNotContain("restart required");
-            assertThat(myai.get("/services").body()).contains("running");
+            assertThat(myai.get("/services").body()).contains("class=\"badge online\"");
 
             save(myai, service, "Hello", "Moin");
             assertThat(myai.get(service).body()).contains("restart required");

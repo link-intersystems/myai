@@ -94,4 +94,22 @@ class DashboardSemiIntegrationTest {
             assertThat(myai.get("/").body()).contains("class=\"badge offline\"");
         }
     }
+
+    @Test
+    void startsAndStopsAServiceFromTheLlmServicesPageAndReturnsThere() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));
+            String location = created.headers().firstValue("Location").orElseThrow();
+            String id = location.substring(location.indexOf("/services/") + "/services/".length());
+            assertThat(myai.get("/services").body()).contains("action=\"/services/" + id + "/start\"");
+
+            HttpResponse<String> started = myai.post("/services/" + id + "/start", Map.of("from", List.of("services")));
+            assertThat(started.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/services"));
+            assertThat(myai.get("/services").body()).contains("action=\"/services/" + id + "/stop\"");
+
+            HttpResponse<String> stopped = myai.post("/services/" + id + "/stop", Map.of("from", List.of("services")));
+            assertThat(stopped.headers().firstValue("Location")).hasValueSatisfying(back -> assertThat(back).endsWith("/services"));
+            assertThat(myai.get("/services").body()).contains("action=\"/services/" + id + "/start\"");
+        }
+    }
 }

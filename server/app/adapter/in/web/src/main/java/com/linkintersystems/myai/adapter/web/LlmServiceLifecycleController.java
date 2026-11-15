@@ -18,8 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Controller
 public final class LlmServiceLifecycleController {
 
-    private static final String FROM_DASHBOARD = "dashboard";
-
     private final LlmServiceLifecyclePort lifecycle;
     private final EditLlmServicePort edit;
 
@@ -62,15 +60,13 @@ public final class LlmServiceLifecycleController {
     private String conflictPage(LlmServiceId id, StartOutcome.DeviceConflict conflict, String from, Model model) {
         model.addAttribute("service", edit.editor(id));
         model.addAttribute("running", conflict.running());
-        model.addAttribute("fromDashboard", isDashboard(from));
+        LifecycleOrigin origin = new LifecycleOrigin(from);
+        model.addAttribute("from", origin.from());
+        model.addAttribute("backTo", origin.page(id.value()));
         return "service-conflict";
     }
 
     private String redirectBack(String id, String from) {
-        return isDashboard(from) ? "redirect:/" : "redirect:/services/" + id;
-    }
-
-    private boolean isDashboard(String from) {
-        return FROM_DASHBOARD.equals(from);
+        return "redirect:" + new LifecycleOrigin(from).page(id);
     }
 }
