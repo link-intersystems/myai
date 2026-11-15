@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
@@ -34,6 +35,7 @@ import com.linkintersystems.myai.port.in.user.ManageUsersPort;
 import com.linkintersystems.myai.port.in.user.RegisterUserPort;
 import com.linkintersystems.myai.port.in.user.RememberMePort;
 import com.linkintersystems.myai.port.in.user.RouterAccessPort;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -134,6 +136,11 @@ public class WebAdapterConfiguration {
     UsersController usersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
             WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles) {
         return new UsersController(users, routerAccess, rememberMe, framing, binding, containerFiles);
+    }
+
+    @Bean
+    ToolsController toolsController(BackupPort backup) {
+        return new ToolsController(backup, Clock.systemUTC());
     }
 
     @Bean

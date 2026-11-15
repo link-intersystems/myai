@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Tools')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Tools</h2>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <section class="tool" id="backup">
+        <h3>Backup</h3>
+        <form method="post" th:action="@{/tools/backup}">
+            <label><input type="checkbox" name="enabled" value="true" th:checked="${backupEnabled}">
+                Allow exporting and importing the LLM services and routing strategies</label>
+            <button type="submit">Save</button>
+        </form>
+        <th:block th:if="${backupEnabled}">
+            <form method="post" th:action="@{/tools/backup/export}">
+                <fieldset class="rows">
+                    <legend>Export</legend>
+                    <p class="muted">One JSON file with every LLM service (settings, devices, URL name, exported web interfaces) and every
+                        routing strategy, and which one is active. Not included: whether services run, update checks, users.</p>
+                    <label><input type="checkbox" name="secrets" value="true"> Include secrets</label>
+                    <span class="warning">in plain text: keep such a file safe</span>
+                    <p><button type="submit">Export</button></p>
+                </fieldset>
+            </form>
+            <form method="post" th:action="@{/tools/backup/import}" enctype="multipart/form-data">
+                <fieldset class="rows">
+                    <legend>Import</legend>
+                    <p class="muted">Services and routing strategies with an id that exists are replaced, the others added; nothing is
+                        deleted. Secrets in the file replace a service's secrets; without them, its stored secrets stay. A running service
+                        shows "restart required" until restarted.</p>
+                    <input type="file" name="file" accept="application/json,.json" required>
+                    <p><button type="submit">Import</button></p>
+                </fieldset>
+            </form>
+            <p class="saved" th:if="${restored}"
+               th:text="|Imported: ${restored.addedServices()} LLM services added, ${restored.replacedServices()} replaced; ${restored.addedStrategies()} routing strategies added, ${restored.replacedStrategies()} replaced; ${restored.secretsRestored() ? 'secrets restored' : 'no secrets in the file'}.|"></p>
+        </th:block>
+    </section>
+</main>
+</body>
+</html>

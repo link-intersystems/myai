@@ -1,0 +1,58 @@
+package com.linkintersystems.myai.adapter.json;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
+import com.linkintersystems.myai.domain.device.DeviceAssignment;
+import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
+import com.linkintersystems.myai.domain.service.WebInterfaceName;
+import com.linkintersystems.myai.domain.service.WebInterfaceSelection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class JacksonBackupCodecPortImplementorTest {
+
+    private final JacksonBackupCodecPortImplementor codec = new JacksonBackupCodecPortImplementor();
+
+    @Test
+    void readsBackWhatItWrote() {
+        LlmService strata = new LlmService(new LlmServiceId("s1"), new LlmServiceName("Strata"), new LlmServiceTypeId("strata"),
+                Map.of("context", "32768"), new DeviceAssignment(Set.of(new LlmDeviceId("0000:03:00.0"))),
+                new WebInterfaceSelection(Set.of(new WebInterfaceName("web"))), Optional.of(new LlmServiceUrlName("strata")));
+        LlmService plain = new LlmService(new LlmServiceId("s2"), new LlmServiceName("Plain"), new LlmServiceTypeId("generic"),
+                Map.of(), new DeviceAssignment(Set.of()));
+        RoutingStrategyConfig strategy = new RoutingStrategyConfig(new RoutingStrategyId("r1"), new RoutingStrategyName("Models"),
+                new RoutingStrategyTypeId("model-based"), Map.of("rules", "a=b"));
+        Backup backup = new Backup(List.of(strata, plain), Map.of(strata.id(), Map.of("token", "t")),
+                new RouterSettings(Optional.of(strategy.id()), List.of(strategy)));
+
+        String written = codec.encode(backup);
+
+        assertThat(written).contains("\"format\" : \"myai-backup\"");
+        assertThat(codec.decode(written)).isEqualTo(backup);
+    }
+
+    @Test
+    void rejectsGarbageAnotherFormatAndInvalidValues() {
+        assertThatThrownBy(() -> codec.decode("not json")).isInstanceOf(UnreadableBackupException.class);
+        assertThatThrownBy(() -> codec.decode("{\"format\":\"other\",\"version\":1}")).isInstanceOf(UnreadableBackupException.class)
+                .hasMessageContaining("myai-backup");
+        assertThatThrownBy(() -> codec.decode("{\"format\":\"myai-backup\",\"version\":1,\"services\":[{\"id\":\"Bad Id\","
+                + "\"name\":\"x\",\"type\":\"t\"}]}")).isInstanceOf(UnreadableBackupException.class);
+    }
+}

@@ -1,0 +1,36 @@
+package com.linkintersystems.myai.domain.backup;
+
+import com.linkintersystems.myai.domain.routing.RouterSettings;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.service.LlmServiceId;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+public record Backup(List<LlmService> services, Map<LlmServiceId, Map<String, String>> secrets, RouterSettings routing) {
+
+    public Backup {
+        services = List.copyOf(Objects.requireNonNull(services, "services"));
+        secrets = Map.copyOf(Objects.requireNonNull(secrets, "secrets")).entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Map.copyOf(entry.getValue())));
+        Objects.requireNonNull(routing, "routing");
+        Set<LlmServiceId> ids = services.stream().map(LlmService::id).collect(Collectors.toSet());
+        if (ids.size() != services.size()) {
+            throw new UnreadableBackupException("The backup lists an LLM service twice");
+        }
+        if (!ids.containsAll(secrets.keySet())) {
+            throw new UnreadableBackupException("The backup has secrets of an LLM service it does not list");
+        }
+    }
+
+    public boolean hasSecrets() {
+        return !secrets.isEmpty();
+    }
+
+    public List<RoutingStrategyConfig> strategies() {
+        return routing.strategies();
+    }
+}
