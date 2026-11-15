@@ -44,6 +44,10 @@ An image version whose tag moves to newer builds, such as `latest` or `main`; it
 The state of a managed LLM service for which a newer image version of the same variant exists than the one it is set to.
 _Avoid_: Outdated, update available
 
+**Update check**:
+A look at the registry of a managed LLM service's image for its image versions; the result of the last one decides whether the service is updateable.
+_Avoid_: Version check, poll
+
 **Host name**:
 The name under which the other containers on the myai server reach a managed LLM service, made from its name; renaming the service changes it after a restart.
 

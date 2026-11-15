@@ -28,6 +28,7 @@ A spec at `.scratch/llm-service-versions/spec.md`, ready to split into implement
 - [How do Docker Hub and ghcr.io expose an image's tags, publish dates and digests anonymously?](issues/01-registry-tag-apis.md): both list tags and digests through the OCI registry API (manifest HEAD, free on Hub); only Docker Hub gives per-tag push dates anonymously (`tag_last_pushed`); ghcr.io dates need a token, so the fallback is the build date or none; `RepoDigests` via the already-allowed image inspect.
 - [What does an LLM service type tell the core about its image versions?](issues/02-plugin-api-image-versions.md): optional `ImageVersioning` interface (plugin-api 1.4) with `withImage` and a default `imageTag` classification (versioned/floating/unknown); current image from `ContainerSpec`; same repository only.
 - [How should the "Browse versions" dialog look and behave?](issues/04-browse-versions-dialog-prototype.md): modal with a sortable tag/date table; a selected row opens a detail view (image, date, digest) with **Use**, which only fills the image field; Save applies it, then *restart required*; spinner while fetching, errors keep the last result.
+- [Where does the result of an update check live, and how does "updateable" change over time?](issues/03-update-check-state.md): one persisted check result per service (tags, repository, last error); Updateable computed from the saved image setting, clears on save (floating: after restart); failures and `429` keep the last result; the dialog's fetch writes the same result; off keeps results.
 
 ## Not yet specified
 
