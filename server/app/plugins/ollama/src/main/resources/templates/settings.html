@@ -1,0 +1,20 @@
+<div class="ollama-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Image <input name="image" th:value="${image}" size="40"></label></p>
+    <p><label>Context length <input name="context-length" inputmode="numeric" pattern="\d+"
+            th:value="${#ctx.getVariable('context-length')}"></label>
+        <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button></p>
+    <p><label>Parallel requests <input name="parallel" type="number" min="1" max="16" th:value="${#ctx.getVariable('parallel')}"></label></p>
+    <p><label>Models loaded at once <input name="max-loaded-models" type="number" min="1" max="8" th:value="${#ctx.getVariable('max-loaded-models')}"></label></p>
+    <p><label>Keep alive <input name="keep-alive" th:value="${#ctx.getVariable('keep-alive')}"></label> <span class="muted">-1 forever, 0 unload at once, or e.g. 30m</span></p>
+    <p><label><input type="checkbox" name="flash-attention" th:checked="${flashAttentionOn}"> Flash attention</label></p>
+    <p><label><input type="checkbox" name="quantized-variants" th:checked="${quantizedVariantsOn}"> Quantized variants</label>
+        <span class="muted">offer a quantization (q4_K_M, q4_K_S, q8_0) when creating a variant of an F16/F32 model</span></p>
+    <p><label>KV cache
+        <select name="kv-cache-type">
+            <option th:each="t : ${kvCacheTypes}" th:value="${t}" th:text="${t}" th:selected="${t == #ctx.getVariable('kv-cache-type')}"></option>
+        </select></label></p>
+    <p><label>Models host path <input name="models-path" th:value="${#ctx.getVariable('models-path')}" size="40" placeholder="empty: a Docker volume"></label></p>
+</div>

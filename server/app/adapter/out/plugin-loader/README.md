@@ -1,0 +1,3 @@
+# myai-adapter-out-plugin-loader
+
+File-system adapter for plugins: reads plugin JARs (identity from the manifest attributes in `PluginManifest`) from the bundled and the installed plugin directory, seeds the installed directory (`.initialized` marker, and a `.automatic-update` listing the bundled plugins unless one exists) and updates it from `.automatic-update` (a listed plugin is replaced when the bundled JAR has a newer version, or the same version with a different SHA-256), and loads each plugin through `ServiceLoader` in its own class loader that sees only the JDK and `com.linkintersystems.myai.plugin.api`. JDK only.

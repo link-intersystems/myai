@@ -1,0 +1,42 @@
+package com.linkintersystems.myai.plugins.routing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.RoutingTarget;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class RoutingSupportTest {
+
+    @Test
+    void readsFilledRowsAndSkipsEmptyAndDeletedOnes() {
+        FormData form = new FormData(Map.of("route-0-name", List.of(" fast "), "route-0-model", List.of("qwen3"),
+                "route-1-name", List.of("old"), "route-1-delete", List.of("on"), "route-2-name", List.of(""),
+                "route-3-name", List.of("coding")));
+
+        assertThat(new FormRows("route-", List.of("name", "model")).rows(form))
+                .containsExactly(Map.of("name", "fast", "model", "qwen3"), Map.of("name", "coding", "model", ""));
+    }
+
+    @Test
+    void writesAndReadsRouteTables() {
+        RouteTable table = new RouteTable();
+        List<Map<String, String>> routes = List.of(Map.of("name", "fast", "service", "s1"));
+
+        assertThat(table.read(table.write(routes))).isEqualTo(routes);
+        assertThat(table.read("")).isEmpty();
+    }
+
+    @Test
+    void marksRoutesToServicesThatNoLongerExistAndAddsAnEmptyRow() {
+        List<RoutingTarget> services = List.of(new RoutingTarget("s1", "Ollama", "ollama-rocm", true));
+
+        List<RouteRow> rows = new RouteRows(List.of("name", "service")).forPage(
+                List.of(Map.of("name", "a", "service", "s1"), Map.of("name", "b", "service", "gone")), services);
+
+        assertThat(rows).extracting(RouteRow::brokenService).containsExactly(false, true, false);
+        assertThat(rows.getLast().get("name")).isEmpty();
+    }
+}

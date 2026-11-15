@@ -3,24 +3,43 @@
 #
 # Any command that is not defined below is passed through to `docker compose`
 # with all its arguments, e.g.:
-#   myai up --build          myai exec ollama-gpu ollama ps
-#   myai down                myai logs -f ollama-gpu
-#   myai ps                  myai restart router
+#   myai up --build          myai logs -f myai
+#   myai down                myai restart nginx
+#   myai ps                  myai exec myai ls /plugins
 #
 # Custom commands: add a function named cmd_<name> below. For tab completion,
 # map it to the compose command it wraps in COMPLETE_AS.
 #
 # Bash completion: add `eval "$(myai completion)"` to ~/.bashrc.
 #
+# The stack is the compose file in the current directory or the nearest parent
+# directory that has one, so `myai` drives the checkout you are in.
+#
 # Environment:
-#   MYAI_COMPOSE_FILE  compose file relative to server/ (default: compose.yaml)
+#   MYAI_COMPOSE_FILE  compose file name to look for (default: compose.yaml)
 set -euo pipefail
 
-SERVER_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 COMPOSE_FILE="${MYAI_COMPOSE_FILE:-compose.yaml}"
 
+# Nearest directory, from the current one upwards, that contains the compose file.
+find_server_dir() {
+  local dir="$PWD"
+  until [[ -f "$dir/$COMPOSE_FILE" ]]; do
+    [[ "$dir" == / ]] && return 1
+    dir="${dir%/*}"
+    dir="${dir:-/}"
+  done
+  echo "$dir"
+}
+
+server_dir() {
+  find_server_dir || { echo "myai: no $COMPOSE_FILE in $PWD or its parent directories" >&2; return 1; }
+}
+
 compose() {
-  docker compose --project-directory "$SERVER_DIR" -f "$SERVER_DIR/$COMPOSE_FILE" "$@"
+  local dir
+  dir="$(server_dir)"
+  docker compose --project-directory "$dir" -f "$dir/$COMPOSE_FILE" "$@"
 }
 
 # Start services in the background; extra args go to `docker compose up`.
@@ -76,7 +95,9 @@ complete_words() {
 }
 
 compose_complete() {
-  docker __complete compose --project-directory "$SERVER_DIR" -f "$SERVER_DIR/$COMPOSE_FILE" "$@" 2>/dev/null \
+  local dir
+  dir="$(find_server_dir)" || return 0
+  docker __complete compose --project-directory "$dir" -f "$dir/$COMPOSE_FILE" "$@" 2>/dev/null \
     | grep -v -e '^:' -e '^Completion ended' | cut -f1
 }
 

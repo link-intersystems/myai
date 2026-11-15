@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Not linked from any page; delete after the "Browse versions" ticket is resolved.
+  Question: how should the "Browse versions" dialog look and behave?
+  Plan: three variants of the dialog on a copy of /services/{id} (real myai.css, stub data, no backend),
+  switchable via ?variant=A|B|C and the bottom bar (← / → keys).
+  Open it by double-click (it loads the app's myai.css from the repo).
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ollama (prototype)</title>
+    <link rel="stylesheet" href="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai.css">
+    <style>
+        .proto-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+            padding: 6px 12px; border-radius: 999px; background: #111; color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 40%); font: 13px system-ui; z-index: 10; }
+        .proto-bar button { background: #333; color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+        .proto-sim { position: fixed; top: 70px; right: 8px; width: 230px; padding: 8px; border: 2px dashed #c0c; font: 12px system-ui; background: var(--bg); z-index: 5; }
+        .proto-sim h4 { margin: 0 0 4px; color: #c0c; }
+        .proto-sim pre { max-height: 220px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+        .versions th[data-sort] { cursor: pointer; user-select: none; }
+        .versions th[data-sort]::after { content: attr(data-arrow); color: var(--muted); padding-left: 4px; }
+        .versions tr.current td:first-child::after { content: "current"; margin-left: 8px; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; }
+        .versions tr.selected { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+        .versions code { font-size: 13px; }
+        .versions-scroll { max-height: 50vh; overflow: auto; }
+        .row-pick { cursor: pointer; }
+        .dialog-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+        .dialog-foot .muted { margin-right: auto; font-size: 13px; }
+        .side { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); border-left: 1px solid var(--line); background: var(--bg); padding: 16px; overflow: auto; box-shadow: -4px 0 16px rgb(0 0 0 / 20%); z-index: 8; }
+        .side[hidden] { display: none; }
+        .detail { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 12px; font-size: 13px; }
+        .detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; }
+        .detail dd { margin: 0; word-break: break-all; }
+        .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .badge.updateable { color: var(--power); border: 1px solid var(--power); }
+        .pending-pick { border-left: 3px solid var(--power); padding-left: 8px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1><a class="brand" href="#"><img src="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai-logo.svg" alt="myai" width="36" height="36"></a></h1>
+    <nav><a href="#">Dashboard</a> · <a href="#">LLM services</a> · <a href="#">Routing</a> · <a href="#">Users</a></nav>
+    <form class="user"><a href="#">admin</a><button type="button">Log out</button></form>
+</header>
+<main>
+    <p><a href="#">LLM services</a></p>
+    <h2>Ollama <span id="updateable-badge" class="badge updateable" title="A newer image version is available">updateable</span></h2>
+    <p class="muted">Ollama</p>
+    <p class="saved" id="notice" hidden></p>
+    <section class="lifecycle">
+        <p>State: <span class="running">running</span><span class="warning" id="restart-required" hidden>, restart required</span></p>
+        <form><button type="button" id="restart">Restart</button></form>
+        <form><button type="button">Stop</button></form>
+        <a href="#">Files</a>
+    </section>
+    <form id="service-form" onsubmit="return false">
+        <fieldset class="form-grid">
+            <legend>General</legend>
+            <p><label>Name <input value="Ollama" required maxlength="64"></label></p>
+        </fieldset>
+        <fieldset class="form-grid">
+            <legend>Settings</legend>
+            <div>
+                <p><label>Image <input id="image" size="40"></label>
+                    <button type="button" id="browse">Browse versions</button></p>
+                <p id="pending" class="pending-pick" hidden></p>
+                <p><label>Models <input value="qwen3-coder:30b"></label></p>
+            </div>
+        </fieldset>
+        <button type="button" id="save">Save</button>
+    </form>
+    <section>
+        <h3>Logs</h3>
+        <pre class="logs">time=2026-11-15T09:12:01 level=INFO msg="Listening on [::]:11434"</pre>
+    </section>
+</main>
+
+<!-- Variant A / B: modal dialog. Variant C: side panel. Body filled by render(). -->
+<dialog id="dlg"><div id="dlg-body"></div></dialog>
+<aside class="side" id="side" hidden><div id="side-body"></div></aside>
+
+<div class="proto-sim">
+    <h4>Prototype controls</h4>
+    <label>Registry
+        <select id="sim-registry">
+            <option value="ok">answers after 0.6 s</option>
+            <option value="slow">slow (4 s)</option>
+            <option value="error">unreachable</option>
+            <option value="429">rate-limited (429, Retry-After 3600)</option>
+        </select></label><br>
+    <label>Current image
+        <select id="sim-image">
+            <option value="ollama/ollama:0.12.3-rocm">ollama/ollama:0.12.3-rocm (versioned)</option>
+            <option value="ollama/ollama:0.13.1-rocm">ollama/ollama:0.13.1-rocm (newest)</option>
+            <option value="ollama/ollama:rocm">ollama/ollama:rocm (floating)</option>
+            <option value="ghcr.io/example/strata:1.4.0">ghcr.io/example/strata:1.4.0 (no dates)</option>
+        </select></label><br>
+    <label><input type="checkbox" id="sim-versioning" checked> plugin implements ImageVersioning</label>
+    <pre id="sim-state"></pre>
+</div>
+
+<div class="proto-bar">
+    <button type="button" id="prev" aria-label="Previous variant">←</button>
+    <span id="variant-label"></span>
+    <button type="button" id="next" aria-label="Next variant">→</button>
+</div>
+
+<script>
+(() => {
+    const VARIANTS = { A: 'Modal, "Use" per row, fills the field', B: 'Modal, select + Apply, saves at once', C: 'Side panel, row → detail → Set version' };
+    const keys = Object.keys(VARIANTS);
+    const url = new URL(location.href);
+    let variant = keys.includes(url.searchParams.get('variant')) ? url.searchParams.get('variant') : 'A';
+
+    // ---- stub registry -------------------------------------------------------------------------------------------
+    const HUB = [
+        ['0.13.1-rocm', '2026-11-10', 'sha256:9f1c…a21'], ['0.13.1', '2026-11-10', 'sha256:44be…c09'],
+        ['0.13.0-rc1-rocm', '2026-10-30', 'sha256:0a7d…913'], ['0.13.0-rocm', '2026-11-02', 'sha256:77e0…5b2'],
+        ['0.13.0', '2026-11-02', 'sha256:d3aa…7f1'], ['0.12.6-rocm', '2026-10-14', 'sha256:5c41…e88'],
+        ['0.12.6', '2026-10-14', 'sha256:81f2…3d0'], ['0.12.3-rocm', '2026-09-22', 'sha256:ab12…ff4'],
+        ['0.12.3', '2026-09-22', 'sha256:19cd…0e7'], ['0.11.10-rocm', '2026-08-28', 'sha256:e5e5…118'],
+        ['rocm', '2026-11-10', 'sha256:9f1c…a21'], ['latest', '2026-11-10', 'sha256:44be…c09'],
+        ['nightly-build', '2026-11-14', 'sha256:fe01…aa3'],
+    ];
+    const GHCR = [['1.5.0', null, 'sha256:aa01…'], ['1.4.2', null, 'sha256:bb02…'], ['1.4.0', null, 'sha256:cc03…'], ['main', null, 'sha256:dd04…'], ['1.5.0-cuda', null, 'sha256:ee05…']];
+    const RUNNING_DIGEST = { rocm: 'sha256:31aa…077' }; // the running "rocm" image is older than the registry's
+
+    // default ImageVersioning.imageTag: leading dotted numbers = version, rest after "-" = variant, latest/main floating
+    function classify(tag) {
+        if (!sim.versioning) return null;
+        if (tag === 'latest' || tag === 'main') return { floating: true };
+        const m = /^(\d+(?:\.\d+)*)(?:-(.+))?$/.exec(tag);
+        if (m) return { version: m[1].split('.').map(Number), variant: m[2] ?? '' };
+        if (/^[a-z]+$/.test(tag) && tag !== 'nightly') return { floating: true }; // stand-in: plugin knows "rocm" floats
+        return null;
+    }
+    const cmp = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d; } return 0; };
+
+    // ---- state ---------------------------------------------------------------------------------------------------
+    const sim = { registry: 'ok', versioning: true };
+    const state = { savedImage: 'ollama/ollama:0.12.3-rocm', fieldImage: 'ollama/ollama:0.12.3-rocm', restartRequired: false,
+        fetch: 'idle', fetchedAt: null, tags: [], showAll: false, sort: { key: 'version', dir: -1 }, selected: null, notice: null };
+    const repo = img => img.slice(0, img.lastIndexOf(':'));
+    const tagOf = img => img.slice(img.lastIndexOf(':') + 1);
+
+    function fetchTags() {
+        state.fetch = 'loading'; state.selected = null; render();
+        const delay = sim.registry === 'slow' ? 4000 : 600;
+        const reg = sim.registry;
+        setTimeout(() => {
+            if (reg === 'error') { state.fetch = 'error'; }
+            else if (reg === '429') { state.fetch = 'rate-limited'; }
+            else {
+                state.fetch = 'ok'; state.fetchedAt = new Date().toLocaleTimeString();
+                state.tags = (repo(state.savedImage).startsWith('ghcr.io') ? GHCR : HUB).map(([tag, date, digest]) => ({ tag, date, digest, cls: classify(tag) }));
+            }
+            render();
+        }, delay);
+    }
+
+    function currentCls() { return classify(tagOf(state.savedImage)); }
+    function visibleTags() {
+        const cur = currentCls();
+        let rows = state.tags;
+        if (!state.showAll && cur) {
+            rows = cur.floating ? rows.filter(r => r.cls) : rows.filter(r => r.cls && !r.cls.floating && r.cls.variant === cur.variant || r.tag === tagOf(state.savedImage));
+        }
+        const { key, dir } = state.sort;
+        return [...rows].sort((a, b) => {
+            if (key === 'date') return dir * ((a.date ?? '').localeCompare(b.date ?? ''));
+            if (key === 'tag') return dir * a.tag.localeCompare(b.tag);
+            const av = a.cls?.version, bv = b.cls?.version;            // plugin order: versioned first, then floating, then unknown
+            if (av && bv) return dir * cmp(av, bv);
+            return (bv ? 1 : 0) - (av ? 1 : 0) || (b.cls ? 1 : 0) - (a.cls ? 1 : 0) || a.tag.localeCompare(b.tag);
+        });
+    }
+    function updateable() {
+        const cur = currentCls();
+        if (!cur || state.fetch !== 'ok' && !state.tags.length) return tagOf(state.savedImage) === '0.12.3-rocm' && sim.versioning; // pretend the scheduled check found one
+        if (cur.floating) return RUNNING_DIGEST[tagOf(state.savedImage)] !== undefined;
+        return state.tags.some(r => r.cls && !r.cls.floating && r.cls.variant === cur.variant && cmp(r.cls.version, cur.version) > 0);
+    }
+
+    // ---- shared table --------------------------------------------------------------------------------------------
+    function table(rowAction) {
+        const arrow = k => state.sort.key === k ? (state.sort.dir < 0 ? '▾' : '▴') : '';
+        const rows = visibleTags().map(r => {
+            const isCur = r.tag === tagOf(state.savedImage);
+            const sel = state.selected === r.tag;
+            const kind = !r.cls ? '<span class="muted">unknown</span>' : r.cls.floating ? '<span class="muted">floating</span>' : '';
+            return `<tr class="${isCur ? 'current' : ''} ${sel ? 'selected' : ''} ${rowAction === 'row' ? 'row-pick' : ''}" data-tag="${r.tag}">
+                ${rowAction === 'radio' ? `<td><input type="radio" name="pick" value="${r.tag}" ${sel ? 'checked' : ''} ${isCur ? 'disabled' : ''}></td>` : ''}
+                <td><code>${r.tag}</code> ${kind}</td>
+                <td>${r.date ?? '<span class="muted" title="ghcr.io does not publish dates anonymously">—</span>'}</td>
+                ${rowAction === 'use' ? `<td>${isCur ? '' : `<button type="button" data-use="${r.tag}">Use</button>`}</td>` : ''}
+            </tr>`;
+        }).join('');
+        return `<div class="versions-scroll"><table class="versions"><thead><tr>
+            ${rowAction === 'radio' ? '<th></th>' : ''}
+            <th data-sort="tag" data-arrow="${arrow('tag')}">Tag</th>
+            <th data-sort="date" data-arrow="${arrow('date')}">Published</th>
+            ${rowAction === 'use' ? '<th></th>' : ''}
+        </tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">No tags of this variant. Switch on "show all tags".</td></tr>'}</tbody></table></div>`;
+    }
+    function header() {
+        const cur = currentCls();
+        const filter = cur
+            ? `<label><input type="checkbox" id="show-all" ${state.showAll ? 'checked' : ''}> show all tags</label>`
+            : `<span class="muted">This service type cannot tell variants apart, so all tags are shown and it is never marked updateable.</span>`;
+        return `<p class="muted" style="margin:0 0 8px"><code>${repo(state.savedImage)}</code>${cur && !cur.floating ? ` · variant <code>${cur.variant || '(none)'}</code>` : ''}${cur?.floating ? ' · floating tag, pick a version to pin it' : ''}</p>
+            <p style="margin:0 0 8px; display:flex; gap:12px; align-items:center">${filter}
+            <span class="muted" style="margin-left:auto; font-size:12px"><button type="button" id="sort-version" ${state.sort.key === 'version' ? 'disabled' : ''}>Newest first</button> ${state.fetchedAt ? `fetched ${state.fetchedAt}` : ''} <button type="button" id="refresh" ${state.fetch === 'loading' ? 'disabled' : ''}>Refresh</button></span></p>`;
+    }
+    function status() {
+        if (state.fetch === 'loading') return `<p><span class="spinner"></span> Fetching tags from ${repo(state.savedImage).startsWith('ghcr.io') ? 'ghcr.io' : 'Docker Hub'}…</p>${state.tags.length ? '<p class="muted">Showing the last result meanwhile:</p>' : ''}`;
+        if (state.fetch === 'error') return `<p class="error">The registry could not be reached. ${state.tags.length ? 'Showing the tags from the last check.' : ''}</p>`;
+        if (state.fetch === 'rate-limited') return `<p class="error">Docker Hub is rate-limiting anonymous requests; try again in about an hour. ${state.tags.length ? 'Showing the tags from the last check.' : ''}</p>`;
+        return '';
+    }
+    const showTable = () => state.fetch === 'ok' || state.tags.length;
+
+    // ---- variants ------------------------------------------------------------------------------------------------
+    const variants = {
+        A: () => `<h3>Image versions</h3>${header()}${status()}${showTable() ? table('use') : ''}
+            <div class="dialog-foot"><span class="muted">"Use" puts the tag into the Image field; Save applies it.</span><button type="button" data-close>Close</button></div>`,
+        B: () => `<h3>Image versions</h3>${header()}${status()}${showTable() ? table('radio') : ''}
+            <div class="dialog-foot"><span class="muted">${state.selected ? `Apply saves <code>${state.selected}</code>; the service then needs a restart.` : 'Select a version.'}</span>
+            <button type="button" data-close>Cancel</button><button type="button" id="apply" ${state.selected ? '' : 'disabled'}>Apply</button></div>`,
+        C: () => {
+            const r = state.tags.find(t => t.tag === state.selected);
+            const detail = r ? `<div class="detail"><dl>
+                    <dt>Image</dt><dd><code>${repo(state.savedImage)}:${r.tag}</code></dd>
+                    <dt>Published</dt><dd>${r.date ?? '—'}</dd><dt>Digest</dt><dd><code>${r.digest}</code></dd>
+                    <dt>Now</dt><dd><code>${tagOf(state.savedImage)}</code></dd></dl>
+                    <button type="button" id="set-version">Set version</button> <span class="muted">saves the setting, restart afterwards</span></div>` : '';
+            return `<p style="display:flex"><strong style="flex:1">Image versions</strong><button type="button" data-close aria-label="Close">✕</button></p>${header()}${status()}${showTable() ? table('row') : ''}${detail}`;
+        },
+    };
+
+    // ---- page ----------------------------------------------------------------------------------------------------
+    const $ = id => document.getElementById(id);
+    function container() { return variant === 'C' ? $('side-body') : $('dlg-body'); }
+    function isOpen() { return variant === 'C' ? !$('side').hidden : $('dlg').open; }
+    function open() { variant === 'C' ? ($('side').hidden = false) : $('dlg').showModal(); fetchTags(); }
+    function close() { $('side').hidden = true; if ($('dlg').open) $('dlg').close(); state.selected = null; render(); }
+
+    function save(image, how) {
+        state.savedImage = image; state.fieldImage = image; state.restartRequired = true;
+        state.notice = `Saved. Image is now ${tagOf(image)}${how ? ` (${how})` : ''}; restart the service to run it.`;
+        state.tags = state.tags.map(t => t); // keep last result
+    }
+
+    function render() {
+        $('image').value = state.fieldImage;
+        const dirty = state.fieldImage !== state.savedImage;
+        $('pending').hidden = !dirty;
+        $('pending').innerHTML = dirty ? `Unsaved: image <code>${tagOf(state.savedImage)}</code> → <code>${tagOf(state.fieldImage)}</code>. Save to apply; the service then needs a restart.` : '';
+        $('restart-required').hidden = !state.restartRequired;
+        $('updateable-badge').hidden = !updateable();
+        $('notice').hidden = !state.notice; $('notice').textContent = state.notice ?? '';
+        if (isOpen()) container().innerHTML = variants[variant]();
+        $('variant-label').textContent = `${variant} (${VARIANTS[variant]})`;
+        $('sim-state').textContent = JSON.stringify({ variant, savedImage: state.savedImage, fieldImage: state.fieldImage, restartRequired: state.restartRequired,
+            updateable: updateable(), fetch: state.fetch, showAll: state.showAll, sort: state.sort, selected: state.selected, tagsKnown: state.tags.length }, null, 1);
+    }
+
+    // ---- events --------------------------------------------------------------------------------------------------
+    $('browse').onclick = open;
+    $('save').onclick = () => { if (state.fieldImage !== state.savedImage) save(state.fieldImage); else state.notice = 'Saved.'; render(); };
+    $('restart').onclick = () => { state.restartRequired = false; state.notice = 'Restarted.'; render(); };
+    $('image').oninput = e => { state.fieldImage = e.target.value; render(); };
+    $('dlg').addEventListener('close', () => { state.selected = null; render(); });
+    document.addEventListener('click', e => {
+        const t = e.target;
+        if (t.closest('[data-close]')) return close();
+        const th = t.closest('th[data-sort]');
+        if (th) { const k = th.dataset.sort; state.sort = { key: k, dir: state.sort.key === k ? -state.sort.dir : -1 }; return render(); }
+        if (t.id === 'refresh') return fetchTags();
+        if (t.id === 'sort-version') { state.sort = { key: 'version', dir: -1 }; return render(); }
+        if (t.id === 'show-all') { state.showAll = t.checked; return render(); }
+        if (t.dataset.use) { state.fieldImage = `${repo(state.savedImage)}:${t.dataset.use}`; close(); $('image').focus(); return; }
+        if (t.name === 'pick') { state.selected = t.value; return render(); }
+        if (t.id === 'apply') { save(`${repo(state.savedImage)}:${state.selected}`); return close(); }
+        if (t.id === 'set-version') { save(`${repo(state.savedImage)}:${state.selected}`); return close(); }
+        const row = t.closest('tr.row-pick');
+        if (row && !row.classList.contains('current')) { state.selected = row.dataset.tag; return render(); }
+    });
+    $('sim-registry').onchange = e => { sim.registry = e.target.value; };
+    $('sim-image').onchange = e => { state.savedImage = state.fieldImage = e.target.value; state.tags = []; state.fetchedAt = null; state.notice = null; state.restartRequired = false; render(); };
+    $('sim-versioning').onchange = e => { sim.versioning = e.target.checked; state.tags = state.tags.map(r => ({ ...r, cls: classify(r.tag) })); render(); };
+
+    function go(step) {
+        variant = keys[(keys.indexOf(variant) + step + keys.length) % keys.length];
+        url.searchParams.set('variant', variant); history.replaceState(null, '', url);
+        const wasOpen = isOpen() || $('side').hidden === false || $('dlg').open;
+        $('side').hidden = true; if ($('dlg').open) $('dlg').close();
+        if (wasOpen) { variant === 'C' ? ($('side').hidden = false) : $('dlg').showModal(); }
+        render();
+    }
+    $('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+    document.addEventListener('keydown', e => {
+        if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+        if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1);
+    });
+    render();
+})();
+</script>
+</body>
+</html>

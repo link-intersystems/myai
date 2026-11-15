@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: myai
+  threads:
+    virtual:
+      enabled: true
+server:
+  servlet:
+    session:
+      timeout: 12h
+      cookie:
+        http-only: true
+        same-site: lax
+        name: MYAI_SESSION

@@ -1,0 +1,8 @@
+<div class="openai-settings">
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p><label>URL <input name="url" th:value="${url}" size="50" placeholder="https://host/path"></label>
+        <span class="muted">Requests go to this URL plus /v1/…</span></p>
+    <p><label>Token <input name="token" type="password" autocomplete="new-password"
+                           th:placeholder="${tokenSet} ? 'set, leave empty to keep it' : 'none'"></label>
+        <label th:if="${tokenSet}"><input type="checkbox" name="remove-token"> remove</label></p>
+</div>

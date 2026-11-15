@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Device conflict')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Device conflict</h2>
+    <p>
+        <strong th:text="${service.name().value()}">service</strong> shares LLM devices with running LLM services:
+    </p>
+    <ul>
+        <li th:each="r : ${running}">
+            <a th:href="@{/services/{id}(id=${r.id().value()})}" th:text="${r.name().value()}">name</a>
+            <span class="muted" th:text="|(${#strings.listJoin(r.sharedDevices().![label() + ': ' + name()], ', ')})|">devices</span>
+        </li>
+    </ul>
+    <form method="post" th:action="@{/services/{id}/start(id=${service.id().value()})}">
+        <input type="hidden" name="from" th:value="${from}" th:unless="${from.isEmpty()}">
+        <button type="submit" name="resolution" value="STOP_CONFLICTING">Stop them and start</button>
+        <button type="submit" name="resolution" value="START_ANYWAY">Start anyway</button>
+        <a th:href="@{${backTo}}">Cancel</a>
+    </form>
+</main>
+</body>
+</html>

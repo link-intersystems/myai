@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('LLM services')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>LLM services</h2>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <table class="trailing-actions" th:unless="${services.isEmpty()}">
+        <thead><tr><th>Name</th><th>Type</th><th>State</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${services}">
+            <td>
+                <a th:unless="${s.isUnknownType()}" th:href="@{/services/{id}(id=${s.id().value()})}" th:text="${s.name().value()}">name</a>
+                <span th:if="${s.isUnknownType()}" th:text="${s.name().value()}">name</span>
+                <span class="warning" th:if="${s.missingDevices()}">missing device</span>
+            </td>
+            <td>
+                <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
+                <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
+            </td>
+            <td><span th:replace="~{service-state :: badge(${s.status()})}"></span>
+                <span th:replace="~{service-state :: updateable(${s.status()})}"></span>
+                <span class="warning" th:if="${s.status().restartRequired()}">restart required</span></td>
+            <td class="actions">
+                <form method="post" th:if="${s.status().isManaged() and !s.status().isRunning() and !s.isUnknownType()}" th:action="@{/services/{id}/start(id=${s.id().value()})}">
+                    <input type="hidden" name="from" value="services"><button type="submit">Start</button>
+                </form>
+                <form method="post" th:if="${s.status().isRunning()}" th:action="@{/services/{id}/stop(id=${s.id().value()})}">
+                    <input type="hidden" name="from" value="services"><button type="submit">Stop</button>
+                </form>
+                <form method="post" th:action="@{/services/{id}/delete(id=${s.id().value()})}"
+                      th:data-confirm="|Do you really want to remove the LLM service ${s.name().value()}?|">
+                    <button type="submit">Remove</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="muted" th:if="${services.isEmpty()}">No LLM services yet.</p>
+
+    <form method="post" th:action="@{/image-updates}" th:if="${currentUser != null and currentUser.admin()}">
+        <fieldset>
+            <legend>Image versions</legend>
+            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${imageUpdates.enabled()}"> Check the registries for newer image versions</label>
+                <span class="muted">anonymously, or with the <a th:href="@{/secrets}">registry credentials</a>; marks LLM services that can be updated</span></p>
+            <p><label>Check every <input name="intervalHours" type="number" min="1" max="168" required th:value="${imageUpdates.intervalHours()}"></label>
+                <span class="muted">hours</span></p>
+            <p><button type="submit">Save</button></p>
+            <ul th:unless="${imageUpdateProblems.isEmpty()}">
+                <li class="warning" th:each="p : ${imageUpdateProblems}">
+                    <span th:text="|${p.name().value()}: ${p.reason()}|">problem</span>
+                    <span class="muted" th:text="|at ${p.at()}|">at</span>
+                    <span class="muted" th:if="${p.retryAt().isPresent()}" th:text="|, next try after ${p.retryAt().get()}|">retry</span>
+                    <a th:if="${p.credentialRejected()}" th:href="@{/secrets}">Check the registry credentials</a>
+                </li>
+            </ul>
+        </fieldset>
+    </form>
+
+    <h3>Add an LLM service</h3>
+    <p class="muted" th:if="${types.isEmpty()}">No plugin provides an LLM service type.</p>
+    <form method="post" th:action="@{/services}" th:unless="${types.isEmpty()}">
+        <label>Type
+            <select name="type">
+                <option th:each="t : ${types}" th:value="${t.id().value()}" th:text="${t.displayName()}">type</option>
+            </select>
+        </label>
+        <label>Name <input name="name" required maxlength="64"></label>
+        <button type="submit">Add</button>
+    </form>
+    <script>
+        (() => {
+            const form = document.querySelector('form select[name="type"]')?.form;
+            if (!form) {
+                return;
+            }
+            const type = form.elements.namedItem('type');
+            const name = form.elements.namedItem('name');
+            let suggested = '';
+            const suggest = () => {
+                if (name.value === '' || name.value === suggested) {
+                    suggested = type.selectedOptions[0].text;
+                    name.value = suggested;
+                }
+            };
+            type.addEventListener('change', suggest);
+            suggest();
+        })();
+    </script>
+</main>
+</body>
+</html>

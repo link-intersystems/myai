@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Routing')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Routing</h2>
+    <p class="muted">Clients use <code>/router</code> as their
+        Anthropic or OpenAI base URL. At most one routing strategy is active; it decides where each request goes.</p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p class="warning" th:each="s : ${routing.strategies()}" th:if="${s.active() and s.isUnknownType()}"
+       th:text="|The active routing strategy ${s.name().value()} has no plugin: every request is rejected until you activate another one.|"></p>
+    <table th:unless="${routing.strategies().isEmpty()}">
+        <thead><tr><th>Name</th><th>Type</th><th></th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="s : ${routing.strategies()}">
+            <td>
+                <a th:unless="${s.isUnknownType()}" th:href="@{/routing/{id}(id=${s.id().value()})}" th:text="${s.name().value()}">name</a>
+                <span th:if="${s.isUnknownType()}" th:text="${s.name().value()}">name</span>
+            </td>
+            <td>
+                <span th:unless="${s.isUnknownType()}" th:text="${s.typeDisplayName().get()}">type</span>
+                <span class="warning" th:if="${s.isUnknownType()}" th:text="|unknown type ${s.type().value()} (no plugin)|">unknown</span>
+            </td>
+            <td>
+                <form method="post" th:if="${s.active()}" th:action="@{/routing/deactivate}">
+                    <strong>active</strong> <button type="submit">Deactivate</button>
+                </form>
+                <form method="post" th:unless="${s.active() or s.isUnknownType()}"
+                      th:action="@{/routing/{id}/activate(id=${s.id().value()})}">
+                    <button type="submit">Activate</button>
+                </form>
+            </td>
+            <td>
+                <form method="post" th:action="@{/routing/{id}/delete(id=${s.id().value()})}"
+                      th:data-confirm="|Do you really want to remove the routing strategy ${s.name().value()}?|">
+                    <button type="submit">Remove</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="muted" th:if="${routing.strategies().isEmpty()}">No routing strategies yet.</p>
+    <p class="warning" th:if="${routing.noneActive()}">No routing strategy is active: every request is rejected.</p>
+
+    <h3>Add a routing strategy</h3>
+    <p class="warning" th:if="${routing.types().isEmpty()}">No plugin provides a routing strategy type.</p>
+    <form method="post" th:action="@{/routing}" th:unless="${routing.types().isEmpty()}">
+        <label>Type
+            <select name="type">
+                <option th:each="t : ${routing.types()}" th:value="${t.id().value()}" th:text="${t.displayName()}">type</option>
+            </select>
+        </label>
+        <label>Name <input name="name" required maxlength="64"></label>
+        <button type="submit">Add</button>
+    </form>
+    <script>
+        (() => {
+            const form = document.querySelector('form select[name="type"]')?.form;
+            if (!form) {
+                return;
+            }
+            const type = form.elements.namedItem('type');
+            const name = form.elements.namedItem('name');
+            let suggested = '';
+            const suggest = () => {
+                if (name.value === '' || name.value === suggested) {
+                    suggested = type.selectedOptions[0].text;
+                    name.value = suggested;
+                }
+            };
+            type.addEventListener('change', suggest);
+            suggest();
+        })();
+    </script>
+</main>
+</body>
+</html>

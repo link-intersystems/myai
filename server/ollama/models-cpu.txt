@@ -1,3 +1,0 @@
-# Registry model: one name per line.
-# Custom model: TARGET BASE CONTEXT_SIZE
-tev1:4b

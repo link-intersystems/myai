@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${service.name().value()})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <p><a th:href="@{/services}">LLM services</a></p>
+    <h2><span th:text="${service.name().value()}">name</span> <span th:replace="~{service-state :: updateable(${service.status()})}"></span></h2>
+    <p class="muted" th:text="${service.typeDisplayName()}">type</p>
+    <p class="saved" th:if="${param.saved}">Saved.</p>
+    <p class="saved" th:if="${notice}" th:text="${notice}"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <section th:if="${service.status().isManaged()}" class="lifecycle">
+        <p>State: <span th:replace="~{service-state :: state(${service.status()})}"></span></p>
+        <form method="post" th:unless="${service.status().isRunning()}" th:action="@{/services/{id}/start(id=${service.id().value()})}">
+            <button type="submit">Start</button>
+        </form>
+        <form method="post" th:if="${service.status().isRunning()}" th:action="@{/services/{id}/restart(id=${service.id().value()})}">
+            <button type="submit">Restart</button>
+        </form>
+        <form method="post" th:if="${service.status().isRunning()}" th:action="@{/services/{id}/stop(id=${service.id().value()})}">
+            <button type="submit">Stop</button>
+        </form>
+        <a th:if="${containerFilesEnabled and currentUser != null and currentUser.admin()}" th:href="@{/services/{id}/files(id=${service.id().value()})}">Files</a>
+        <th:block th:if="${service.status().isRunning()}"><a th:each="w : ${service.webInterfaces()}" th:if="${w.exported()}"
+           th:href="@{/services/{id}/{name}/(id=${service.urlSegment()},name=${w.name()})} + ${webInterfaceQuery}" target="_blank" rel="noopener"
+           th:text="${w.title()}">Web UI</a></th:block>
+    </section>
+    <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
+    <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
+        <fieldset class="form-grid">
+            <legend>General</legend>
+            <p><label>Name <input th:name="${nameField}" th:value="${service.name().value()}" required maxlength="64"></label></p>
+            <p><label>URL name <input th:name="${urlNameField}" th:value="${service.urlName().isPresent() ? service.urlName().get().value() : ''}"
+                    th:placeholder="${service.id().value()}" maxlength="64" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+                <span class="muted" th:text="|/services/${service.urlSegment()}/…, for the web interfaces and routing; services with the same URL name run one at a time|">path</span></p>
+        </fieldset>
+        <fieldset th:if="${service.status().isManaged() and service.needsLlmDevices()}">
+            <legend>LLM devices</legend>
+            <div th:each="d : ${service.devices()}">
+                <label>
+                    <input type="checkbox" th:name="${devicesField}" th:value="${d.id().value()}" th:checked="${d.assigned()}">
+                    <span th:unless="${d.missing()}" th:text="|${d.label()}: ${d.name()}|" th:title="|PCI address ${d.id().value()}|">GPU 0: name</span>
+                    <span th:if="${d.missing()}" th:text="${d.id().value()}">id</span>
+                    <span class="warning" th:if="${d.missing()}">missing</span>
+                </label>
+            </div>
+        </fieldset>
+        <fieldset th:unless="${service.webInterfaces().isEmpty()}">
+            <legend>Web interfaces</legend>
+            <input type="hidden" th:name="${webInterfacesShownField}" value="true">
+            <div th:each="w : ${service.webInterfaces()}">
+                <label>
+                    <input type="checkbox" th:name="${webInterfacesField}" th:value="${w.name()}" th:checked="${w.exported()}">
+                    <span th:text="${w.title()}">Web UI</span>
+                    <span class="muted" th:text="|/services/${service.urlSegment()}/${w.name()}/|">path</span>
+                </label>
+            </div>
+        </fieldset>
+        <fieldset class="form-grid">
+            <legend>Settings</legend>
+            <div th:utext="${service.settingsHtml()}"></div>
+            <p th:if="${service.imageVersions()}" id="browse-versions-row">
+                <button type="button" id="browse-versions" th:data-source="@{/services/{id}/image-versions(id=${service.id().value()})}"
+                        th:data-digest="@{/services/{id}/image-versions/digest(id=${service.id().value()})}"
+                        th:data-image-field="${service.imageField().orElse('')}">Browse versions</button>
+                <input type="hidden" id="picked-image" th:name="${pickedImageField}" value="">
+            </p>
+            <p class="pending-pick" id="picked-note" th:if="${service.imageVersions()}" hidden></p>
+        </fieldset>
+        <button type="submit">Save</button>
+    </form>
+    <script>
+        document.addEventListener('click', event => {
+            const generate = event.target.closest('button[data-generate-secret]');
+            if (!generate) {
+                return;
+            }
+            const field = generate.form.elements.namedItem(generate.dataset.generateSecret);
+            const bytes = crypto.getRandomValues(new Uint8Array(24));
+            field.value = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            field.type = 'text';
+        });
+    </script>
+    <dialog id="image-versions" class="image-versions" th:if="${service.imageVersions()}" aria-labelledby="image-versions-title">
+        <h3 id="image-versions-title">Image versions</h3>
+        <p class="muted" data-role="summary"></p>
+        <p class="versions-toolbar">
+            <label data-role="show-all-label"><input type="checkbox" data-role="show-all"> show all tags</label>
+            <span class="muted" data-role="no-variants" hidden>This LLM service type cannot tell variants apart, so all tags are shown and it is never marked updateable.</span>
+            <span class="muted versions-fetched" data-role="fetched"></span>
+            <button type="button" data-role="newest-first">Newest first</button>
+            <button type="button" data-role="refresh">Refresh</button>
+        </p>
+        <p data-role="loading" hidden><span class="spinner"></span> Fetching tags…</p>
+        <p class="error" data-role="error" hidden></p>
+        <div class="versions-scroll">
+            <table class="versions">
+                <thead><tr><th data-sort="tag">Tag</th><th data-sort="published">Published</th></tr></thead>
+                <tbody data-role="rows"></tbody>
+            </table>
+        </div>
+        <div class="version-detail" data-role="detail" hidden>
+            <dl>
+                <dt>Image</dt><dd><code data-role="detail-image"></code></dd>
+                <dt>Published</dt><dd data-role="detail-published"></dd>
+                <dt>Digest</dt><dd><code data-role="detail-digest"></code></dd>
+                <dt>Now</dt><dd><code data-role="detail-current"></code></dd>
+            </dl>
+            <button type="button" data-role="use">Use</button>
+        </div>
+        <p class="dialog-foot"><button type="button" data-role="close">Close</button></p>
+    </dialog>
+    <script th:if="${service.imageVersions()}" th:src="@{/myai-assets/image-versions.js}" defer></script>
+    <section th:if="${service.status().isManaged()}">
+        <h3>Logs</h3>
+        <pre class="logs" id="logs" th:data-source="@{/services/{id}/logs(id=${service.id().value()})}"></pre>
+        <script>
+            (() => {
+                const logs = document.getElementById('logs');
+                const source = new EventSource(logs.dataset.source);
+                source.onmessage = event => {
+                    const atBottom = logs.scrollTop + logs.clientHeight >= logs.scrollHeight - 4;
+                    logs.append(event.data + '\n');
+                    if (atBottom) logs.scrollTop = logs.scrollHeight;
+                };
+                source.onerror = () => source.close();
+            })();
+        </script>
+    </section>
+</main>
+</body>
+</html>

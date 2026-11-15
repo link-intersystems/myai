@@ -1,0 +1,26 @@
+<div class="generic-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Image <input name="image" th:value="${image}" size="50" required placeholder="e.g. vllm/vllm-openai:v0.11.0"></label></p>
+    <p><label>Entrypoint <textarea name="entrypoint" rows="2" cols="50" th:text="${entrypoint}"></textarea></label>
+        <span class="muted">one argument per line; empty: the image's</span></p>
+    <p><label>Command <textarea name="command" rows="3" cols="50" th:text="${command}"></textarea></label>
+        <span class="muted">one argument per line; empty: the image's</span></p>
+    <p><label>Environment <textarea name="environment" rows="4" cols="50" th:text="${environment}"></textarea></label>
+        <span class="muted">NAME=value per line</span></p>
+    <p><label>Secret environment <textarea name="secret-environment" rows="3" cols="50" th:text="${secretEnvironment}"></textarea></label>
+        <span class="muted">NAME=value sets a value, NAME alone keeps the stored one, a removed line deletes it; values are never shown</span></p>
+    <p><label>Volumes <textarea name="volumes" rows="2" cols="50" th:text="${volumes}"></textarea></label>
+        <span class="muted">name:/path in the container per line, :ro for read only; kept when the container is recreated</span></p>
+    <p><label>Port <input name="port" th:value="${port}" size="6" required></label>
+        <span class="muted">the LLM API's port; myai treats the service as running once it answers</span></p>
+    <fieldset class="rows">
+        <legend>LLM API</legend>
+        <label><input type="checkbox" name="apis" value="openai" th:checked="${openAi}"> OpenAI-compatible</label>
+        <label><input type="checkbox" name="apis" value="anthropic" th:checked="${anthropic}"> Anthropic-compatible</label>
+        <span class="muted">none: the router does not use it; models are listed from /v1/models</span>
+    </fieldset>
+    <p><label>Web interfaces <textarea name="web-interfaces" rows="3" cols="50" th:text="${webInterfaces}"></textarea></label>
+        <span class="muted">name | Title | /path | port per line (port optional: the port above); exported unless the export was chosen under "Web interfaces": then check new ones there after saving</span></p>
+</div>

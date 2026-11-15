@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(|${serviceName} ${webInterfaceTitle}|)}"></head>
+<body class="web-interface">
+<header th:replace="~{layout :: header}"></header>
+<div class="web-interface-bar">
+    <a th:href="@{/services/{id}(id=${serviceId})}" th:text="${serviceName}">service</a>
+    <span class="muted" th:text="${webInterfaceTitle}">Web UI</span>
+    <a th:href="${frameSource}" target="_blank" rel="noopener">open without the top bar ↗</a>
+</div>
+<iframe th:src="${frameSource}" th:title="|${serviceName} ${webInterfaceTitle}|"></iframe>
+</body>
+</html>

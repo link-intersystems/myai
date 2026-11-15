@@ -1,0 +1,7 @@
+# myai-plugins-searxng-mcp
+
+Bundled plugin `searxng-mcp` with the managed LLM service type `searxng-mcp` ("SearXNG MCP"): the web-search MCP server from `server/mcp` (tool `search_web`) as a myai service. It serves no models and needs no LLM devices.
+
+- Image: bundled. The build `imageBuildContext` tars `server/mcp` (the `Dockerfile` and the Python sources) into the JAR as `image/searxng-mcp.tar`; the image is `myai-searxng-mcp:<first 12 hex of the tar's SHA-256>`, so a plugin with a changed `server/mcp` brings a new tag. When Docker has no image of that tag, myai builds it from the tar (network for `python:3.12-slim` and pip needed once). The app's Docker build gets `server/mcp` as the additional build context `mcp` (`server/compose.yaml`), copied to `/mcp`, which is `../mcp` from the Gradle root as in the source tree.
+- Settings: the image (empty, the default: the bundled image; otherwise a Docker image name, run as is, pulled if missing) and the SearXNG address (default `http://searxng:8080`, a SearXNG service named "SearXNG").
+- Web interface `mcp` ("MCP", exported by default): the MCP endpoint (streamable HTTP) at `/services/<id>/mcp/`. MCP clients authenticate with a myai user's API token (`Authorization: Bearer …` or `x-api-key`), which myai checks and does not forward. The container runs the endpoint at `/` (`MCP_HTTP_PATH`) without its own host check (`MCP_DNS_REBINDING_PROTECTION=false`), since myai forwards with the container's host name.

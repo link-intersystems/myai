@@ -1,0 +1,8 @@
+<div class="searxng-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Image <input name="image" th:value="${image}" size="50"></label></p>
+    <p><label>Settings host path <input name="config-path" th:value="${configPath}" size="40" placeholder="empty: myai's settings"></label>
+        <span class="muted">a directory with your own settings.yml, mounted at /etc/searxng</span></p>
+</div>

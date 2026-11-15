@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>myai</title>
+    <base th:href="@{/services/}">
+    <link rel="stylesheet" th:href="@{/myai-assets/myai.css}">
+    <script th:src="@{/myai-assets/suggestions.js}" defer></script>
+    <script th:src="@{/myai-assets/login-timer.js}" defer></script>
+    <script th:src="@{/myai-assets/live-cards.js}" defer></script>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main id="dashboard" th:data-refresh="@{/dashboard/cards}">
+    <div th:fragment="cards" class="dashboard-cards">
+        <h2>LLM services</h2>
+        <p class="muted" th:if="${services.isEmpty()}">No LLM services yet: add one on the <a th:href="@{/services}">LLM services</a> page.</p>
+        <div class="cards services">
+            <section class="card service" th:each="c : ${services}" th:with="sid=${c.service().id().value()}">
+                <div class="service-head">
+                    <h3 class="title" th:title="${c.service().name().value()}"><a th:href="@{/services/{id}(id=${sid})}" th:text="${c.service().name().value()}">service</a>
+                        <span class="muted">– <span th:text="${c.service().typeDisplayName().orElse('unknown type')}">type</span></span>
+                        <span th:replace="~{service-state :: badge(${c.service().status()})}"></span>
+                        <span th:replace="~{service-state :: updateable(${c.service().status()})}"></span>
+                        <span class="warning" th:if="${c.service().status().restartRequired()}">restart required</span></h3>
+                    <form method="post" class="service-action" th:if="${c.service().status().isManaged() and !c.service().status().isRunning()}" th:action="|${sid}/start|">
+                        <input type="hidden" name="from" value="dashboard"><button type="submit">Start</button>
+                    </form>
+                    <form method="post" class="service-action" th:if="${c.service().status().isRunning()}" th:action="|${sid}/stop|">
+                        <input type="hidden" name="from" value="dashboard"><button type="submit">Stop</button>
+                    </form>
+                    <a class="details" th:each="w : ${c.service().webInterfaces()}" th:href="|${c.service().urlSegment()}/${w.name()}/${webInterfaceQuery}|"
+                       target="_blank" rel="noopener" th:text="${w.title()}">Web UI</a>
+                    <a class="details" th:if="${containerFilesEnabled and currentUser != null and currentUser.admin() and c.service().status().isManaged()}" th:href="|${sid}/files|">files</a>
+                </div>
+                <p class="warning" th:if="${c.service().missingDevices()}">missing device</p>
+                <div class="service-devices" th:unless="${c.devices().isEmpty()}">
+                    <div class="service-device" th:each="d : ${c.devices()}">
+                        <span class="name" th:title="|${d.label()}: ${d.name()} (${d.id()})|" th:text="|${d.label()}: ${d.name()}|">GPU 0: device</span>
+                        <div th:replace="~{telemetry-histograms :: small(${d})}"></div>
+                    </div>
+                </div>
+                <details class="plugin-console" th:if="${c.summary().isPresent()}" th:data-console="${sid}" open>
+                    <summary>Service messages</summary>
+                    <div class="panel console" th:utext="${c.summary().get()}"></div>
+                </details>
+            </section>
+        </div>
+    </div>
+</main>
+<script>
+    (() => {
+        const dashboard = document.getElementById('dashboard');
+        const collapsedKey = 'myai.dashboard.collapsedConsoles';
+        const loadCollapsed = () => {
+            try {
+                return new Set(JSON.parse(sessionStorage.getItem(collapsedKey)) || []);
+            } catch {
+                return new Set();
+            }
+        };
+        const collapsed = loadCollapsed();
+        const saveCollapsed = () => {
+            try {
+                sessionStorage.setItem(collapsedKey, JSON.stringify([...collapsed]));
+            } catch {
+            }
+        };
+        const restoreConsoles = () => dashboard.querySelectorAll('details[data-console]')
+            .forEach(console => console.open = !collapsed.has(console.dataset.console));
+        restoreConsoles();
+        dashboard.addEventListener('cards-refreshed', restoreConsoles);
+        dashboard.addEventListener('toggle', event => {
+            const console = event.target;
+            if (console.dataset.console) {
+                console.open ? collapsed.delete(console.dataset.console) : collapsed.add(console.dataset.console);
+                saveCollapsed();
+            }
+        }, true);
+    })();
+</script>
+</body>
+</html>

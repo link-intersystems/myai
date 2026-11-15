@@ -1,0 +1,57 @@
+<div class="ollama-panel">
+    <h3>Loaded models</h3>
+    <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
+    <table th:unless="${loaded.isEmpty()}">
+        <thead><tr><th>Model</th><th>Size</th><th>On GPU</th><th>Context</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${loaded}">
+            <td th:text="${m.name()}"></td>
+            <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
+            <td th:text="${m.gpuPercent()} + '%'"></td>
+            <td th:text="${m.contextLength()}"></td>
+            <td><form method="post" th:action="|${serviceId}/actions/unload|"><input type="hidden" name="model" th:value="${m.name()}"><button>Unload</button></form></td>
+        </tr>
+        </tbody>
+    </table>
+
+    <h3>Installed models</h3>
+    <p class="muted" th:if="${installed.isEmpty()}">None.</p>
+    <table th:unless="${installed.isEmpty()}">
+        <thead><tr><th>Model</th><th>Size</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${installed}">
+            <td th:text="${m.name()}"></td>
+            <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
+            <td>
+                <form method="post" th:action="|${serviceId}/actions/load|"><input type="hidden" name="model" th:value="${m.name()}"><button>Load</button></form>
+                <form method="post" th:action="|${serviceId}/actions/variant|">
+                    <input type="hidden" name="model" th:value="${m.name()}">
+                    <input name="name" placeholder="variant name" size="18"> <input name="context-length" inputmode="numeric" pattern="\d+" placeholder="context" style="width: 7em"> <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button>
+                    <select name="quantize" th:unless="${quantizations.isEmpty()}" title="Quantization (only from F16/F32 models)">
+                        <option value="">same quantization</option>
+                        <option th:each="q : ${quantizations}" th:value="${q}" th:text="${q}"></option>
+                    </select>
+                    <button>Create variant</button>
+                </form>
+                <form method="post" th:action="|${serviceId}/actions/delete|" th:data-confirm="|Do you really want to delete the model ${m.name()}?|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+
+    <h3 th:unless="${pulls.isEmpty()}">In progress</h3>
+    <ul th:unless="${pulls.isEmpty()}">
+        <li th:each="p : ${pulls}"><strong th:text="${p.key}">model</strong>
+            <span th:classappend="${p.value.failed()} ? 'error' : 'muted'" th:text="${p.value.status()}">status</span>
+            <th:block th:if="${p.value.hasSize()}"><progress max="100" th:value="${p.value.percent()}" th:text="|${p.value.percent()}%|"></progress>
+                <span th:text="|${p.value.percent()}% · ${p.value.size()}|"></span></th:block>
+            <form method="post" th:action="|${serviceId}/actions/dismiss|" th:if="${p.value.failed()}" style="display: inline">
+                <input type="hidden" name="job" th:value="${p.key}"><button>Dismiss</button></form>
+        </li>
+    </ul>
+
+    <h3>Install a model</h3>
+    <form method="post" th:action="|${serviceId}/actions/pull|">
+        <input name="model" placeholder="e.g. qwen3-coder:30b" size="30" required> <button>Pull</button>
+    </form>
+</div>

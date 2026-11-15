@@ -1,0 +1,194 @@
+package com.linkintersystems.myai.plugins.ollama;
+
+import com.linkintersystems.myai.plugin.api.ActionResult;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
+import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.ContainerVolume;
+import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.HostMount;
+import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.HttpResult;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
+import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.PageContext;
+import com.linkintersystems.myai.plugin.api.ServiceConnection;
+import com.linkintersystems.myai.plugin.api.ServicePanel;
+import com.linkintersystems.myai.plugin.api.Settings;
+import com.linkintersystems.myai.plugin.api.SettingsPage;
+import com.linkintersystems.myai.plugin.api.SubmitResult;
+import com.linkintersystems.myai.plugin.api.TypeId;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+
+final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel {
+
+    private static final int API_PORT = 11434;
+    private static final String MODELS_TARGET = "/root/.ollama/models";
+    private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
+
+    private final OllamaBackend backend;
+    private final OllamaJobs jobs;
+
+    OllamaServiceType(OllamaBackend backend, OllamaJobs jobs) {
+        this.backend = Objects.requireNonNull(backend, "backend");
+        this.jobs = Objects.requireNonNull(jobs, "jobs");
+    }
+
+    @Override
+    public TypeId id() {
+        return backend.typeId();
+    }
+
+    @Override
+    public String displayName() {
+        return backend.displayName();
+    }
+
+    @Override
+    public Settings defaultSettings() {
+        return backend.defaultSettings();
+    }
+
+    @Override
+    public SettingsPage<LlmServiceConfig> settingsPage() {
+        return this;
+    }
+
+    @Override
+    public Html render(LlmServiceConfig subject, PageContext context) {
+        return settingsPage(new OllamaSettings(subject.settings()), List.of(), context);
+    }
+
+    @Override
+    public SubmitResult submit(LlmServiceConfig subject, FormData form, PageContext context) {
+        OllamaSettings.Validated validated = new OllamaSettings(subject.settings()).parse(form);
+        if (!validated.isValid()) {
+            return new SubmitResult.Invalid(settingsPage(new OllamaSettings(validated.settings()), validated.errors(), context));
+        }
+        return new SubmitResult.Saved(validated.settings());
+    }
+
+    @Override
+    public ContainerSpec containerSpec(LlmServiceConfig config) {
+        OllamaSettings settings = new OllamaSettings(config.settings());
+        ContainerSpec.Builder spec = new ContainerSpec.Builder(settings.image(), API_PORT)
+                .environment("OLLAMA_HOST", "0.0.0.0:" + API_PORT)
+                .environment("OLLAMA_CONTEXT_LENGTH", settings.value(OllamaSettings.CONTEXT_LENGTH))
+                .environment("OLLAMA_NUM_PARALLEL", settings.value(OllamaSettings.PARALLEL))
+                .environment("OLLAMA_MAX_LOADED_MODELS", settings.value(OllamaSettings.MAX_LOADED_MODELS))
+                .environment("OLLAMA_KEEP_ALIVE", settings.value(OllamaSettings.KEEP_ALIVE))
+                .environment("OLLAMA_FLASH_ATTENTION", settings.flashAttention() ? "1" : "0")
+                .environment("OLLAMA_KV_CACHE_TYPE", settings.value(OllamaSettings.KV_CACHE_TYPE))
+                .environment("OLLAMA_LOAD_TIMEOUT", "15m")
+                .stopTimeout(Duration.ofSeconds(30));
+        settings.modelsPath().ifPresentOrElse(
+                path -> spec.hostMount(new HostMount(path, MODELS_TARGET, false)),
+                () -> spec.volume(new ContainerVolume("models", MODELS_TARGET, false)));
+        backend.passAssignedDevices(spec, config.devices());
+        return spec.build();
+    }
+
+    @Override
+    public Settings withImage(Settings settings, String image) {
+        return settings.with(OllamaSettings.IMAGE, Objects.requireNonNull(image, "image"));
+    }
+
+    @Override
+    public List<String> availableModels(LlmServiceConfig config, ServiceConnection connection) {
+        return new OllamaApi(connection).installed().stream().map(InstalledModel::name).toList();
+    }
+
+    @Override
+    public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        OllamaApi api = new OllamaApi(connection);
+        return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
+                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
+                "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
+    }
+
+    @Override
+    public Optional<Html> renderSummary(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
+        return Optional.of(context.render("summary", Map.of("loaded", new OllamaApi(connection).loaded())));
+    }
+
+    @Override
+    public Optional<Html> renderStoppedPanel(LlmServiceConfig config, PageContext context) {
+        return Optional.of(context.render("stopped-panel", Map.of()));
+    }
+
+    @Override
+    public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
+            PageContext context) {
+        if (action.equals("dismiss")) {
+            jobs.dismiss(config.id(), form.first("job").orElse(""));
+            return new ActionResult(true, "Dismissed");
+        }
+        String model = form.first("model").orElse("").strip();
+        if (!MODEL_NAME.matcher(model).matches()) {
+            return new ActionResult(false, "Invalid model name: " + model);
+        }
+        OllamaApi api = new OllamaApi(connection);
+        String keepAlive = new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE);
+        return switch (action) {
+            case "pull" -> background(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
+            case "delete" -> result(api.delete(model), "Deleted " + model);
+            case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
+            case "unload" -> result(api.unload(model), "Unloaded " + model);
+            case "variant" -> variant(config, api, model, form);
+            default -> new ActionResult(false, "Unknown action " + action);
+        };
+    }
+
+    private ActionResult background(LlmServiceConfig config, String job, Function<Consumer<JobProgress>, HttpResult> work,
+            String started) {
+        return jobs.start(config.id(), job, work)
+                ? new ActionResult(true, started + " in the background")
+                : new ActionResult(false, job + " is already running");
+    }
+
+    private ActionResult variant(LlmServiceConfig config, OllamaApi api, String from, FormData form) {
+        String name = form.first("name").orElse("").strip();
+        Optional<String> contextLength = form.first("context-length").map(String::strip).filter(text -> !text.isEmpty());
+        Optional<String> quantization = form.first("quantize").map(String::strip).filter(text -> !text.isEmpty());
+        if (!MODEL_NAME.matcher(name).matches()) {
+            return new ActionResult(false, "A variant needs a model name");
+        }
+        if (contextLength.isPresent() && !contextLength.get().matches("\\d{3,7}")) {
+            return new ActionResult(false, "The context length must be a number");
+        }
+        if (quantization.isPresent() && (!new OllamaSettings(config.settings()).quantizedVariants()
+                || !OllamaSettings.QUANTIZATIONS.contains(quantization.get()))) {
+            return new ActionResult(false, "Unknown quantization " + quantization.get());
+        }
+        if (contextLength.isEmpty() && quantization.isEmpty()) {
+            return new ActionResult(false, "A variant needs another context length or quantization");
+        }
+        return background(config, "create " + name, status -> api.createVariant(name, from,
+                contextLength.map(Integer::parseInt), quantization, status), "Creating " + name + " from " + from);
+    }
+
+    private ActionResult result(HttpResult result, String success) {
+        return result.isSuccess() ? new ActionResult(true, success)
+                : new ActionResult(false, "Ollama answered " + result.status() + ": " + result.body());
+    }
+
+    private Html settingsPage(OllamaSettings settings, List<String> errors, PageContext context) {
+        Map<String, Object> variables = settings.variables();
+        variables.put("errors", errors);
+        variables.put("backend", backend.displayName());
+        return context.render("settings", variables);
+    }
+
+    @Override
+    public Set<ApiFlavor> apis() {
+        return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
+    }
+}

@@ -2,13 +2,15 @@
 
 Turns a plain Ubuntu server into a running myai stack:
 
-1. `common`: installs a few base tools (`git`, `curl`, `htop`, `jq`).
+1. `common`: installs a few base tools (`git`, `curl`, `htop`, `jq`) and the GPU name
+   databases the dashboard reads (`libdrm-common`, `pci.ids`).
 2. `docker`: installs Docker Engine with the Compose and Buildx plugins from the Ubuntu
    archive, enables it at boot, and adds your user to the `docker` group.
 3. `myai`: checks this repository out to `/ai/myai`, creates the data directories and
    the external Docker volumes, builds and starts `server/compose.yaml`,
    and installs a systemd unit `myai.service` that starts the stack at every boot. It
-   also links `server/myai` into `~/bin` of the checkout owner and enables its tab
+   also links `server/myai` into `~/bin` of the checkout owner (it drives the
+   `compose.yaml` of the current directory or its nearest parent) and enables its tab
    completion in `~/.bashrc`, which also puts `~/bin` on the PATH. It links
    `coding-agents/claude/sandbox/sbx-claude` there too: run in a project directory,
    `sbx-claude run` starts Claude Code in that directory's sandbox and `sbx-claude login`
@@ -27,10 +29,9 @@ ansible-playbook site.yml -K               # -K asks for the sudo password
 
 To run it on the server itself, set `ansible_connection: local` in `inventory.yml`.
 
-The first run takes long: it builds the images, and the Ollama containers then download
-every model listed in `server/ollama/models-*.txt` in the background. Follow that with
-`docker compose -f compose.yaml logs -f ollama-gpu` in
-`/ai/myai/server`.
+The first run takes long: it builds the images. The LLM services (Ollama, Strata) are then
+added and started in the myai app at `https://<host>/services` (see `server/README.md`);
+follow the app with `docker compose logs -f myai` in `/ai/myai/server`.
 
 Running the playbook again is safe. It updates the checkout and only rebuilds and
 restarts what changed.

@@ -1,0 +1,15 @@
+<div class="ollama-panel">
+    <h3>Loaded models</h3>
+    <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
+    <table th:unless="${loaded.isEmpty()}">
+        <thead><tr><th>Model</th><th>Size</th><th>On GPU</th><th>Context</th></tr></thead>
+        <tbody>
+        <tr th:each="m : ${loaded}">
+            <td th:text="${m.name()}"></td>
+            <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
+            <td th:text="${m.gpuPercent()} + '%'"></td>
+            <td th:text="${m.contextLength()}"></td>
+        </tr>
+        </tbody>
+    </table>
+</div>

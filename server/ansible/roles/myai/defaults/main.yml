@@ -21,3 +21,5 @@ myai_data_dirs:
   - /ai/models/ollama-gpu
   - /ai/models/ollama-cpu
   - /srv/ai/open-webui
+  # The myai app's plugin directory (MYAI_PLUGINS_DIR).
+  - /ai/myai-plugins

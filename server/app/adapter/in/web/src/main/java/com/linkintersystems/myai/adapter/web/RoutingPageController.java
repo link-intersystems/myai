@@ -1,0 +1,136 @@
+package com.linkintersystems.myai.adapter.web;
+
+import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
+import com.linkintersystems.myai.port.in.router.RemoveRoutingStrategyPort;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyChanges;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyEditor;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyNameTakenException;
+import com.linkintersystems.myai.port.in.router.RoutingStrategyNotFoundException;
+import com.linkintersystems.myai.port.in.router.StrategyEditOutcome;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@Controller
+public final class RoutingPageController {
+
+    static final String NAME_FIELD = "strategy-name";
+
+    private final ListRoutingStrategiesPort strategies;
+    private final CreateRoutingStrategyPort creation;
+    private final EditRoutingStrategyPort editing;
+    private final RemoveRoutingStrategyPort removal;
+    private final ActivateRoutingStrategyPort activation;
+
+    public RoutingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
+            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation) {
+        this.strategies = Objects.requireNonNull(strategies, "strategies");
+        this.creation = Objects.requireNonNull(creation, "creation");
+        this.editing = Objects.requireNonNull(editing, "editing");
+        this.removal = Objects.requireNonNull(removal, "removal");
+        this.activation = Objects.requireNonNull(activation, "activation");
+    }
+
+    @GetMapping("/routing")
+    public String page(Model model) {
+        model.addAttribute("routing", strategies.strategies());
+        return "routing";
+    }
+
+    @PostMapping("/routing")
+    public String create(@RequestParam String type, @RequestParam String name, Model model) {
+        try {
+            RoutingStrategyId id = creation.create(new RoutingStrategyTypeId(type), new RoutingStrategyName(name));
+            return "redirect:/routing/" + id;
+        } catch (IllegalArgumentException | RoutingStrategyNameTakenException e) {
+            return pageWithError(model, e);
+        }
+    }
+
+    @GetMapping("/routing/{id}")
+    public String editor(@PathVariable String id, Model model) {
+        try {
+            return editorPage(editing.editor(new RoutingStrategyId(id)), model, null);
+        } catch (IllegalArgumentException e) {
+            return pageWithError(model, e);
+        }
+    }
+
+    @PostMapping("/routing/{id}")
+    public String submit(@PathVariable String id, @RequestParam MultiValueMap<String, String> form, Model model) {
+        RoutingStrategyId strategy = new RoutingStrategyId(id);
+        try {
+            StrategyEditOutcome outcome = editing.submit(strategy, changes(form));
+            return switch (outcome) {
+                case StrategyEditOutcome.Saved saved -> "redirect:/routing/" + id + "?saved";
+                case StrategyEditOutcome.Shown shown -> editorPage(shown.editor(), model, null);
+            };
+        } catch (IllegalArgumentException | RoutingStrategyNameTakenException e) {
+            return editorPage(editing.editor(strategy), model, e.getMessage());
+        }
+    }
+
+    @PostMapping("/routing/{id}/delete")
+    public String remove(@PathVariable String id) {
+        removal.remove(new RoutingStrategyId(id));
+        return "redirect:/routing";
+    }
+
+    @PostMapping("/routing/{id}/activate")
+    public String activate(@PathVariable String id, Model model) {
+        try {
+            activation.activate(new RoutingStrategyId(id));
+            return "redirect:/routing";
+        } catch (IllegalArgumentException e) {
+            return pageWithError(model, e);
+        }
+    }
+
+    @PostMapping("/routing/deactivate")
+    public String deactivate() {
+        activation.deactivate();
+        return "redirect:/routing";
+    }
+
+    @ExceptionHandler(RoutingStrategyNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public String notFound(RoutingStrategyNotFoundException e, Model model) {
+        return pageWithError(model, e);
+    }
+
+    private String pageWithError(Model model, RuntimeException e) {
+        model.addAttribute("error", e.getMessage());
+        return page(model);
+    }
+
+    private String editorPage(RoutingStrategyEditor editor, Model model, String error) {
+        model.addAttribute("strategy", editor);
+        model.addAttribute("error", error);
+        model.addAttribute("nameField", NAME_FIELD);
+        return "routing-strategy";
+    }
+
+    private RoutingStrategyChanges changes(MultiValueMap<String, String> form) {
+        RoutingStrategyName name = new RoutingStrategyName(String.valueOf(form.getFirst(NAME_FIELD)));
+        Map<String, List<String>> pluginFields = new LinkedHashMap<>(form);
+        pluginFields.remove(NAME_FIELD);
+        return new RoutingStrategyChanges(name, pluginFields);
+    }
+}

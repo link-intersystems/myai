@@ -1,0 +1,27 @@
+<div class="strata-settings">
+    <ul class="error" th:unless="${errors.isEmpty()}">
+        <li th:each="e : ${errors}" th:text="${e}"></li>
+    </ul>
+    <p><label>Model
+        <select name="model">
+            <option th:each="m : ${catalog}" th:value="${m.key()}" th:text="${m.label()}" th:selected="${m.key() == model}"></option>
+        </select></label> <span class="muted">A model not in Strata's data yet is downloaded on the next start (66-76 GB).</span></p>
+    <p><label>Context <input name="context" inputmode="numeric" pattern="\d+" th:value="${context}"></label>
+        <span><button type="button" class="suggest" data-suggest="context" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button> tokens</span></p>
+    <p><label>Parallel requests beside the first <input name="parallel" type="number" min="0" max="7" th:value="${parallel}"></label></p>
+    <fieldset class="rows">
+        <legend>GPU roles</legend>
+        <p class="muted" th:if="${gpuRoles.isEmpty()}">Assign at least one GPU above, save, then choose the roles.</p>
+        <p th:each="r : ${gpuRoles}">
+            <label><span th:text="|${r.gpu().label()}: ${r.gpu().name()} – Strata card ${r.card()}|" th:title="|PCI address ${r.gpu().id()}|"></span>
+                <select th:name="${r.field()}">
+                    <option th:each="role : ${roles}" th:value="${role}" th:text="${role}" th:selected="${role == r.role()}"></option>
+                </select></label>
+        </p>
+    </fieldset>
+    <p><label>API key <input name="api-key" type="password" autocomplete="new-password"
+                             th:placeholder="${apiKeySet} ? 'set, leave empty to keep it' : 'not set'"></label>
+        <button type="button" data-generate-secret="api-key">Generate</button></p>
+    <p><label>Image <input name="image" th:value="${image}" size="50"></label></p>
+    <p><label>Data host path <input name="data-path" th:value="${dataPath}" size="40" placeholder="empty: a Docker volume"></label></p>
+</div>

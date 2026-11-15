@@ -1,196 +1,60 @@
-# The complete stack with the Ollama servers as containers too: ollama-gpu and
-# ollama-cpu, the router, Open WebUI, the myai app, SearXNG (with its valkey and MCP
-# tool) and nginx.
+# The myai stack: one myai app that runs the LLM services itself (SearXNG among them), plus the
+# SearXNG MCP tool and nginx.
 #
 #   docker compose up -d --build
 #
-# Stop the host's own Ollama services first, otherwise they compete with
-# ollama-gpu for the GPUs.
+# The LLM services (Ollama, Strata, Open WebUI, SearXNG, ...) are not defined here: they are added in the myai app,
+# which creates their containers (myai-<service id>) through the Docker socket proxy on the
+# network myai-llm.
 name: myai
 
-x-ollama-common: &ollama-common
-  restart: unless-stopped
-  security_opt:
-    - no-new-privileges:true
-  # Healthy as soon as the API answers, not only once all models are pulled.
-  healthcheck:
-    test: ["CMD", "ollama", "list"]
-    interval: 20s
-    timeout: 10s
-    retries: 6
-    start_period: 20s
-
 services:
-  # Main Ollama, on all GPUs unless other devices are set in the myai app.
-  ollama-gpu:
-    <<: *ollama-common
+  # The myai app: UI, dashboard and the router endpoint (/router/). Reached only through nginx.
+  myai:
+    # A fixed name, so "docker exec myai get-pass" prints the admin's initial password.
+    container_name: myai
     build:
-      context: ./ollama
-      dockerfile: Dockerfile
-      args:
-        OLLAMA_IMAGE: ${OLLAMA_GPU_IMAGE:-ollama/ollama:0.40.16}
-    image: local/myai-ollama:vulkan
-    devices:
-      - "/dev/dri/${OLLAMA_RENDER_A:?Set OLLAMA_RENDER_A in .env}"
-      - "/dev/dri/${OLLAMA_RENDER_B:?Set OLLAMA_RENDER_B in .env}"
-      - "/dev/dri/${OLLAMA_RENDER_C:?Set OLLAMA_RENDER_C in .env}"
-    volumes:
-      - ${OLLAMA_GPU_DATA:-/ai/models/ollama-gpu}:/root/.ollama/models
-      - ./ollama/models-gpu.txt:/etc/ollama/models.txt:ro
-      # The myai app's data, for the devices set there (containers/<container>.devices).
-      - myai-app-data:/myai:ro
-    group_add:
-      - "${RENDER_GID:-992}"
-      - "${VIDEO_GID:-44}"
-    environment:
-      OLLAMA_HOST: 0.0.0.0:11434
-      MYAI_DEVICES_FILE: /myai/containers/${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}.devices
-      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
-      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
-      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
-      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-65536}
-      OLLAMA_FLASH_ATTENTION: ${OLLAMA_FLASH_ATTENTION:-1}
-      OLLAMA_KV_CACHE_TYPE: ${OLLAMA_KV_CACHE_TYPE:-f16}
-      OLLAMA_LOAD_TIMEOUT: ${OLLAMA_LOAD_TIMEOUT:-15m}
-
-  # Ollama for the router's System One classifier: CPU-only unless GPUs are set in
-  # the myai app, so it has the ROCm image and the GPU devices too.
-  ollama-cpu:
-    <<: *ollama-common
-    build:
-      context: ./ollama
-      dockerfile: Dockerfile
-      args:
-        OLLAMA_IMAGE: ${OLLAMA_CPU_IMAGE:-ollama/ollama:rocm}
-    image: local/myai-ollama:cpu
-    devices:
-      - /dev/kfd:/dev/kfd
-      - /dev/dri:/dev/dri
-    group_add:
-      - "${RENDER_GID:-992}"
-      - "${VIDEO_GID:-44}"
-    volumes:
-      - ${OLLAMA_CPU_DATA:-/ai/models/ollama-cpu}:/root/.ollama/models
-      - ./ollama/models-cpu.txt:/etc/ollama/models.txt:ro
-      - myai-app-data:/myai:ro
-    environment:
-      OLLAMA_HOST: 0.0.0.0:11434
-      MYAI_DEVICES_FILE: /myai/containers/${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1}.devices
-      ROCR_VISIBLE_DEVICES: "-1"
-      CUDA_VISIBLE_DEVICES: "-1"
-      GGML_VK_VISIBLE_DEVICES: "-1"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_CONTEXT_LENGTH: "4096"
-      OLLAMA_KEEP_ALIVE: 30m
-
-  router:
-    build: ./router
+      context: ./app
+      # The searxng-mcp plugin bundles server/mcp as the build context of its image.
+      additional_contexts:
+        mcp: ./mcp
     restart: unless-stopped
-    depends_on:
-      ollama-gpu:
-        condition: service_healthy
-      ollama-cpu:
-        condition: service_healthy
+    # myai stops the LLM services when it stops (up to 2 minutes each, all at once).
+    stop_grace_period: 3m
     environment:
-      # Routed models run on ollama-gpu, the System One classifier on ollama-cpu.
-      OLLAMA_URL: http://ollama-gpu:11434
-      OLLAMA_ROUTER_URL: http://ollama-cpu:11434
-      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-ollama}
-      # The routing table is read from the myai app on every request. The values
-      # below only apply while nothing is saved there or the app is unreachable.
-      MYAI_APP_URL: http://myai-app:8080
-      ROUTER_MODEL: ${ROUTER_MODEL:-tev1:4b}
-      MODEL_FAST: ${MODEL_FAST:-qwen3.6-128k}
-      MODEL_CODING: ${MODEL_CODING:-qwen3-coder-next-128k}
-      MODEL_REASONING: ${MODEL_REASONING:-deepseek-r1-70b-64k}
-      MODEL_LARGE_CONTEXT: ${MODEL_LARGE_CONTEXT:-qwen3-coder-next-128k}
-    security_opt:
-      - no-new-privileges:true
-
-  # Chat UI, reached only through nginx at /; talks to ollama-gpu directly.
-  open-webui:
-    image: ${OPENWEBUI_IMAGE:-ghcr.io/open-webui/open-webui:main}
-    restart: unless-stopped
-    depends_on:
-      ollama-gpu:
-        condition: service_healthy
-    environment:
-      OLLAMA_BASE_URL: http://ollama-gpu:11434
-      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY:-}
+      MYAI_DOCKER_HOST: tcp://docker-proxy:2375
+      MYAI_DOCKER_NETWORK: myai-llm
+      # Group ids that may use the GPU device nodes (getent group render video), added to every
+      # LLM service container that gets GPUs.
+      MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
+      # Honour the X-Forwarded-* headers nginx sends (scheme, host).
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # true: myai does not start the LLM services that ran before (MYAI_SAFE_START=true docker compose up -d).
+      MYAI_SAFE_START: ${MYAI_SAFE_START:-false}
+      MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
+      MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
     volumes:
-      - ${OPENWEBUI_DATA:-/srv/ai/open-webui}:/app/backend/data
-    security_opt:
-      - no-new-privileges:true
-
-  # myai app (Ollama loaded-models dashboard as its homepage). Reached only through nginx at /myai/.
-  myai-app:
-    build:
-      context: ./myai-app
-    restart: unless-stopped
-    environment:
-      OLLAMA_MAIN_URL: http://ollama-gpu:11434
-      OLLAMA_ROUTER_URL: http://ollama-cpu:11434
-      STRATA_URL: http://strata:8080
-      STRATA_API_KEY: ${STRATA_API_KEY:-}
-      STRATA_CONTAINER: ${STRATA_CONTAINER:-myai-strata-1}
-      OLLAMA_GPU_CONTAINER: ${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}
-      OLLAMA_CPU_CONTAINER: ${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1}
-      MYAI_DOCKER_URL: http://docker-proxy:2375
-      # Where the app keeps what is edited in its UI (the router configuration).
-      MYAI_DATA_DIR: /data
-    volumes:
-      - ./myai-app/application.yml:/app/application.yml:ro
-      - myai-app-data:/data
+      # LLM services, routing strategies and (owner-only) their secrets.
+      - myai-data:/data
+      # The plugin directory: seeded with the bundled plugins on first start, plus .automatic-update
+      # listing them so they are updated with the image; delete a plugin's JAR to remove it, edit or
+      # delete .automatic-update to stop updates.
+      - ${MYAI_PLUGINS_DIR:-/ai/myai-plugins}:/plugins
+      # The host's GPU name databases (packages pci.ids, libdrm-common); the whole directory, so
+      # databases installed later and their relative symlinks are seen without a restart.
+      - /usr/share:/host/usr/share:ro
     networks:
       - default
       - docker-control
+      - llm
     security_opt:
       - no-new-privileges:true
 
-  searxng:
-    image: docker.io/searxng/searxng:${SEARXNG_VERSION:-latest}
-    restart: unless-stopped
-    # settings.yml.template is committed; settings.yml is generated here (with
-    # the real secret_key substituted in) and gitignored.
-    entrypoint:
-      - sh
-      - -c
-      - |
-        sed "s|__SEARXNG_SECRET_KEY__|$$SEARXNG_SECRET_KEY|" /etc/searxng/settings.yml.template > /etc/searxng/settings.yml
-        exec /usr/local/searxng/entrypoint.sh
-    environment:
-      SEARXNG_SECRET_KEY: ${SEARXNG_SECRET_KEY:?Set SEARXNG_SECRET_KEY in .env (openssl rand -hex 32)}
-    ports:
-      - "${SEARXNG_HOST:-127.0.0.1}:${SEARXNG_PORT:-8081}:${SEARXNG_PORT:-8080}"
-    volumes:
-      - ./searxng/core-config/:/etc/searxng/:Z
-      - searxng-core-data:/var/cache/searxng/
-    security_opt:
-      - no-new-privileges:true
-
-  searxng-valkey:
-    image: docker.io/valkey/valkey:9-alpine
-    command: valkey-server --save 30 1 --loglevel warning
-    restart: unless-stopped
-    volumes:
-      - searxng-valkey-data:/data/
-    security_opt:
-      - no-new-privileges:true
-
-  # Web-search MCP tool for coding agents. Reached only through nginx at /mcp.
-  searxng-mcp:
-    build: ./mcp
-    restart: unless-stopped
-    depends_on:
-      - searxng
-    environment:
-      SEARXNG_URL: http://searxng:${SEARXNG_PORT:-8080}
-    security_opt:
-      - no-new-privileges:true
-
-  # Lets the myai app inspect, start, stop and restart the Strata and Ollama containers and read their logs, and nothing else: only these Docker API calls
-  # pass (each pattern must match the whole path). It is reachable only on the internal docker-control network.
+  # Passes only the Docker API calls the myai app needs to run the LLM services (each pattern must
+  # match the whole path): ping, list, inspect, create, start, stop, restart, remove and read the
+  # logs of containers, exec in them, inspect, pull and build images (from a plugin's bundled build
+  # context). Not volumes or networks. Which containers it touches (only those it labelled) is the
+  # app's job. Reachable only on docker-control.
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-wollomatic/socket-proxy:1.13.1}
     restart: unless-stopped
@@ -205,79 +69,20 @@ services:
     command:
       - -listenip=0.0.0.0
       - -allowfrom=0.0.0.0/0
-      - -allowGET=(/v1\.[0-9]+)?/containers/(${STRATA_CONTAINER:-myai-strata-1}|${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}|${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1})/(json|logs)
-      - -allowPOST=(/v1\.[0-9]+)?/containers/(${STRATA_CONTAINER:-myai-strata-1}|${OLLAMA_GPU_CONTAINER:-myai-ollama-gpu-1}|${OLLAMA_CPU_CONTAINER:-myai-ollama-cpu-1})/(start|stop|restart)
+      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|exec/[a-zA-Z0-9]+/json|images/[^?]+/json)
+      - -allowHEAD=(/v1\.[0-9]+)?/_ping
+      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart|exec)|exec/[a-zA-Z0-9]+/start|images/create|build)
+      - -allowDELETE=(/v1\.[0-9]+)?/containers/[a-zA-Z0-9_.-]+
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - docker-control
 
-  # Strata inference engine (OpenAI/Anthropic API on 8080) on both GPUs.
-  # Not published; reached by the myai app and the bypassed router as http://strata:8080.
-  # It shares the GPUs with ollama-gpu, so keep VRAM for both in mind.
-  strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x}
-    restart: unless-stopped
-    devices:
-      - /dev/kfd:/dev/kfd
-      - /dev/dri:/dev/dri
-    group_add:
-      - "${RENDER_GID:-992}"
-      - "${VIDEO_GID:-44}"
-    environment:
-      # FAMILY picks the model line (qwen = Qwen3.8-Flash-Next), MODEL its size.
-      FAMILY: ${STRATA_FAMILY:-qwen}
-      MODEL: ${STRATA_MODEL:-IQ3_XXS}
-      API_KEY: ${STRATA_API_KEY:?Set STRATA_API_KEY in .env (openssl rand -hex 24)}
-      GPUS: ${STRATA_GPUS:-}
-      GPU_ROLES: ${STRATA_GPU_ROLES:-}
-      CONTEXT: ${STRATA_CONTEXT:-32768}
-      # Requests answered beside the first one, 0 to 7: 0 is one at a time, 1 the main
-      # agent and a subagent, ... The entrypoint passes Strata PARALLEL as this plus one.
-      PARALLEL_EXTRA: ${STRATA_PARALLEL:-0}
-    volumes:
-      - strata-data:/data
-      # The myai app's data, for the settings made there.
-      - myai-app-data:/myai:ro
-    # Strata's own entrypoint, but settings made in the myai app (containers/<container>.context, .gpu-roles,
-    # .family, .model and .parallel in its data) replace STRATA_CONTEXT, STRATA_GPU_ROLES (and drop STRATA_GPUS),
-    # STRATA_FAMILY, STRATA_MODEL and STRATA_PARALLEL. The app restarts the container when they change.
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        f=/myai/containers/${STRATA_CONTAINER:-myai-strata-1}
-        c=$$(cat "$$f.context" 2>/dev/null)
-        case "$$c" in ""|*[!0-9]*) ;; *) export CONTEXT="$$c"; echo "Context $$c tokens, set in the myai app." ;; esac
-        r=$$(cat "$$f.gpu-roles" 2>/dev/null)
-        case "$$r" in ""|*[!0-9a-z=,]*) ;; *) export GPU_ROLES="$$r"; unset GPUS; echo "GPU roles $$r, set in the myai app." ;; esac
-        fa=$$(cat "$$f.family" 2>/dev/null); m=$$(cat "$$f.model" 2>/dev/null)
-        case "$$fa$$m" in *[!A-Za-z0-9_.-]*) ;; *) [ -n "$$fa" ] && [ -n "$$m" ] && export FAMILY="$$fa" MODEL="$$m" && echo "Model $$fa $$m, set in the myai app." ;; esac
-        p=$$(cat "$$f.parallel" 2>/dev/null)
-        case "$$p" in [0-7]) echo "Parallel requests $$p beside the first, set in the myai app." ;; *) p="$$PARALLEL_EXTRA" ;; esac
-        case "$$p" in [0-7]) export PARALLEL=$$((p + 1)) ;; esac
-        exec /usr/bin/tini -- /opt/strata/entrypoint.sh "$$@"
-      - strata
-    command: ["run"]
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
-    shm_size: 2g
-    stop_grace_period: 2m
-    security_opt:
-      - no-new-privileges:true
-
-  # LAN-facing reverse proxy. Publishes the host's 80/443, so no nginx may run on
-  # the host itself. Keep firewall rules restricting port 80/443 to your LAN.
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
-    # nginx resolves the two Ollama names at startup, so they must exist first.
     depends_on:
-      - router
-      - ollama-gpu
-      - ollama-cpu
+      - myai
     ports:
       - "${HTTP_BIND:-0.0.0.0}:80:80"
       - "${HTTP_BIND:-0.0.0.0}:443:443"
@@ -288,25 +93,17 @@ services:
       - no-new-privileges:true
     environment:
       NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-ai.fritz.box}
-      NGINX_OLLAMA_URL: http://ollama-gpu:11434
-      NGINX_OLLAMA_ROUTER_URL: http://ollama-cpu:11434
       NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
-      NGINX_ENVSUBST_FILTER: "^NGINX_(SERVER_NAME|OLLAMA_URL|OLLAMA_ROUTER_URL)$"
+      NGINX_ENVSUBST_FILTER: "^NGINX_SERVER_NAME$"
 
 networks:
   # Only the myai app and the Docker socket proxy; no route outside.
   docker-control:
     internal: true
+  # The myai app and the LLM service containers it creates (a fixed name, since the app attaches
+  # them by name). Not internal: Ollama and Strata download their models.
+  llm:
+    name: myai-llm
 
 volumes:
-  myai-app-data:
-  # Strata's downloaded model and settings.
-  strata-data:
-  # Pre-existing volumes from the /opt/searxng compose project (name: searxng),
-  # carried over so cached results / limiter state survive the migration.
-  searxng-core-data:
-    name: searxng_core-data
-    external: true
-  searxng-valkey-data:
-    name: searxng_valkey-data
-    external: true
+  myai-data:

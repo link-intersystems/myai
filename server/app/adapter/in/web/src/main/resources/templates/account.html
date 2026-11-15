@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Account')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2 th:text="|Account ${currentUser.name()}|">Account</h2>
+    <p class="saved" th:if="${notice}" th:text="${notice}"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <form method="post" th:action="@{/account/password}">
+        <fieldset class="form-grid">
+            <legend>Password</legend>
+            <p><label>Current password <input name="current" type="password" required autocomplete="current-password"></label></p>
+            <p><label>New password <input name="changed" type="password" required minlength="8" autocomplete="new-password"></label></p>
+            <p><label>Repeat new password <input name="repeated" type="password" required minlength="8" autocomplete="new-password"></label></p>
+        </fieldset>
+        <button type="submit">Change password</button>
+    </form>
+    <form method="post" th:action="@{/account/api-token}">
+        <fieldset>
+            <legend>API token</legend>
+            <p class="muted">Coding agents send it to the router (<code>/router/</code>) as Bearer token or <code>x-api-key</code>.
+                Only its hash is stored, so it is shown once; a new token replaces the old one.</p>
+            <p th:if="${apiToken}">Your new token: <code class="token" th:text="${apiToken}">token</code></p>
+            <p class="muted" th:unless="${apiToken}" th:text="${hasApiToken} ? 'You have a token.' : 'You have no token yet.'"></p>
+        </fieldset>
+        <button type="submit" th:text="${hasApiToken} ? 'Replace token' : 'Create token'">Create token</button>
+    </form>
+</main>
+</body>
+</html>

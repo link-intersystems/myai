@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('URL name conflict')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>URL name conflict</h2>
+    <p>
+        <strong th:text="${service.name().value()}">service</strong> has the URL name
+        <code th:text="${service.urlSegment()}">name</code>, which this running LLM service has too; only one of them can run:
+    </p>
+    <ul>
+        <li th:each="r : ${running}">
+            <a th:href="@{/services/{id}(id=${r.id().value()})}" th:text="${r.name().value()}">name</a>
+        </li>
+    </ul>
+    <form method="post" th:action="@{/services/{id}/start(id=${service.id().value()})}">
+        <input type="hidden" name="from" th:value="${from}" th:unless="${from.isEmpty()}">
+        <button type="submit" name="resolution" value="STOP_SAME_URL_NAME">Stop it and start</button>
+        <a th:href="@{${backTo}}">Cancel</a>
+    </form>
+</main>
+</body>
+</html>

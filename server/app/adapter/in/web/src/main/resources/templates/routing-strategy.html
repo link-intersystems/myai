@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${strategy.name().value()})}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <p><a th:href="@{/routing}">Routing</a></p>
+    <h2 th:text="${strategy.name().value()}">strategy</h2>
+    <p class="muted" th:text="|${strategy.typeDisplayName()} · ${strategy.active() ? 'active' : 'not active'}|"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p class="saved" th:if="${param.saved}">Saved.</p>
+    <form method="post" th:action="@{/routing/{id}(id=${strategy.id().value()})}">
+        <p><label>Name <input th:name="${nameField}" th:value="${strategy.name().value()}" required maxlength="64"></label></p>
+        <div th:utext="${strategy.settingsHtml()}"></div>
+        <button type="submit">Save</button>
+    </form>
+</main>
+</body>
+</html>

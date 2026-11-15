@@ -1,0 +1,46 @@
+<div class="payload-based-settings">
+    <p class="muted">The router model reads the latest user text of a request and picks the route whose criteria it matches; the request goes to that route's LLM service and model (empty model: the request's own). Without text, with one route, or when the router model fails, the default route is used.</p>
+    <ul class="error" th:unless="${errors.isEmpty()}"><li th:each="e : ${errors}" th:text="${e}"></li></ul>
+    <h4>Router model</h4>
+    <p><label>LLM service
+        <select name="classifier-service">
+            <option value="">(choose)</option>
+            <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()} + (${s.reachable()} ? '' : ' (not reachable)')"
+                    th:selected="${s.id() == classifierService}"></option>
+        </select></label>
+        <span class="warning" th:if="${classifierBroken}">deleted service</span>
+        <label>Model <input name="classifier-model" th:value="${classifierModel}" list="classifier-models"></label>
+        <datalist id="classifier-models"><option th:each="m : ${classifierModels}" th:value="${m}"></option></datalist></p>
+    <p><label>Classifier instruction<br><input name="instructions" th:value="${instructions}" size="90"></label></p>
+    <h4>Routes</h4>
+    <table>
+        <thead><tr><th>Route</th><th>Criteria</th><th>LLM service</th><th>Model</th><th>Default</th><th></th></tr></thead>
+        <tbody>
+        <tr th:each="r : ${routes}">
+            <td><input th:name="|route-${r.index()}-name|" th:value="${r.get('name')}" size="12"></td>
+            <td><textarea th:name="|route-${r.index()}-criteria|" rows="2" cols="50" th:text="${r.get('criteria')}"></textarea></td>
+            <td>
+                <select th:name="|route-${r.index()}-service|">
+                    <option value="">(choose)</option>
+                    <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()}" th:selected="${s.id() == r.get('service')}"></option>
+                    <option th:if="${r.brokenService()}" th:value="${r.get('service')}" selected th:text="|${r.get('service')} (deleted)|"></option>
+                </select>
+                <span class="warning" th:if="${r.brokenService()}">deleted service</span>
+            </td>
+            <td><input th:name="|route-${r.index()}-model|" th:value="${r.get('model')}" placeholder="CLIENT" size="18"></td>
+            <td><input type="radio" name="default-route" th:value="${r.get('name')}" th:checked="${r.get('name') == defaultRoute}"
+                       th:unless="${r.get('name').isEmpty()}"></td>
+            <td><label th:unless="${r.get('name').isEmpty()}"><input type="checkbox" th:name="|route-${r.index()}-delete|"> delete</label></td>
+        </tr>
+        </tbody>
+    </table>
+    <h4>Test</h4>
+    <p><textarea name="test-prompt" rows="3" cols="90" placeholder="A prompt to classify with the settings above (not saved)" th:text="${prompt}"></textarea></p>
+    <p><button type="submit" name="test" value="on">Test without saving</button></p>
+    <div th:if="${test != null}">
+        <p class="warning" th:if="${test.error != null}" th:text="|Test failed: ${test.error}|"></p>
+        <p th:if="${test.route != null}"><strong th:text="|Route: ${test.route}|"></strong>
+            <span class="muted" th:text="|confidence ${#numbers.formatDecimal(test.confidence, 1, 2)}|"></span></p>
+        <ul th:if="${test.probabilities != null}"><li th:each="p : ${test.probabilities}" th:text="|${p.key}: ${#numbers.formatDecimal(p.value, 1, 2)}|"></li></ul>
+    </div>
+</div>
