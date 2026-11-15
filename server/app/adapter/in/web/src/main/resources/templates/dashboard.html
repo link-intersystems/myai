@@ -40,10 +40,44 @@
                         <div th:replace="~{telemetry-histograms :: small(${d})}"></div>
                     </div>
                 </div>
-                <div class="panel" th:if="${c.summary().isPresent()}" th:utext="${c.summary().get()}"></div>
+                <details class="plugin-console" th:if="${c.summary().isPresent()}" th:data-console="${sid}" open>
+                    <summary>Service messages</summary>
+                    <div class="panel console" th:utext="${c.summary().get()}"></div>
+                </details>
             </section>
         </div>
     </div>
 </main>
+<script>
+    (() => {
+        const dashboard = document.getElementById('dashboard');
+        const collapsedKey = 'myai.dashboard.collapsedConsoles';
+        const loadCollapsed = () => {
+            try {
+                return new Set(JSON.parse(sessionStorage.getItem(collapsedKey)) || []);
+            } catch {
+                return new Set();
+            }
+        };
+        const collapsed = loadCollapsed();
+        const saveCollapsed = () => {
+            try {
+                sessionStorage.setItem(collapsedKey, JSON.stringify([...collapsed]));
+            } catch {
+            }
+        };
+        const restoreConsoles = () => dashboard.querySelectorAll('details[data-console]')
+            .forEach(console => console.open = !collapsed.has(console.dataset.console));
+        restoreConsoles();
+        dashboard.addEventListener('cards-refreshed', restoreConsoles);
+        dashboard.addEventListener('toggle', event => {
+            const console = event.target;
+            if (console.dataset.console) {
+                console.open ? collapsed.delete(console.dataset.console) : collapsed.add(console.dataset.console);
+                saveCollapsed();
+            }
+        }, true);
+    })();
+</script>
 </body>
 </html>

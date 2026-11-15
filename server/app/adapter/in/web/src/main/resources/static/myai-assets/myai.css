@@ -1,7 +1,9 @@
 :root { --fg: #1d1d1f; --bg: #fafafa; --muted: #6b6b70; --line: #d9d9de; --accent: #2a5bd7; --warn: #b3261e; --power: #b26a00; --memory: #00796b;
+    --console-bg: #1f2330; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #343a4c;
     --pastel-load: #b9cdf4; --pastel-temperature: #f5c2bd; --pastel-power: #f6d9ac; --pastel-memory: #b5e0d6;
     --online: #1e7d32; --online-bg: #e3f4e5; --starting: #8a6100; --starting-bg: #fdf1cf; --offline: #b3261e; --offline-bg: #fbe4e2; }
 @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --bg: #17171a; --muted: #9a9aa2; --line: #34343a; --accent: #7aa2ff; --warn: #ff8a80; --power: #ffb74d; --memory: #4db6ac;
+    --console-bg: #0e0f13; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #2a2d36;
     --pastel-load: #3e5480; --pastel-temperature: #7a4642; --pastel-power: #76603a; --pastel-memory: #39695f;
     --online: #81c995; --online-bg: #1d3524; --starting: #fdd663; --starting-bg: #3a3116; --offline: #f28b82; --offline-bg: #3d1f1d; } }
 body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
@@ -168,6 +170,17 @@ body.web-interface { display: flex; flex-direction: column; height: 100vh; overf
 .web-interface-bar a { color: var(--accent); }
 body.web-interface iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 .panel progress { width: 120px; vertical-align: middle; }
+.plugin-console { margin-top: 8px; border: 1px solid var(--console-line); border-radius: 4px; background: var(--console-bg); color: var(--console-fg); }
+.plugin-console > summary { padding: 4px 8px; cursor: pointer; font: 12px ui-monospace, monospace; color: var(--console-muted); }
+.plugin-console[open] > summary { border-bottom: 1px solid var(--console-line); }
+.console { padding: 8px; font: 12px/1.5 ui-monospace, monospace; overflow-x: auto; }
+.console h3 { margin: 0 0 4px; font-size: 12px; color: var(--console-muted); }
+.console p { margin: 0 0 4px; }
+.console .muted { color: var(--console-muted); }
+.console .warning, .console .error { color: #ff8a80; }
+.console a { color: #7aa2ff; }
+.console table { font-size: 12px; }
+.console th, .console td { padding: 2px 12px 2px 0; border-bottom-color: var(--console-line); }
 .panel .stopped fieldset { border: 0; padding: 0; margin: 0 0 4px; opacity: 0.5; }
 
 .files-title { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
