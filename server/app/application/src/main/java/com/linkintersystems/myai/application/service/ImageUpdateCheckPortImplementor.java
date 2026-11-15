@@ -9,6 +9,7 @@ import com.linkintersystems.myai.port.in.image.ImageUpdateProblem;
 import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.time.Clock;
@@ -24,18 +25,21 @@ public final class ImageUpdateCheckPortImplementor implements ImageUpdateCheckPo
     private final SecretStorePort secrets;
     private final ListLlmDevicesPort devices;
     private final ImageRegistryPort registry;
+    private final RegistryCredentialStorePort credentials;
     private final ImageUpdateCheckRepositoryPort checks;
     private final ImageUpdateSettingsRepositoryPort settings;
     private final Clock clock;
 
     public ImageUpdateCheckPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types, SecretStorePort secrets,
-            ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
+            ListLlmDevicesPort devices, ImageRegistryPort registry, RegistryCredentialStorePort credentials,
+            ImageUpdateCheckRepositoryPort checks,
             ImageUpdateSettingsRepositoryPort settings, Clock clock) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.credentials = Objects.requireNonNull(credentials, "credentials");
         this.checks = Objects.requireNonNull(checks, "checks");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -50,7 +54,7 @@ public final class ImageUpdateCheckPortImplementor implements ImageUpdateCheckPo
         Instant now = clock.instant();
         List<ServiceImage> due = new ServiceImages(types, new LlmServiceConfigs(secrets)).of(repository.findAll(), devices.devices()).stream()
                 .filter(image -> isDue(image, current, now)).toList();
-        new ImageUpdateChecks(registry, checks, clock).run(due);
+        new ImageUpdateChecks(credentialedRegistry(), checks, clock).run(due);
     }
 
     @Override
@@ -64,6 +68,11 @@ public final class ImageUpdateCheckPortImplementor implements ImageUpdateCheckPo
 
     private Optional<ImageUpdateProblem> problemOf(LlmService service) {
         return checks.find(service.id()).flatMap(ImageUpdateCheck::failure)
-                .map(failure -> new ImageUpdateProblem(service.id(), service.name(), failure.reason(), failure.at(), failure.retryAt()));
+                .map(failure -> new ImageUpdateProblem(service.id(), service.name(), failure.reason(), failure.at(), failure.retryAt(),
+                        failure.credentialRejected()));
+    }
+
+    private CredentialedRegistry credentialedRegistry() {
+        return new CredentialedRegistry(registry, credentials);
     }
 }

@@ -1,7 +1,10 @@
 package com.linkintersystems.myai.adapter.registry;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.port.out.registry.RegistryLoginRejectedException;
 import com.linkintersystems.myai.port.out.registry.RegistryRateLimitedException;
 import com.linkintersystems.myai.port.out.registry.RegistryRejectedException;
 import com.linkintersystems.myai.port.out.registry.RegistryTimeoutException;
@@ -14,25 +17,31 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 final class RegistryRequests {
 
     private static final int UNAUTHORIZED = 401;
+    private static final int FORBIDDEN = 403;
     private static final int TOO_MANY_REQUESTS = 429;
     private static final String USER_AGENT = "myai";
+    private static final String BASIC_SCHEME = "basic";
 
     private final HttpClient client;
     private final Duration timeout;
     private final Clock clock;
     private final ObjectMapper json;
+    private final Optional<RegistryCredential> credential;
 
-    RegistryRequests(HttpClient client, Duration timeout, Clock clock, ObjectMapper json) {
+    RegistryRequests(HttpClient client, Duration timeout, Clock clock, ObjectMapper json, Optional<RegistryCredential> credential) {
         this.client = Objects.requireNonNull(client, "client");
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.json = Objects.requireNonNull(json, "json");
+        this.credential = Objects.requireNonNull(credential, "credential");
     }
 
     RegistryAnswer get(URI address, Optional<String> token, String... headers) {
@@ -41,6 +50,10 @@ final class RegistryRequests {
 
     RegistryAnswer head(URI address, Optional<String> token, String... headers) {
         return send("HEAD", address, token, headers);
+    }
+
+    Optional<String> dockerHubToken(URI hubApi) {
+        return credential.map(login -> dockerHubTokenOf(hubApi, login));
     }
 
     JsonNode body(RegistryAnswer answer) {
@@ -52,33 +65,84 @@ final class RegistryRequests {
     }
 
     private RegistryAnswer send(String method, URI address, Optional<String> token, String... headers) {
-        HttpResponse<String> response = exchange(request(method, address, token, headers));
-        BearerChallenge challenge = new BearerChallenge(response.headers().firstValue("WWW-Authenticate").orElse(""));
-        if (response.statusCode() == UNAUTHORIZED && token.isEmpty() && challenge.isBearer()) {
-            Optional<String> anonymousToken = Optional.of(anonymousToken(challenge));
-            return new RegistryAnswer(successful(exchange(request(method, address, anonymousToken, headers))), anonymousToken);
+        HttpResponse<String> response = exchange(request(method, address, token.map(this::bearer), headers));
+        if (response.statusCode() != UNAUTHORIZED) {
+            return new RegistryAnswer(successful(response), token);
+        }
+        String challengeHeader = response.headers().firstValue("WWW-Authenticate").orElse("");
+        BearerChallenge challenge = new BearerChallenge(challengeHeader);
+        if (token.isEmpty() && challenge.isBearer()) {
+            Optional<String> fetched = Optional.of(tokenFor(challenge));
+            return new RegistryAnswer(successful(exchange(request(method, address, fetched.map(this::bearer), headers))), fetched);
+        }
+        if (credential.isPresent() && isBasic(challengeHeader)) {
+            return new RegistryAnswer(successful(loggedIn(exchange(request(method, address, Optional.of(basic()), headers)))), token);
         }
         return new RegistryAnswer(successful(response), token);
     }
 
-    private String anonymousToken(BearerChallenge challenge) {
-        RegistryAnswer answer = new RegistryAnswer(successful(exchange(request("GET", challenge.tokenAddress(), Optional.empty()))), Optional.empty());
-        JsonNode body = body(answer);
-        JsonNode token = body.hasNonNull("token") ? body.get("token") : body.path("access_token");
-        if (!token.isTextual() || token.asText().isBlank()) {
-            throw new RegistryRejectedException("No token from " + answer.response().uri(), answer.response().statusCode());
-        }
-        return token.asText();
+    private String tokenFor(BearerChallenge challenge) {
+        HttpResponse<String> response = loggedIn(exchange(request("GET", challenge.tokenAddress(), credential.map(login -> basic()))));
+        return textOf(new RegistryAnswer(successful(response), Optional.empty()), "token", "access_token");
     }
 
-    private HttpRequest request(String method, URI address, Optional<String> token, String... headers) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(address).timeout(timeout).header("User-Agent", USER_AGENT)
-                .method(method, HttpRequest.BodyPublishers.noBody());
-        token.ifPresent(value -> request.header("Authorization", "Bearer " + value));
+    private String dockerHubTokenOf(URI hubApi, RegistryCredential login) {
+        HttpRequest request = builder(hubApi.resolve("/v2/auth/token")).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(hubLogin(login))).build();
+        HttpResponse<String> response = exchange(request);
+        if (response.statusCode() == UNAUTHORIZED || response.statusCode() == FORBIDDEN) {
+            throw new RegistryLoginRejectedException(login.registry());
+        }
+        return textOf(new RegistryAnswer(successful(response), Optional.empty()), "access_token", "token");
+    }
+
+    private String hubLogin(RegistryCredential login) {
+        try {
+            return json.writeValueAsString(Map.of("identifier", login.userName(), "secret", login.secret().reveal()));
+        } catch (JsonProcessingException e) {
+            throw new RegistryRejectedException("Cannot write the Docker Hub login", 0);
+        }
+    }
+
+    private String textOf(RegistryAnswer answer, String field, String alternative) {
+        JsonNode body = body(answer);
+        JsonNode value = body.hasNonNull(field) ? body.get(field) : body.path(alternative);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            throw new RegistryRejectedException("No token from " + answer.response().uri(), answer.response().statusCode());
+        }
+        return value.asText();
+    }
+
+    private HttpResponse<String> loggedIn(HttpResponse<String> response) {
+        if (credential.isPresent() && response.statusCode() == UNAUTHORIZED) {
+            throw new RegistryLoginRejectedException(credential.get().registry());
+        }
+        return response;
+    }
+
+    private boolean isBasic(String challengeHeader) {
+        return challengeHeader.trim().toLowerCase(Locale.ROOT).startsWith(BASIC_SCHEME);
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private String basic() {
+        return new BasicAuthorization(credential.orElseThrow()).header();
+    }
+
+    private HttpRequest request(String method, URI address, Optional<String> authorization, String... headers) {
+        HttpRequest.Builder request = builder(address).method(method, HttpRequest.BodyPublishers.noBody());
+        authorization.ifPresent(value -> request.header("Authorization", value));
         if (headers.length > 0) {
             request.headers(headers);
         }
         return request.build();
+    }
+
+    private HttpRequest.Builder builder(URI address) {
+        return HttpRequest.newBuilder(address).timeout(timeout).header("User-Agent", USER_AGENT);
     }
 
     private HttpResponse<String> exchange(HttpRequest request) {

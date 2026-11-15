@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageRepository;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPortMock;
+import com.linkintersystems.myai.port.out.registry.RegistryLoginRejectedException;
 import com.linkintersystems.myai.port.out.registry.RegistryRateLimitedException;
 import java.io.IOException;
 import java.net.http.HttpResponse;
@@ -51,6 +53,19 @@ class ImageUpdatesSemiIntegrationTest {
 
             assertThat(Files.readString(checks)).contains("0.41.0-rocm");
             assertThat(Files.readString(checks)).doesNotContain(service.substring("/services/".length()));
+        }
+    }
+
+    @Test
+    void linksARejectedRegistryCredentialToTheSecretsPage() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            myai.bean(ImageRegistryPortMock.class).fail(OLLAMA, new RegistryLoginRejectedException(new RegistryHost("docker.io")));
+            add(myai, "ollama-rocm", "GPU");
+
+            myai.bean(ImageUpdateCheckPort.class).checkDue();
+
+            assertThat(myai.get("/services").body()).contains("The registry docker.io rejected the registry credential")
+                    .contains("Check the registry credentials").contains("href=\"/secrets\"");
         }
     }
 

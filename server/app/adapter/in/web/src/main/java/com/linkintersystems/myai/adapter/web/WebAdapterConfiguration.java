@@ -6,6 +6,7 @@ import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
+import com.linkintersystems.myai.port.in.registry.ManageRegistryCredentialsPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
@@ -64,6 +65,11 @@ public class WebAdapterConfiguration {
     @Bean
     ImageVersionsController imageVersionsController(BrowseImageVersionsPort versions) {
         return new ImageVersionsController(versions);
+    }
+
+    @Bean
+    SecretsController secretsController(ManageRegistryCredentialsPort registryCredentials) {
+        return new SecretsController(registryCredentials);
     }
 
     @Bean

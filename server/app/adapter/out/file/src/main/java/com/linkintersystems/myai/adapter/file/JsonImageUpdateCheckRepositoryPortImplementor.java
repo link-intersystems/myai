@@ -61,7 +61,7 @@ public final class JsonImageUpdateCheckRepositoryPortImplementor implements Imag
         Map<String, String> digests = new LinkedHashMap<>();
         check.digests().forEach((tag, digest) -> digests.put(tag, digest.value()));
         StoredFailure failure = check.failure().map(reason -> new StoredFailure(reason.reason(), reason.at().toString(),
-                reason.retryAt().map(Instant::toString).orElse(null))).orElse(null);
+                reason.retryAt().map(Instant::toString).orElse(null), reason.credentialRejected() ? Boolean.TRUE : null)).orElse(null);
         return new StoredCheck(check.repository().registry(), check.repository().path(), check.attemptedAt().toString(), tags,
                 digests, failure);
     }
@@ -72,7 +72,8 @@ public final class JsonImageUpdateCheckRepositoryPortImplementor implements Imag
         Map<String, ImageDigest> digests = new LinkedHashMap<>();
         stored.digests().forEach((tag, digest) -> digests.put(tag, new ImageDigest(digest)));
         Optional<ImageUpdateFailure> failure = Optional.ofNullable(stored.failure()).map(reason -> new ImageUpdateFailure(
-                reason.reason(), Instant.parse(reason.at()), Optional.ofNullable(reason.retryAt()).map(Instant::parse)));
+                reason.reason(), Instant.parse(reason.at()), Optional.ofNullable(reason.retryAt()).map(Instant::parse),
+                Boolean.TRUE.equals(reason.credentialRejected())));
         return new ImageUpdateCheck(new LlmServiceId(service), new ImageRepository(stored.registry(), stored.path()),
                 Instant.parse(stored.attemptedAt()), tags, digests, failure);
     }
@@ -94,6 +95,6 @@ public final class JsonImageUpdateCheckRepositoryPortImplementor implements Imag
     private record StoredTag(String name, String published) {
     }
 
-    private record StoredFailure(String reason, String at, String retryAt) {
+    private record StoredFailure(String reason, String at, String retryAt, Boolean credentialRejected) {
     }
 }

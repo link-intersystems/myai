@@ -6,7 +6,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-public record ImageUpdateProblem(LlmServiceId service, LlmServiceName name, String reason, Instant at, Optional<Instant> retryAt) {
+public record ImageUpdateProblem(LlmServiceId service, LlmServiceName name, String reason, Instant at, Optional<Instant> retryAt,
+        boolean credentialRejected) {
 
     public ImageUpdateProblem {
         Objects.requireNonNull(service, "service");

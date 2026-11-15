@@ -6,11 +6,16 @@ import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageRepository;
 import com.linkintersystems.myai.domain.image.ImageUpdateCheck;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.domain.registry.RegistryCredentials;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
+import com.linkintersystems.myai.domain.secret.Secret;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.port.in.image.ImageUpdateProblem;
+import com.linkintersystems.myai.port.out.registry.RegistryLoginRejectedException;
 import com.linkintersystems.myai.port.out.registry.RegistryRateLimitedException;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,6 +47,31 @@ class ImageUpdateCheckPortImplementorComponentTest {
         assertThat(fixture.registry.tagRequests(FAKE_LLM)).isEqualTo(1);
         assertThat(fixture.imageUpdateChecks.findAll()).extracting(ImageUpdateCheck::service).containsExactly(first, second);
         assertThat(fixture.imageUpdateChecks.find(first).orElseThrow().tags()).isEqualTo(TAGS);
+    }
+
+    @Test
+    void asksTheRegistryWithTheCredentialOfItsHostOnly() {
+        RegistryCredential dockerHub = new RegistryCredential(new RegistryHost("docker.io"), "whale", new Secret("s3cret"), START);
+        fixture.registryCredentials.save(RegistryCredentials.NONE.with(dockerHub)
+                .with(new RegistryCredential(new RegistryHost("ghcr.io"), "octocat", new Secret("other"), START)));
+        fixture.createService("First");
+
+        checkAt(START);
+
+        assertThat(fixture.registry.lastCredential(FAKE_LLM)).contains(dockerHub);
+    }
+
+    @Test
+    void reportsARejectedCredentialAsSuch() {
+        fixture.registry.fail(FAKE_LLM, new RegistryLoginRejectedException(new RegistryHost("docker.io")));
+        fixture.createService("First");
+
+        checkAt(START);
+
+        assertThat(fixture.imageUpdateCheck(clockAt(START)).problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.reason()).isEqualTo("The registry docker.io rejected the registry credential");
+            assertThat(problem.credentialRejected()).isTrue();
+        });
     }
 
     @Test

@@ -24,6 +24,7 @@ import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPor
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPortMock;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
@@ -46,6 +47,7 @@ final class LlmServiceFixture {
     final ImageUpdateCheckRepositoryPortMock imageUpdateChecks = new ImageUpdateCheckRepositoryPortMock();
     final ImageUpdateSettingsRepositoryPortMock imageUpdateSettings = new ImageUpdateSettingsRepositoryPortMock();
     final ImageRegistryPortMock registry = new ImageRegistryPortMock();
+    final RegistryCredentialStorePortMock registryCredentials = new RegistryCredentialStorePortMock();
     final ImageUpdates imageUpdates = new ImageUpdates(imageUpdateChecks, imageUpdateSettings, runtime);
     final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
     final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
@@ -101,12 +103,12 @@ final class LlmServiceFixture {
     }
 
     ImageUpdateCheckPortImplementor imageUpdateCheck(Clock clock) {
-        return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, imageUpdateChecks,
+        return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, registryCredentials, imageUpdateChecks,
                 imageUpdateSettings, clock);
     }
 
     BrowseImageVersionsPortImplementor browseImageVersions(Clock clock) {
-        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, imageUpdateChecks,
+        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, registryCredentials, imageUpdateChecks,
                 imageUpdateSettings, clock);
     }
 

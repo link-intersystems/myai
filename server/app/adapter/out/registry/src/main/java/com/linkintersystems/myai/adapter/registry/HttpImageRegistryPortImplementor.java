@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageRepository;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
 import java.net.ProxySelector;
 import java.net.http.HttpClient;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class HttpImageRegistryPortImplementor implements ImageRegistryPort {
 
@@ -26,10 +28,11 @@ public final class HttpImageRegistryPortImplementor implements ImageRegistryPort
     }
 
     @Override
-    public List<RegistryTag> tags(ImageRepository repository) {
+    public List<RegistryTag> tags(ImageRepository repository, Optional<RegistryCredential> credential) {
         Objects.requireNonNull(repository, "repository");
+        Objects.requireNonNull(credential, "credential");
         try (HttpClient client = newClient()) {
-            RegistryRequests requests = requests(client);
+            RegistryRequests requests = requests(client, credential);
             return addresses.dockerHubApi(repository)
                     .map(hubApi -> new DockerHubTagListing(requests).tags(hubApi, repository))
                     .orElseGet(() -> new OciTagListing(requests).tags(addresses.registryApi(repository), repository));
@@ -37,16 +40,17 @@ public final class HttpImageRegistryPortImplementor implements ImageRegistryPort
     }
 
     @Override
-    public ImageDigest digest(ImageRepository repository, String tag) {
+    public ImageDigest digest(ImageRepository repository, String tag, Optional<RegistryCredential> credential) {
+        Objects.requireNonNull(credential, "credential");
         Objects.requireNonNull(repository, "repository");
         Objects.requireNonNull(tag, "tag");
         try (HttpClient client = newClient()) {
-            return new OciDigestLookup(requests(client)).digest(addresses.registryApi(repository), repository, tag);
+            return new OciDigestLookup(requests(client, credential)).digest(addresses.registryApi(repository), repository, tag);
         }
     }
 
-    private RegistryRequests requests(HttpClient client) {
-        return new RegistryRequests(client, timeout, clock, json);
+    private RegistryRequests requests(HttpClient client, Optional<RegistryCredential> credential) {
+        return new RegistryRequests(client, timeout, clock, json, credential);
     }
 
     private HttpClient newClient() {

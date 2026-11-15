@@ -18,6 +18,7 @@ import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.time.Clock;
@@ -61,16 +62,18 @@ public class ImageUpdateConfiguration {
 
     @Bean
     ImageUpdateCheckPort imageUpdateCheckPort(LlmServiceRepositoryPort repository, LlmServiceTypes types, SecretStorePort secrets,
-            ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
+            ListLlmDevicesPort devices, ImageRegistryPort registry, RegistryCredentialStorePort credentials,
+            ImageUpdateCheckRepositoryPort checks,
             ImageUpdateSettingsRepositoryPort settings) {
-        return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, checks, settings, Clock.systemUTC());
+        return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, credentials, checks, settings, Clock.systemUTC());
     }
 
     @Bean
     BrowseImageVersionsPort browseImageVersionsPort(LlmServiceRepositoryPort repository, LlmServiceTypes types, SecretStorePort secrets,
-            ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
+            ListLlmDevicesPort devices, ImageRegistryPort registry, RegistryCredentialStorePort credentials,
+            ImageUpdateCheckRepositoryPort checks,
             ImageUpdateSettingsRepositoryPort settings) {
-        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, checks, settings, Clock.systemUTC());
+        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, credentials, checks, settings, Clock.systemUTC());
     }
 
     @Bean(initMethod = "start", destroyMethod = "stop")

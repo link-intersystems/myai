@@ -35,7 +35,7 @@
         <fieldset>
             <legend>Image versions</legend>
             <p><label><input type="checkbox" name="enabled" value="true" th:checked="${imageUpdates.enabled()}"> Check the registries for newer image versions</label>
-                <span class="muted">Docker Hub and ghcr.io, anonymously; marks LLM services that can be updated</span></p>
+                <span class="muted">anonymously, or with the <a th:href="@{/secrets}">registry credentials</a>; marks LLM services that can be updated</span></p>
             <p><label>Check every <input name="intervalHours" type="number" min="1" max="168" required th:value="${imageUpdates.intervalHours()}"></label>
                 <span class="muted">hours</span></p>
             <p><button type="submit">Save</button></p>
@@ -44,6 +44,7 @@
                     <span th:text="|${p.name().value()}: ${p.reason()}|">problem</span>
                     <span class="muted" th:text="|at ${p.at()}|">at</span>
                     <span class="muted" th:if="${p.retryAt().isPresent()}" th:text="|, next try after ${p.retryAt().get()}|">retry</span>
+                    <a th:if="${p.credentialRejected()}" th:href="@{/secrets}">Check the registry credentials</a>
                 </li>
             </ul>
         </fieldset>

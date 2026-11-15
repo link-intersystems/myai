@@ -12,6 +12,7 @@ import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryException;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.time.Clock;
@@ -26,18 +27,21 @@ public final class BrowseImageVersionsPortImplementor implements BrowseImageVers
     private final SecretStorePort secrets;
     private final ListLlmDevicesPort devices;
     private final ImageRegistryPort registry;
+    private final RegistryCredentialStorePort credentials;
     private final ImageUpdateCheckRepositoryPort checks;
     private final ImageUpdateSettingsRepositoryPort settings;
     private final Clock clock;
 
     public BrowseImageVersionsPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types, SecretStorePort secrets,
-            ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
+            ListLlmDevicesPort devices, ImageRegistryPort registry, RegistryCredentialStorePort credentials,
+            ImageUpdateCheckRepositoryPort checks,
             ImageUpdateSettingsRepositoryPort settings, Clock clock) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.credentials = Objects.requireNonNull(credentials, "credentials");
         this.checks = Objects.requireNonNull(checks, "checks");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -46,7 +50,7 @@ public final class BrowseImageVersionsPortImplementor implements BrowseImageVers
     @Override
     public ImageVersionsView versions(LlmServiceId service) {
         ServiceImage image = imageOf(service);
-        new ImageUpdateChecks(registry, checks, clock).run(List.of(image));
+        new ImageUpdateChecks(credentialedRegistry(), checks, clock).run(List.of(image));
         ImageUpdateCheck check = checks.find(service).filter(found -> found.repository().equals(image.repository()))
                 .orElseThrow(() -> new ImageVersionsUnavailableException(service));
         return new ImageVersionsViews().of(image, check);
@@ -57,7 +61,7 @@ public final class BrowseImageVersionsPortImplementor implements BrowseImageVers
         Objects.requireNonNull(tag, "tag");
         ServiceImage image = imageOf(service);
         try {
-            return Optional.of(registry.digest(image.repository(), tag).value());
+            return Optional.of(credentialedRegistry().digest(image.repository(), tag).value());
         } catch (ImageRegistryException e) {
             return Optional.empty();
         }
@@ -70,5 +74,9 @@ public final class BrowseImageVersionsPortImplementor implements BrowseImageVers
         }
         return new ServiceImages(types, new LlmServiceConfigs(secrets)).of(service, devices.devices())
                 .orElseThrow(() -> new ImageVersionsUnavailableException(id));
+    }
+
+    private CredentialedRegistry credentialedRegistry() {
+        return new CredentialedRegistry(registry, credentials);
     }
 }

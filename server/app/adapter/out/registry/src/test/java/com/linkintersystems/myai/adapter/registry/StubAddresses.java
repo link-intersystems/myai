@@ -1,6 +1,6 @@
 package com.linkintersystems.myai.adapter.registry;
 
-import com.linkintersystems.myai.domain.image.ImageRepository;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
 import java.net.URI;
 import java.util.Objects;
 import java.util.Optional;
@@ -14,12 +14,12 @@ final class StubAddresses implements RegistryAddresses {
     }
 
     @Override
-    public URI registryApi(ImageRepository repository) {
+    public URI registryApi(RegistryHost registry) {
         return stub;
     }
 
     @Override
-    public Optional<URI> dockerHubApi(ImageRepository repository) {
-        return repository.isOnDockerHub() ? Optional.of(stub) : Optional.empty();
+    public Optional<URI> dockerHubApi(RegistryHost registry) {
+        return registry.isDockerHub() ? Optional.of(stub) : Optional.empty();
     }
 }

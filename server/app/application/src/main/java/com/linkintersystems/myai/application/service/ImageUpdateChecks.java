@@ -7,7 +7,6 @@ import com.linkintersystems.myai.domain.image.ImageUpdateFailure;
 import com.linkintersystems.myai.domain.image.RegistryTag;
 import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryException;
-import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -19,11 +18,11 @@ import java.util.stream.Collectors;
 
 final class ImageUpdateChecks {
 
-    private final ImageRegistryPort registry;
+    private final CredentialedRegistry registry;
     private final ImageUpdateCheckRepositoryPort checks;
     private final Clock clock;
 
-    ImageUpdateChecks(ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks, Clock clock) {
+    ImageUpdateChecks(CredentialedRegistry registry, ImageUpdateCheckRepositoryPort checks, Clock clock) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.checks = Objects.requireNonNull(checks, "checks");
         this.clock = Objects.requireNonNull(clock, "clock");

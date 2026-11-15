@@ -19,7 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public final class WebInterfaceFallbackFilter extends OncePerRequestFilter implements Ordered {
 
     static final int ORDER = AuthenticationFilter.ORDER + 10;
-    private static final List<String> MYAI_PATHS = List.of("/services", "/devices", "/dashboard", "/users", "/account", "/login",
+    private static final List<String> MYAI_PATHS = List.of("/services", "/devices", "/dashboard", "/users", SecretsController.PATH, "/account", "/login",
             "/logout", "/register", "/routing", RouterController.PREFIX, "/myai", "/myai-assets", "/plugins", "/error");
 
     private final ForwardWebInterfacePort webInterfaces;

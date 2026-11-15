@@ -5,12 +5,20 @@ import com.linkintersystems.myai.testing.httpstub.StubRequest;
 import com.linkintersystems.myai.testing.httpstub.StubResponse;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
 final class StubRegistry implements AutoCloseable {
 
+    static final String USER = "octocat";
+    static final String SECRET = "s3cret";
+
     private static final String TOKEN = "t0k";
+    private static final String USER_TOKEN = "us3r-t0k";
+    private static final String HUB_TOKEN = "hub-t0k";
+    private static final String BASIC = "Basic " + Base64.getEncoder().encodeToString((USER + ":" + SECRET).getBytes(StandardCharsets.UTF_8));
 
     private final StubHttpServer server = new StubHttpServer(this::handle);
 
@@ -32,7 +40,15 @@ final class StubRegistry implements AutoCloseable {
 
     private StubResponse handle(StubRequest request) {
         return switch (request.path()) {
-            case "/token" -> json(200, "{\"token\":\"" + TOKEN + "\",\"expires_in\":300}");
+            case "/token" -> token(request);
+            case "/v2/team/private/tags/list" -> hasAuthorization(request, "Bearer " + USER_TOKEN) ? json(200, "{\"tags\":[\"secret-1\"]}")
+                    : privateChallenge();
+            case "/v2/basic/app/tags/list" -> hasAuthorization(request, BASIC) ? json(200, "{\"tags\":[\"basic-1\"]}")
+                    : json(401, "{}").withHeader("WWW-Authenticate", "Basic realm=\"stub\"");
+            case "/v2/auth/token" -> hubToken(request);
+            case "/v2/namespaces/team/repositories/private/tags" -> hasAuthorization(request, "Bearer " + HUB_TOKEN)
+                    ? json(200, "{\"next\":null,\"results\":[{\"name\":\"hub-secret-1\",\"tag_last_pushed\":null}]}")
+                    : json(403, "{\"message\":\"permission denied\"}");
             case "/v2/team/app/tags/list" -> authorized(request) ? tagList(request) : challenge();
             case "/v2/team/app/manifests/main" -> authorized(request) ? manifest() : challenge();
             case "/v2/namespaces/ollama/repositories/ollama/tags" -> hubTags(request);
@@ -40,6 +56,28 @@ final class StubRegistry implements AutoCloseable {
             case "/v2/slow/app/tags/list" -> slowly(json(200, "{\"tags\":[]}"));
             default -> json(404, "{\"errors\":[]}");
         };
+    }
+
+    private StubResponse token(StubRequest request) {
+        if (request.header("Authorization").isEmpty()) {
+            return json(200, "{\"token\":\"" + TOKEN + "\",\"expires_in\":300}");
+        }
+        return hasAuthorization(request, BASIC) ? json(200, "{\"access_token\":\"" + USER_TOKEN + "\"}") : json(401, "{}");
+    }
+
+    private StubResponse hubToken(StubRequest request) {
+        boolean valid = request.method().equals("POST") && request.bodyText().contains("\"identifier\":\"" + USER + "\"")
+                && request.bodyText().contains("\"secret\":\"" + SECRET + "\"");
+        return valid ? json(200, "{\"access_token\":\"" + HUB_TOKEN + "\"}") : json(401, "{}");
+    }
+
+    private StubResponse privateChallenge() {
+        return json(401, "{\"errors\":[]}").withHeader("WWW-Authenticate",
+                "Bearer realm=\"" + address() + "/token\",service=\"stub\",scope=\"repository:team/private:pull\"");
+    }
+
+    private boolean hasAuthorization(StubRequest request, String authorization) {
+        return request.header("Authorization").filter(authorization::equals).isPresent();
     }
 
     private StubResponse tagList(StubRequest request) {

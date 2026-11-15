@@ -3,6 +3,7 @@ package com.linkintersystems.myai.port.out.registry;
 import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageRepository;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,16 +15,19 @@ public class ImageRegistryPortMock implements ImageRegistryPort {
     private final Map<ImageRepository, Map<String, ImageDigest>> digests = new HashMap<>();
     private final Map<ImageRepository, ImageRegistryException> failures = new HashMap<>();
     private final Map<ImageRepository, Integer> tagRequests = new HashMap<>();
+    private final Map<ImageRepository, Optional<RegistryCredential>> credentials = new HashMap<>();
 
     @Override
-    public synchronized List<RegistryTag> tags(ImageRepository repository) {
+    public synchronized List<RegistryTag> tags(ImageRepository repository, Optional<RegistryCredential> credential) {
         tagRequests.merge(repository, 1, Integer::sum);
+        credentials.put(repository, credential);
         throwFailureOf(repository);
         return tags.getOrDefault(repository, List.of());
     }
 
     @Override
-    public synchronized ImageDigest digest(ImageRepository repository, String tag) {
+    public synchronized ImageDigest digest(ImageRepository repository, String tag, Optional<RegistryCredential> credential) {
+        credentials.put(repository, credential);
         throwFailureOf(repository);
         return Optional.ofNullable(digests.getOrDefault(repository, Map.of()).get(tag))
                 .orElseThrow(() -> new RegistryRejectedException("No digest for " + repository + ":" + tag, 404));
@@ -49,7 +53,12 @@ public class ImageRegistryPortMock implements ImageRegistryPort {
         return tagRequests.getOrDefault(repository, 0);
     }
 
+    public synchronized Optional<RegistryCredential> lastCredential(ImageRepository repository) {
+        return credentials.getOrDefault(repository, Optional.empty());
+    }
+
     public synchronized void reset() {
+        credentials.clear();
         tags.clear();
         digests.clear();
         failures.clear();

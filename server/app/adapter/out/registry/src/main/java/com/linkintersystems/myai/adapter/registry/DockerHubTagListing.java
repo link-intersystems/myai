@@ -24,8 +24,9 @@ final class DockerHubTagListing {
     List<RegistryTag> tags(URI hubApi, ImageRepository repository) {
         List<RegistryTag> tags = new ArrayList<>();
         Optional<URI> page = Optional.of(firstPage(hubApi, repository));
+        Optional<String> token = requests.dockerHubToken(hubApi);
         while (page.isPresent()) {
-            JsonNode body = requests.body(requests.get(page.get(), Optional.empty()));
+            JsonNode body = requests.body(requests.get(page.get(), token));
             body.path("results").forEach(result -> tags.add(tag(result)));
             page = nextPage(body);
         }
