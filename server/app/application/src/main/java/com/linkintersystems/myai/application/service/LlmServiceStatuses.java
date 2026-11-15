@@ -18,13 +18,15 @@ final class LlmServiceStatuses {
     private final LlmServiceConfigs configs;
     private final RouterClients routerClients;
     private final ServiceReadinessPort readiness;
+    private final ImageUpdates imageUpdates;
 
     LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs, RouterClients routerClients,
-            ServiceReadinessPort readiness) {
+            ServiceReadinessPort readiness, ImageUpdates imageUpdates) {
         this.types = Objects.requireNonNull(types, "types");
         this.configs = Objects.requireNonNull(configs, "configs");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.readiness = Objects.requireNonNull(readiness, "readiness");
+        this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
     }
 
     LlmServiceStatus statusOf(LlmService service, Optional<ManagedContainer> container, List<LlmDevice> found) {
@@ -34,7 +36,12 @@ final class LlmServiceStatuses {
         }
         boolean running = container.filter(ManagedContainer::isRunning).isPresent();
         return new LlmServiceStatus(running ? runningState(container.get()) : LlmServiceState.STOPPED,
-                running && type.isPresent() && isOutdated(container.get(), service, type.get(), found));
+                running && type.isPresent() && isOutdated(container.get(), service, type.get(), found),
+                isUpdateable(service, container, found));
+    }
+
+    private boolean isUpdateable(LlmService service, Optional<ManagedContainer> container, List<LlmDevice> found) {
+        return new ServiceImages(types, configs).of(service, found).filter(image -> imageUpdates.isUpdateable(image, container)).isPresent();
     }
 
     private LlmServiceState runningState(ManagedContainer container) {

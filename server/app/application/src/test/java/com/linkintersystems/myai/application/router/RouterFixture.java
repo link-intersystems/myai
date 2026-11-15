@@ -7,6 +7,7 @@ import com.linkintersystems.myai.application.service.EditLlmServicePortImplement
 import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
 import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
+import com.linkintersystems.myai.application.service.ImageUpdates;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RouterClients;
@@ -30,6 +31,8 @@ import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPortMock;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPortMock;
+import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPortMock;
+import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.router.ApiTranslationPortMock;
@@ -121,7 +124,8 @@ final class RouterFixture {
         LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
         new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients, new ServiceReadinessPortMock())
+                runtime, routerClients, new ServiceReadinessPortMock(),
+                new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(), new ImageUpdateSettingsRepositoryPortMock(), runtime))
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
                         Map.of("context", List.of("4096"), "token", List.of(token))));
         return id;

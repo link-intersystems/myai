@@ -7,10 +7,12 @@ import com.linkintersystems.myai.adapter.registry.PublicRegistryAddresses;
 import com.linkintersystems.myai.adapter.scheduler.ImageUpdateScheduler;
 import com.linkintersystems.myai.application.service.ImageUpdateCheckPortImplementor;
 import com.linkintersystems.myai.application.service.ImageUpdateSettingsPortImplementor;
+import com.linkintersystems.myai.application.service.ImageUpdates;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
+import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPort;
@@ -42,6 +44,12 @@ public class ImageUpdateConfiguration {
     @Bean
     ImageUpdateSettingsRepositoryPort imageUpdateSettingsRepositoryPort(ServiceProperties properties) {
         return new JsonImageUpdateSettingsRepositoryPortImplementor(properties.dataDir());
+    }
+
+    @Bean
+    ImageUpdates imageUpdates(ImageUpdateCheckRepositoryPort checks, ImageUpdateSettingsRepositoryPort settings,
+            ContainerRuntimePort runtime) {
+        return new ImageUpdates(checks, settings, runtime);
     }
 
     @Bean

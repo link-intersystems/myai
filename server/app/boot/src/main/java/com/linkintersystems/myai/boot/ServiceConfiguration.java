@@ -13,6 +13,7 @@ import com.linkintersystems.myai.application.service.AuthenticateServicePortImpl
 import com.linkintersystems.myai.application.service.CreateLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.EditLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.FollowLlmServiceLogsPortImplementor;
+import com.linkintersystems.myai.application.service.ImageUpdates;
 import com.linkintersystems.myai.application.service.ListLlmServiceTypesPortImplementor;
 import com.linkintersystems.myai.application.service.ListLlmServicesPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceBindingPortImplementor;
@@ -103,9 +104,9 @@ public class ServiceConfiguration {
     @Bean
     ListLlmServicesPort listLlmServicesPort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients,
-            ServiceReadinessPort readiness) {
+            ServiceReadinessPort readiness, ImageUpdates imageUpdates) {
         return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                readiness);
+                readiness, imageUpdates);
     }
 
     @Bean
@@ -117,9 +118,9 @@ public class ServiceConfiguration {
     @Bean
     EditLlmServicePort editLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness) {
+            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness, ImageUpdates imageUpdates) {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime, routerClients,
-                readiness);
+                readiness, imageUpdates);
     }
 
     @Bean

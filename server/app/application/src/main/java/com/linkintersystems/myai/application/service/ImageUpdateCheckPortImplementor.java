@@ -48,7 +48,7 @@ public final class ImageUpdateCheckPortImplementor implements ImageUpdateCheckPo
             return;
         }
         Instant now = clock.instant();
-        List<ServiceImage> due = new ServiceImages(repository, types, secrets, devices).managed().stream()
+        List<ServiceImage> due = new ServiceImages(types, new LlmServiceConfigs(secrets)).of(repository.findAll(), devices.devices()).stream()
                 .filter(image -> isDue(image, current, now)).toList();
         new ImageUpdateChecks(registry, checks, clock).run(due);
     }

@@ -13,6 +13,7 @@ import com.github.dockerjava.api.model.Frame;
 import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Ulimit;
 import com.github.dockerjava.api.model.Volume;
+import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
@@ -27,7 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public final class DockerContainerRuntimePortImplementor implements ContainerRuntimePort, AutoCloseable {
@@ -92,6 +95,17 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
             } catch (IOException e) {
                 throw new ContainerRuntimeException("Cannot close the log stream", e);
             }
+        });
+    }
+
+    @Override
+    public Set<ImageDigest> registryDigests(ManagedContainer container) {
+        return docker(() -> {
+            String image = docker.inspectContainerCmd(container.containerId()).exec().getImageId();
+            List<String> repoDigests = Objects.requireNonNullElse(docker.inspectImageCmd(image).exec().getRepoDigests(), List.of());
+            return repoDigests.stream().filter(reference -> reference.contains("@"))
+                    .map(reference -> new ImageDigest(reference.substring(reference.indexOf('@') + 1)))
+                    .collect(Collectors.toUnmodifiableSet());
         });
     }
 

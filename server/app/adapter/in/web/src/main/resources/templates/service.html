@@ -5,7 +5,7 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
     <p><a th:href="@{/services}">LLM services</a></p>
-    <h2 th:text="${service.name().value()}">name</h2>
+    <h2><span th:text="${service.name().value()}">name</span> <span th:replace="~{service-state :: updateable(${service.status()})}"></span></h2>
     <p class="muted" th:text="${service.typeDisplayName()}">type</p>
     <p class="saved" th:if="${param.saved}">Saved.</p>
     <p class="saved" th:if="${notice}" th:text="${notice}"></p>

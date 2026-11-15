@@ -46,6 +46,7 @@ final class LlmServiceFixture {
     final ImageUpdateCheckRepositoryPortMock imageUpdateChecks = new ImageUpdateCheckRepositoryPortMock();
     final ImageUpdateSettingsRepositoryPortMock imageUpdateSettings = new ImageUpdateSettingsRepositoryPortMock();
     final ImageRegistryPortMock registry = new ImageRegistryPortMock();
+    final ImageUpdates imageUpdates = new ImageUpdates(imageUpdateChecks, imageUpdateSettings, runtime);
     final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
     final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
@@ -87,12 +88,12 @@ final class LlmServiceFixture {
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients, readiness);
+                runtime, routerClients, readiness, imageUpdates);
     }
 
     ListLlmServicesPortImplementor list() {
         return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                readiness);
+                readiness, imageUpdates);
     }
 
     RemoveLlmServicePortImplementor remove() {

@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.port.out.container;
 
+import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 public class ContainerRuntimePortMock implements ContainerRuntimePort {
@@ -17,6 +19,7 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private final Map<String, ContainerSpec> specs = new LinkedHashMap<>();
     private final Map<String, List<LlmServiceHostName>> hostNames = new LinkedHashMap<>();
     private final List<String> logs = new ArrayList<>();
+    private final Map<LlmServiceId, Set<ImageDigest>> registryDigests = new LinkedHashMap<>();
     private int created;
 
     @Override
@@ -64,6 +67,15 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
                 return;
             }
         }
+    }
+
+    @Override
+    public synchronized Set<ImageDigest> registryDigests(ManagedContainer container) {
+        return registryDigests.getOrDefault(container.service(), Set.of());
+    }
+
+    public synchronized void putRegistryDigest(LlmServiceId service, ImageDigest digest) {
+        registryDigests.put(service, Set.of(digest));
     }
 
     public synchronized Optional<ManagedContainer> containerOf(LlmServiceId service) {

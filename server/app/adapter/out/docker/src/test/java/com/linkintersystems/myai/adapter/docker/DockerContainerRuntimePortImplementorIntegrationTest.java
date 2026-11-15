@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.exception.NotFoundException;
+import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +93,18 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
 
         runtime.remove(created);
         assertThat(managed()).isEmpty();
+    }
+
+    @Test
+    void anImageThatWasNotPulledFromARegistryHasNoRegistryDigest() {
+        ManagedContainer created = runtime.create(service, List.of(), "abc123",
+                new ContainerSpec.Builder(IMAGE, 8000).command(List.of("sleep", "300")).build());
+        try {
+            assertThat(runtime.registryDigests(created)).isEqualTo(Set.copyOf(docker.inspectImageCmd(IMAGE).exec().getRepoDigests().stream()
+                    .map(reference -> new ImageDigest(reference.substring(reference.indexOf('@') + 1))).toList()));
+        } finally {
+            runtime.remove(created);
+        }
     }
 
     @Test

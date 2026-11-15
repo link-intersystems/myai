@@ -53,6 +53,23 @@ class ImageUpdatesSemiIntegrationTest {
     }
 
     @Test
+    void marksAServiceWithANewerVersionOfItsVariantOnTheDashboardAndItsPage() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            myai.bean(ImageRegistryPortMock.class).putTags(OLLAMA,
+                    List.of(new RegistryTag("0.40.16-rocm", Optional.empty()), new RegistryTag("0.41.0-rocm", Optional.empty())));
+            String rocm = add(myai, "ollama-rocm", "GPU");
+            String vulkan = add(myai, "ollama-vulkan", "Vulkan");
+            assertThat(myai.get(rocm).body()).doesNotContain("badge updateable");
+
+            myai.bean(ImageUpdateCheckPort.class).checkDue();
+
+            assertThat(myai.get(rocm).body()).contains("badge updateable");
+            assertThat(myai.get(vulkan).body()).as("no newer version without suffix").doesNotContain("badge updateable");
+            assertThat(myai.get("/").body()).containsOnlyOnce("badge updateable");
+        }
+    }
+
+    @Test
     void anAdminSwitchesTheCheckOffAndSetsItsInterval() throws Exception {
         try (RunningMyai myai = new RunningMyai(root)) {
             ImageRegistryPortMock registry = myai.bean(ImageRegistryPortMock.class);

@@ -38,6 +38,7 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .badge.starting { color: var(--starting); background: var(--starting-bg); }
 .badge.offline { color: var(--offline); background: var(--offline-bg); }
 .badge.external { color: var(--muted); }
+.badge.updateable { color: var(--power); border: 1px solid var(--power); }
 .card.service > p { margin: 0 0 8px; }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
 .section-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

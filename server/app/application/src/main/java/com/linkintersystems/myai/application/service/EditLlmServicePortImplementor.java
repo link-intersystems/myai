@@ -43,10 +43,12 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final ContainerRuntimePort runtime;
     private final RouterClients routerClients;
     private final ServiceReadinessPort readiness;
+    private final ImageUpdates imageUpdates;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
-            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness) {
+            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness,
+            ImageUpdates imageUpdates) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
@@ -55,6 +57,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.readiness = Objects.requireNonNull(readiness, "readiness");
+        this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
     }
 
     @Override
@@ -114,7 +117,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
 
     private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
         LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients,
-                readiness);
+                readiness, imageUpdates);
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
