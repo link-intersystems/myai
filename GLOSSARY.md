@@ -48,6 +48,13 @@ _Avoid_: Outdated, update available
 A look at the registry of a managed LLM service's image for its image versions; the result of the last one decides whether the service is updateable.
 _Avoid_: Version check, poll
 
+**Secret**:
+A value the myai app needs but never shows again once saved, such as a password or token. Admins manage the myai server's own secrets on the Secrets page; an LLM service's secrets live with that service.
+
+**Registry credential**:
+The user name and password or access token an admin registers for an image registry, with which the myai app reads its image versions and pulls its images.
+_Avoid_: Registry login, registry account
+
 **Host name**:
 The name under which the other containers on the myai server reach a managed LLM service, made from its name; renaming the service changes it after a restart.
 
