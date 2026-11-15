@@ -78,7 +78,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         ProvidedLlmServiceType type = typeOf(service);
         List<LlmDevice> found = devices.devices();
         new LlmServiceNames(repository).requireUnique(changes.name(), Optional.of(id));
-        LlmService changed = service.configured(changes.name(), service.settings(), assignment(changes, service, found));
+        LlmService changed = service.configured(changes.name(), service.settings(),
+                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found)));
         SubmitResult result = type.type().settingsPage()
                 .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
         return switch (result) {
@@ -136,7 +137,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
                 statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type),
-                imageFieldOf(type));
+                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices());
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {

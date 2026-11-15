@@ -83,6 +83,11 @@ final class SearxngServiceType implements ManagedLlmServiceType, ImageVersioning
     }
 
     @Override
+    public boolean needsLlmDevices() {
+        return false;
+    }
+
+    @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
         SearxngSettings settings = new SearxngSettings(config.settings());
         ContainerSpec.Builder spec = new ContainerSpec.Builder(settings.image(), PORT)

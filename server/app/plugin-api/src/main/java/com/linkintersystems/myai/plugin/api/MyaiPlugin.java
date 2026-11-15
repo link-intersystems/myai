@@ -4,7 +4,7 @@ import java.util.List;
 
 public interface MyaiPlugin {
 
-    String API_VERSION = "1.5";
+    String API_VERSION = "1.6";
 
     default List<LlmServiceType> llmServiceTypes() {
         return List.of();

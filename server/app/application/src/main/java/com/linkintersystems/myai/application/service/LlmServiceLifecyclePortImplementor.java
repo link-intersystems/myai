@@ -55,8 +55,9 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     @Override
     public synchronized StartOutcome start(LlmServiceId id, ConflictResolution resolution) {
         Objects.requireNonNull(resolution, "resolution");
-        LlmService service = service(id);
-        ManagedLlmServiceType type = managedTypeOf(service);
+        LlmService stored = service(id);
+        ManagedLlmServiceType type = managedTypeOf(stored);
+        LlmService service = new LlmDeviceNeed(type).effective(stored);
         List<LlmDevice> found = devices.devices();
         requireAllDevicesFound(service, found);
         List<ConflictingService> conflicts = conflictsOf(service, found);

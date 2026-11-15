@@ -1,6 +1,6 @@
 # myai server stack
 
-`compose.yaml` runs the myai app (`app/`), SearXNG (with valkey and an MCP tool), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, Open WebUI, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
+`compose.yaml` runs the myai app (`app/`), the SearXNG MCP tool (`mcp/`), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, Open WebUI, SearXNG, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
 
 | nginx path | Goes to |
 |---|---|
@@ -25,9 +25,7 @@ docker compose up -d --build --remove-orphans
 docker compose logs myai | grep 'Loaded plugin'
 ```
 
-Settings live in `.env` (there is no `.env.example`). `SEARXNG_SECRET_KEY` is required
-(`openssl rand -hex 32`). The SearXNG volumes `searxng_core-data` and
-`searxng_valkey-data` are external and must already exist. The myai app keeps its plugins in
+Settings live in `.env` (there is no `.env.example`). The myai app keeps its plugins in
 `MYAI_PLUGINS_DIR` (default `/ai/myai-plugins`, seeded with the bundled plugins on first start)
 and its LLM services and routing in the volume `myai-data`.
 
@@ -35,7 +33,8 @@ Then, in the browser:
 
 1. `https://<host>/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
    the models host path `/ai/models/ollama-gpu`, Ollama (ROCm) on the CPU with
-   `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them.
+   `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them. For web search at
+   `/mcp`, add a SearXNG service named "SearXNG" (the MCP tool reaches it as `http://searxng:8080`).
 2. `https://<host>/routing`: configure a routing strategy (passthrough, model-based or
    payload-based) and activate it.
 3. Point clients at `https://<host>/router`.

@@ -71,6 +71,11 @@ final class OpenWebUiServiceType implements ManagedLlmServiceType, ImageVersioni
     }
 
     @Override
+    public boolean needsLlmDevices() {
+        return false;
+    }
+
+    @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
         OpenWebUiSettings settings = new OpenWebUiSettings(config.settings());
         ContainerSpec.Builder spec = new ContainerSpec.Builder(settings.image(), PORT)

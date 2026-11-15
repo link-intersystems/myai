@@ -7,3 +7,4 @@ Bundled plugin `searxng` with the managed LLM service type `searxng`: the SearXN
 - Cache: a volume per service at `/var/cache/searxng`.
 - Reached by other containers on `myai-llm` by its host name: a service named "SearXNG" is `http://searxng:8080`, which `searxng-mcp` in `server/compose.yaml` uses.
 - Web interface (`WebInterface`, on by default): `/` of the container, opened from the dashboard.
+- Needs no LLM devices (`needsLlmDevices()` is `false`): its service page offers none.
