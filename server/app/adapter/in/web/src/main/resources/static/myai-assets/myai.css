@@ -124,6 +124,7 @@ legend { padding: 6px 10px; font-weight: 600; }
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button.icon-button { padding: 4px 6px; line-height: 0; }
 button.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
+button.icon-button.on { color: var(--online); }
 a.icon-button { display: inline-flex; align-items: center; padding: 4px 6px; border-radius: var(--radius); vertical-align: middle; }
 a.icon-button:hover { background: var(--secondary-bg); text-decoration: none; }
 a.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }

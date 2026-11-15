@@ -25,7 +25,7 @@
             <td><strong th:if="${s.active()}">active</strong></td>
             <td class="actions">
                 <form method="post" th:if="${s.active()}" th:action="@{/routing/deactivate}">
-                    <button type="submit" class="icon-button" title="Deactivate" aria-label="Deactivate"><svg th:replace="~{icons :: action-deactivate}"></svg></button>
+                    <button type="submit" class="icon-button on" title="Active: deactivate" aria-label="Deactivate"><svg th:replace="~{icons :: action-deactivate}"></svg></button>
                 </form>
                 <form method="post" th:unless="${s.active() or s.isUnknownType()}"
                       th:action="@{/routing/{id}/activate(id=${s.id().value()})}">
