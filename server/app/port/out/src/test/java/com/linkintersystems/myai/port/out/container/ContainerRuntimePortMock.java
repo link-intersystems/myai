@@ -25,6 +25,7 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private final Map<LlmServiceId, Set<ImageDigest>> registryDigests = new LinkedHashMap<>();
     private final Map<LlmServiceId, Optional<RegistryCredential>> pullCredentials = new LinkedHashMap<>();
     private boolean pullRejected;
+    private Optional<String> buildFailure = Optional.empty();
     private int created;
 
     @Override
@@ -38,6 +39,9 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
         pullCredentials.put(service, pullCredential);
         if (pullRejected) {
             throw new ImagePullRejectedException(spec.image(), new RegistryHost(new ImageReference(spec.image()).repository()), null);
+        }
+        if (buildFailure.isPresent() && spec.buildContext().isPresent()) {
+            throw new ImageBuildFailedException(spec.image(), buildFailure.get(), null);
         }
         if (containers.values().stream().anyMatch(container -> container.service().equals(service))) {
             throw new IllegalStateException("A container for " + service + " exists");
@@ -123,6 +127,10 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     public synchronized void rejectPulls(boolean rejected) {
         pullRejected = rejected;
+    }
+
+    public synchronized void failBuilds(String reason) {
+        buildFailure = Optional.of(reason);
     }
 
     public synchronized Optional<RegistryCredential> pullCredentialOf(LlmServiceId service) {

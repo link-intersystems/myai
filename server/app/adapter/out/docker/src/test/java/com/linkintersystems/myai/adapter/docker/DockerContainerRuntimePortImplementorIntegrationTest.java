@@ -12,13 +12,20 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import com.linkintersystems.myai.plugin.api.ImageBuildContext;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +116,21 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
     }
 
     @Test
+    void buildsAMissingImageFromItsBuildContext() {
+        String built = "myai-it/built:" + suffix;
+        ContainerSpec spec = new ContainerSpec.Builder(built, 8000).command(List.of("sleep", "300"))
+                .buildContext(new DockerfileContext("FROM " + IMAGE + "\nLABEL it.suffix=" + suffix + "\n")).build();
+        try {
+            ManagedContainer created = runtime.create(service, List.of(), "abc123", spec, Optional.empty());
+
+            assertThat(docker.inspectImageCmd(built).exec().getConfig().getLabels()).containsEntry("it.suffix", suffix);
+            runtime.remove(created);
+        } finally {
+            docker.removeImageCmd(built).withForce(true).exec();
+        }
+    }
+
+    @Test
     void ignoresContainersItDidNotCreate() {
         foreignContainers.add(docker.createContainerCmd(IMAGE).withName("myai-foreign-" + suffix)
                 .withCmd("sleep", "300").exec().getId());
@@ -129,6 +151,23 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
             return false;
         } catch (RuntimeException e) {
             return false;
+        }
+    }
+
+    private record DockerfileContext(String dockerfile) implements ImageBuildContext {
+
+        @Override
+        public InputStream open() throws IOException {
+            byte[] content = dockerfile.getBytes(StandardCharsets.UTF_8);
+            ByteArrayOutputStream tar = new ByteArrayOutputStream();
+            try (TarArchiveOutputStream out = new TarArchiveOutputStream(tar)) {
+                TarArchiveEntry entry = new TarArchiveEntry("Dockerfile");
+                entry.setSize(content.length);
+                out.putArchiveEntry(entry);
+                out.write(content);
+                out.closeArchiveEntry();
+            }
+            return new ByteArrayInputStream(tar.toByteArray());
         }
     }
 }

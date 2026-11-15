@@ -40,7 +40,8 @@ public final class RouterClients {
         environment.putAll(client.routerEnvironment(config,
                 new RouterAccess(routerUrl, new Secret(tokenOf(new LlmServiceId(config.id()))))));
         return new ContainerSpec(spec.image(), spec.entrypoint(), spec.command(), environment, spec.deviceNodes(), spec.groups(),
-                spec.volumes(), spec.hostMounts(), spec.shmSizeBytes(), spec.unlimitedMemlock(), spec.stopTimeout(), spec.apiPort());
+                spec.volumes(), spec.hostMounts(), spec.shmSizeBytes(), spec.unlimitedMemlock(), spec.stopTimeout(), spec.apiPort(),
+                spec.buildContext());
     }
 
     Optional<LlmServiceId> serviceOf(String token) {

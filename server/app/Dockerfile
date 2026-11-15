@@ -1,7 +1,9 @@
-# The myai app with its bundled plugins. Build context: server/app.
+# The myai app with its bundled plugins. Build context: server/app, plus server/mcp as the
+# additional context "mcp" (the searxng-mcp plugin bundles it as its image's build context).
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY . .
+COPY --from=mcp . /mcp
 # Gradle and the dependencies are kept in a build cache, so they are downloaded only once.
 RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew \
     && ./gradlew --no-daemon :myai-boot:bootJar :myai-boot:collectBundledPlugins -x test

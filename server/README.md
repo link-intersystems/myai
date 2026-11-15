@@ -33,8 +33,8 @@ Then, in the browser:
 1. `https://<host>/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
    the models host path `/ai/models/ollama-gpu`, Ollama (ROCm) on the CPU with
    `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them. For web search as an
-   MCP tool, build its image once (`docker build -t myai-searxng-mcp:latest mcp`), add a SearXNG
-   service named "SearXNG" and a SearXNG MCP service, and point MCP clients at
+   MCP tool, add a SearXNG service named "SearXNG" and a SearXNG MCP service (its image is
+   built on its first start), and point MCP clients at
    `https://<host>/services/<SearXNG MCP id>/mcp/` with a user's API token as `Authorization: Bearer …`.
 2. `https://<host>/routing`: configure a routing strategy (passthrough, model-based or
    payload-based) and activate it.

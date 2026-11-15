@@ -25,6 +25,7 @@ import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ImageBuildFailedException;
 import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.IOException;
@@ -67,7 +68,7 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
         Objects.requireNonNull(hostNames, "hostNames");
         Objects.requireNonNull(pullCredential, "pullCredential");
         return docker(() -> {
-            ensureImage(spec.image(), pullCredential);
+            ensureImage(spec, pullCredential);
             String id = createCommand(service, fingerprint, spec).withAliases(aliases(hostNames)).exec().getId();
             return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec), false)
                     .orElseThrow();
@@ -124,11 +125,23 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
         return new ContainerLabels().container(container.getId(), container.getLabels(), RUNNING.equals(container.getState()));
     }
 
-    private void ensureImage(String image, Optional<RegistryCredential> pullCredential) throws InterruptedException {
+    private void ensureImage(ContainerSpec spec, Optional<RegistryCredential> pullCredential) throws InterruptedException {
+        if (isPresent(spec.image())) {
+            return;
+        }
+        if (spec.buildContext().isPresent()) {
+            new ContextImageBuild(docker).build(spec.image(), spec.buildContext().get());
+        } else {
+            pull(spec.image(), pullCredential);
+        }
+    }
+
+    private boolean isPresent(String image) {
         try {
             docker.inspectImageCmd(image).exec();
+            return true;
         } catch (NotFoundException e) {
-            pull(image, pullCredential);
+            return false;
         }
     }
 
@@ -198,7 +211,7 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
     private <T> T docker(DockerCall<T> call) {
         try {
             return call.run();
-        } catch (ImagePullRejectedException e) {
+        } catch (ImagePullRejectedException | ImageBuildFailedException e) {
             throw e;
         } catch (DockerException e) {
             throw new ContainerRuntimeException("Docker: " + e.getMessage(), e);

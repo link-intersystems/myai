@@ -19,6 +19,7 @@ import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
 import com.linkintersystems.myai.plugin.api.WebInterfaces;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,7 +71,8 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
         ContainerSpec.Builder spec = new ContainerSpec.Builder(config.settings().get("image").orElse("fake/llm:1"), 8000)
-                .environment("CONTEXT", config.settings().get("context").orElse(""));
+                .environment("CONTEXT", config.settings().get("context").orElse(""))
+                .buildContext(InputStream::nullInputStream);
         config.settings().secret("token").ifPresent(token -> spec.environment("TOKEN", token.reveal()));
         config.devices().forEach(device -> device.deviceNodes().forEach(spec::deviceNode));
         return spec.build();

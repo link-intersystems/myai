@@ -72,6 +72,14 @@ class LlmServiceLifecyclePortImplementorComponentTest {
     }
 
     @Test
+    void namesTheReasonWhyTheImageCouldNotBeBuilt() {
+        fixture.runtime.failBuilds("When using COPY with more than one source file, the destination must be a directory");
+
+        assertThatThrownBy(() -> lifecycle.start(ollama, ConflictResolution.ASK)).isInstanceOf(LlmServiceCannotStartException.class)
+                .hasMessage("Building fake/llm:1 failed: When using COPY with more than one source file, the destination must be a directory");
+    }
+
+    @Test
     void reportsRunningServicesThatShareADeviceAndStartsNothingWhenAsked() {
         LlmServiceId strata = runningServiceOn("Strata", fixture.gpu0.id(), fixture.gpu1.id());
         fixture.assign(ollama, fixture.gpu1.id());

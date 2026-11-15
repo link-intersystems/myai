@@ -15,6 +15,9 @@ services:
     container_name: myai
     build:
       context: ./app
+      # The searxng-mcp plugin bundles server/mcp as the build context of its image.
+      additional_contexts:
+        mcp: ./mcp
     restart: unless-stopped
     # myai stops the LLM services when it stops (up to 2 minutes each, all at once).
     stop_grace_period: 3m
@@ -49,8 +52,9 @@ services:
 
   # Passes only the Docker API calls the myai app needs to run the LLM services (each pattern must
   # match the whole path): ping, list, inspect, create, start, stop, restart, remove and read the
-  # logs of containers, inspect and pull images. Not exec, build, volumes or networks. Which
-  # containers it touches (only those it labelled) is the app's job. Reachable only on docker-control.
+  # logs of containers, exec in them, inspect, pull and build images (from a plugin's bundled build
+  # context). Not volumes or networks. Which containers it touches (only those it labelled) is the
+  # app's job. Reachable only on docker-control.
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-wollomatic/socket-proxy:1.13.1}
     restart: unless-stopped
@@ -67,7 +71,7 @@ services:
       - -allowfrom=0.0.0.0/0
       - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|exec/[a-zA-Z0-9]+/json|images/[^?]+/json)
       - -allowHEAD=(/v1\.[0-9]+)?/_ping
-      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart|exec)|exec/[a-zA-Z0-9]+/start|images/create)
+      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart|exec)|exec/[a-zA-Z0-9]+/start|images/create|build)
       - -allowDELETE=(/v1\.[0-9]+)?/containers/[a-zA-Z0-9_.-]+
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

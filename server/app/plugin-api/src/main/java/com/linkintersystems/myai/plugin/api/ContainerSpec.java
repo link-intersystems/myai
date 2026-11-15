@@ -6,10 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 public record ContainerSpec(String image, List<String> entrypoint, List<String> command,
         Map<String, String> environment, List<String> deviceNodes, List<String> groups, List<ContainerVolume> volumes, List<HostMount> hostMounts,
-        long shmSizeBytes, boolean unlimitedMemlock, Duration stopTimeout, int apiPort) {
+        long shmSizeBytes, boolean unlimitedMemlock, Duration stopTimeout, int apiPort,
+        Optional<ImageBuildContext> buildContext) {
 
     public ContainerSpec {
         Objects.requireNonNull(image, "image");
@@ -21,9 +23,17 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
         volumes = List.copyOf(Objects.requireNonNull(volumes, "volumes"));
         hostMounts = List.copyOf(Objects.requireNonNull(hostMounts, "hostMounts"));
         Objects.requireNonNull(stopTimeout, "stopTimeout");
+        Objects.requireNonNull(buildContext, "buildContext");
         if (image.isBlank() || shmSizeBytes < 0 || stopTimeout.isNegative() || apiPort < 1 || apiPort > 65535) {
             throw new IllegalArgumentException("Invalid container spec for image " + image);
         }
+    }
+
+    public ContainerSpec(String image, List<String> entrypoint, List<String> command, Map<String, String> environment,
+            List<String> deviceNodes, List<String> groups, List<ContainerVolume> volumes, List<HostMount> hostMounts,
+            long shmSizeBytes, boolean unlimitedMemlock, Duration stopTimeout, int apiPort) {
+        this(image, entrypoint, command, environment, deviceNodes, groups, volumes, hostMounts, shmSizeBytes,
+                unlimitedMemlock, stopTimeout, apiPort, Optional.empty());
     }
 
     public static final class Builder {
@@ -40,6 +50,7 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
         private long shmSizeBytes;
         private boolean unlimitedMemlock;
         private Duration stopTimeout = Duration.ofSeconds(10);
+        private Optional<ImageBuildContext> buildContext = Optional.empty();
 
         public Builder(String image, int apiPort) {
             this.image = Objects.requireNonNull(image, "image");
@@ -96,10 +107,15 @@ public record ContainerSpec(String image, List<String> entrypoint, List<String> 
             return this;
         }
 
+        public Builder buildContext(ImageBuildContext context) {
+            this.buildContext = Optional.of(Objects.requireNonNull(context, "context"));
+            return this;
+        }
+
         public ContainerSpec build() {
             return new ContainerSpec(image, entrypoint, command, environment, deviceNodes, groups, volumes, hostMounts,
                     shmSizeBytes,
-                    unlimitedMemlock, stopTimeout, apiPort);
+                    unlimitedMemlock, stopTimeout, apiPort, buildContext);
         }
     }
 }

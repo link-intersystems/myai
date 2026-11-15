@@ -5,6 +5,7 @@ import com.linkintersystems.myai.plugin.api.Settings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 final class SearxngMcpSettings {
@@ -25,6 +26,10 @@ final class SearxngMcpSettings {
         return settings.get(IMAGE).orElse("");
     }
 
+    Optional<String> customImage() {
+        return settings.get(IMAGE).filter(image -> !image.isBlank());
+    }
+
     String searxngUrl() {
         return settings.get(SEARXNG_URL).orElse("");
     }
@@ -32,8 +37,8 @@ final class SearxngMcpSettings {
     Validated parse(FormData form) {
         List<String> errors = new ArrayList<>();
         String image = form.first(IMAGE).orElse("").strip();
-        if (!IMAGE_FORMAT.matcher(image).matches()) {
-            errors.add("Image must be a Docker image name");
+        if (!image.isEmpty() && !IMAGE_FORMAT.matcher(image).matches()) {
+            errors.add("Image must be a Docker image name or empty");
         }
         String searxngUrl = form.first(SEARXNG_URL).orElse("").strip();
         if (!URL_FORMAT.matcher(searxngUrl).matches()) {

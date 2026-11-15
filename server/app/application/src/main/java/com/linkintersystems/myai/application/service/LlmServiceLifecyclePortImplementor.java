@@ -17,6 +17,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.StartOutcome;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ImageBuildFailedException;
 import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
@@ -146,6 +147,8 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
             return runtime.create(service.id(), hostNames, fingerprint, spec, pullCredential);
         } catch (ImagePullRejectedException e) {
             throw new LlmServiceCannotStartException(pullRefusal(e, pullCredential.isPresent()));
+        } catch (ImageBuildFailedException e) {
+            throw new LlmServiceCannotStartException(e.getMessage());
         }
     }
 

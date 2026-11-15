@@ -22,7 +22,6 @@ import java.util.Set;
 final class SearxngMcpServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, WebInterfaces {
 
     private static final int PORT = 8000;
-    private static final String DEFAULT_IMAGE = "myai-searxng-mcp:latest";
     private static final String DEFAULT_SEARXNG_URL = "http://searxng:8080";
 
     @Override
@@ -37,7 +36,7 @@ final class SearxngMcpServiceType implements ManagedLlmServiceType, SettingsPage
 
     @Override
     public Settings defaultSettings() {
-        return new Settings(Map.of(SearxngMcpSettings.IMAGE, DEFAULT_IMAGE, SearxngMcpSettings.SEARXNG_URL, DEFAULT_SEARXNG_URL),
+        return new Settings(Map.of(SearxngMcpSettings.SEARXNG_URL, DEFAULT_SEARXNG_URL),
                 Map.of());
     }
 
@@ -68,7 +67,7 @@ final class SearxngMcpServiceType implements ManagedLlmServiceType, SettingsPage
     @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
         SearxngMcpSettings settings = new SearxngMcpSettings(config.settings());
-        return new ContainerSpec.Builder(settings.image(), PORT)
+        return image(settings)
                 .environment("SEARXNG_URL", settings.searxngUrl())
                 .environment("MCP_HTTP_PATH", "/")
                 .environment("MCP_DNS_REBINDING_PROTECTION", "false")
@@ -91,7 +90,19 @@ final class SearxngMcpServiceType implements ManagedLlmServiceType, SettingsPage
         return Set.of();
     }
 
+    private ContainerSpec.Builder image(SearxngMcpSettings settings) {
+        return settings.customImage()
+                .map(image -> new ContainerSpec.Builder(image, PORT))
+                .orElseGet(this::bundledImage);
+    }
+
+    private ContainerSpec.Builder bundledImage() {
+        BundledImage bundled = new BundledImage();
+        return new ContainerSpec.Builder(bundled.image(), PORT).buildContext(bundled);
+    }
+
     private Html page(SearxngMcpSettings settings, List<String> errors, PageContext context) {
-        return context.render("settings", Map.of("image", settings.image(), "searxngUrl", settings.searxngUrl(), "errors", errors));
+        return context.render("settings", Map.of("image", settings.image(), "bundledImage", new BundledImage().image(),
+                "searxngUrl", settings.searxngUrl(), "errors", errors));
     }
 }
