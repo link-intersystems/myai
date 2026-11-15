@@ -43,9 +43,10 @@
         <fieldset class="form-grid">
             <legend>Settings</legend>
             <div th:utext="${service.settingsHtml()}"></div>
-            <p th:if="${service.imageVersions()}">
+            <p th:if="${service.imageVersions()}" id="browse-versions-row">
                 <button type="button" id="browse-versions" th:data-source="@{/services/{id}/image-versions(id=${service.id().value()})}"
-                        th:data-digest="@{/services/{id}/image-versions/digest(id=${service.id().value()})}">Browse versions</button>
+                        th:data-digest="@{/services/{id}/image-versions/digest(id=${service.id().value()})}"
+                        th:data-image-field="${service.imageField().orElse('')}">Browse versions</button>
                 <input type="hidden" id="picked-image" th:name="${pickedImageField}" value="">
             </p>
             <p class="pending-pick" id="picked-note" th:if="${service.imageVersions()}" hidden></p>

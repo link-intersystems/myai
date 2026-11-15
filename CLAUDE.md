@@ -20,6 +20,7 @@ Spring Boot 3.5, Java 25 toolchain, Gradle Kotlin DSL; run Gradle from `server/a
 ```
 
 Conventions that the code does not show:
+- Place related things next to each other: in a UI, a control or message sits right beside the field or item it acts on (e.g. "Browse versions" beside the image field, not below the form); in code, put what changes together in the same module or class.
 - Every new feature can be enabled and disabled (by an admin, on the page that configures it), unless the user says otherwise; choose a sensible default state and say which.
 - Plugins decide, the core acts (ADR 0002): an LLM service type returns a `ContainerSpec`, a routing strategy a `RoutingDecision`; only the core talks to Docker, forwards, streams and holds credentials. Plugins depend only on `plugin-api` (JDK only, versioned by `myaiPluginApiVersion` in `gradle.properties` = `MyaiPlugin.API_VERSION`).
 - Every LLM service type and routing strategy type is a plugin JAR in `plugins/` (built by `myai.plugin-conventions`, its dependencies inside the JAR); a new bundled plugin is added to `bundledPlugins` in `boot/build.gradle.kts`. Shared code of routing plugins goes into `plugins/routing-support` (a library, not a plugin).

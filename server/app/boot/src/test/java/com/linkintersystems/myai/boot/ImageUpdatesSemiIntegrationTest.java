@@ -79,7 +79,8 @@ class ImageUpdatesSemiIntegrationTest {
                     new RegistryTag("2026.11.1-abc", Optional.of(Instant.parse("2026-11-01T00:00:00Z")))));
             myai.bean(ImageRegistryPortMock.class).putDigest(searxng, "2026.11.1-abc", new ImageDigest("sha256:pinned"));
             String service = add(myai, "searxng", "Search");
-            assertThat(myai.get(service).body()).contains("Browse versions").contains("image-versions.js").contains("name=\"service-image\"");
+            assertThat(myai.get(service).body()).contains("Browse versions").contains("image-versions.js").contains("name=\"service-image\"")
+                    .contains("data-image-field=\"image\"");
 
             HttpResponse<String> versions = myai.get(service + "/image-versions");
             assertThat(versions.statusCode()).isEqualTo(200);

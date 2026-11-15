@@ -4,9 +4,10 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String typeDisplayName, List<DeviceChoice> devices,
-        String settingsHtml, LlmServiceStatus status, boolean imageVersions) {
+        String settingsHtml, LlmServiceStatus status, boolean imageVersions, Optional<String> imageField) {
 
     public LlmServiceEditor {
         Objects.requireNonNull(id, "id");
@@ -15,5 +16,6 @@ public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String type
         devices = List.copyOf(Objects.requireNonNull(devices, "devices"));
         Objects.requireNonNull(settingsHtml, "settingsHtml");
         Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(imageField, "imageField");
     }
 }

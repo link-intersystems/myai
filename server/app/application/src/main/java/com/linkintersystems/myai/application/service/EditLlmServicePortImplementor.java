@@ -111,6 +111,11 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceConfigs(secrets).forPage(service, found);
     }
 
+    private Optional<String> imageFieldOf(ProvidedLlmServiceType type) {
+        return Optional.of(type.type()).filter(ImageVersioning.class::isInstance).map(ImageVersioning.class::cast)
+                .map(ImageVersioning::imageField);
+    }
+
     private Settings withPickedImage(ProvidedLlmServiceType type, Settings saved, Optional<String> pickedImage) {
         if (pickedImage.isEmpty() || !(type.type() instanceof ImageVersioning versioning)) {
             return saved;
@@ -130,7 +135,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
-                statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type));
+                statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type),
+                imageFieldOf(type));
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {

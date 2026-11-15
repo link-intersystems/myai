@@ -7,7 +7,20 @@
     const part = role => dialog.querySelector(`[data-role="${role}"]`);
     const picked = document.getElementById('picked-image');
     const note = document.getElementById('picked-note');
+    placeBesideTheImageField();
     const state = { view: null, showAll: false, sort: { key: 'rank', direction: 1 }, selected: null, loading: false, failure: null };
+
+    function placeBesideTheImageField() {
+        const field = button.form?.elements.namedItem(button.dataset.imageField || 'image');
+        const row = field instanceof HTMLInputElement ? field.closest('p') : null;
+        if (!row) {
+            return;
+        }
+        const fallbackRow = document.getElementById('browse-versions-row');
+        row.append(' ', button, picked);
+        row.after(note);
+        fallbackRow?.remove();
+    }
 
     const dateOf = iso => iso ? iso.slice(0, 10) : '—';
     const timeOf = iso => iso ? new Date(iso).toLocaleString() : '';
@@ -154,7 +167,7 @@
     function use() {
         const tag = state.view.tags.find(found => found.tag === state.selected);
         picked.value = tag.image;
-        const field = button.form?.elements.namedItem('image');
+        const field = button.form?.elements.namedItem(button.dataset.imageField || 'image');
         if (field instanceof HTMLInputElement) {
             field.value = tag.image;
         }

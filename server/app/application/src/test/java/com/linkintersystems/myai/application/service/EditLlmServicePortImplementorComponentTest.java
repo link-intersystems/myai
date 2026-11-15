@@ -62,6 +62,7 @@ class EditLlmServicePortImplementorComponentTest {
     @Test
     void offersImageVersionsOfAManagedServiceWhileTheCheckIsOn() {
         assertThat(edit.editor(id).imageVersions()).isTrue();
+        assertThat(edit.editor(id).imageField()).contains("image");
 
         fixture.imageUpdateSettings.save(fixture.imageUpdateSettings.load().changed(false, Duration.ofDays(1), Instant.EPOCH));
 
