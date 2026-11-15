@@ -21,8 +21,9 @@ class WebInterfaceSemiIntegrationTest {
 
             assertThat(page).contains("<iframe src=\"direct/\"").contains("<a href=\"direct/\" target=\"_blank\" rel=\"noopener\">open direct")
                     .contains("<a href=\"/routing\">Routing</a>");
-            assertThat(myai.get("/services/1e596f7d-ec5e-4637-9d1a-f4498e9e2ecd/web/direct/").statusCode()).isEqualTo(302);
-            assertThat(myai.get("/").statusCode()).as("unknown service").isEqualTo(503);
+            assertThat(myai.get("/services/1e596f7d-ec5e-4637-9d1a-f4498e9e2ecd/web/direct/").statusCode()).as("unknown service")
+                    .isEqualTo(503);
+            assertThat(myai.get("/").body()).as("the root stays myai's").contains("LLM services");
 
             myai.post("/users/web-interfaces", Map.of());
             HttpResponse<String> direct = myai.get("/services/1e596f7d-ec5e-4637-9d1a-f4498e9e2ecd/web/");

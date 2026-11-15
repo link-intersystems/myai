@@ -30,7 +30,7 @@ ansible-playbook site.yml -K               # -K asks for the sudo password
 To run it on the server itself, set `ansible_connection: local` in `inventory.yml`.
 
 The first run takes long: it builds the images. The LLM services (Ollama, Strata) are then
-added and started in the myai app at `https://<host>/myai/services` (see `server/README.md`);
+added and started in the myai app at `https://<host>/services` (see `server/README.md`);
 follow the app with `docker compose logs -f myai` in `/ai/myai/server`.
 
 Running the playbook again is safe. It updates the checkout and only rebuilds and

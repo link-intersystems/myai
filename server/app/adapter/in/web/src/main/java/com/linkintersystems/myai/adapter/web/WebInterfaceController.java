@@ -55,12 +55,6 @@ public final class WebInterfaceController {
         redirect(response, "direct/");
     }
 
-    @GetMapping("/services/{id}/web/direct/**")
-    public void openAtTheRoot(@PathVariable String id, HttpServletRequest request, HttpServletResponse response) {
-        new WebInterfaceCookie(request).set(response, id);
-        redirect(response, pathOf(request, id));
-    }
-
     @RequestMapping("/services/{id}/web/direct/**")
     public void forward(@PathVariable String id, HttpServletRequest request, HttpServletResponse response) throws IOException {
         webInterfaces.forward(new WebInterfaceRequest(id, request.getMethod(), pathOf(request, id), headersOf(request),

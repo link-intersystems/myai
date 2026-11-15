@@ -24,7 +24,7 @@ services:
       # Group ids that may use the GPU device nodes (getent group render video), added to every
       # LLM service container that gets GPUs.
       MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
-      # nginx strips /myai and sends X-Forwarded-Prefix, so the app's links get the prefix.
+      # Honour the X-Forwarded-* headers nginx sends (scheme, host).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       # true: myai does not start the LLM services that ran before (MYAI_SAFE_START=true docker compose up -d).
       MYAI_SAFE_START: ${MYAI_SAFE_START:-false}

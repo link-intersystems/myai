@@ -148,11 +148,6 @@ public class WebAdapterConfiguration {
     }
 
     @Bean
-    WebInterfaceFallbackFilter webInterfaceFallbackFilter(ForwardWebInterfacePort webInterfaces) {
-        return new WebInterfaceFallbackFilter(webInterfaces);
-    }
-
-    @Bean
     ApiTokenFilter apiTokenFilter(AuthenticateUserPort authentication, RouterAccessPort access,
             AuthenticateServicePort services) {
         return new ApiTokenFilter(authentication, access, services);

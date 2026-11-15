@@ -4,8 +4,7 @@
 
 | nginx path | Goes to |
 |---|---|
-| `/` | the web interface last opened at `/myai/services/<id>/web/` (e.g. Open WebUI), through the myai app; before that, the myai app |
-| `/myai/` | the myai app: dashboard, LLM services, routing |
+| `/` | the myai app: dashboard, LLM services, routing (`/myai/…` redirects here) |
 | `/router/` | the router endpoint (Anthropic and OpenAI API) for coding agents and other clients |
 | `/mcp` | SearXNG web search as an MCP tool |
 
@@ -34,10 +33,10 @@ and its LLM services and routing in the volume `myai-data`.
 
 Then, in the browser:
 
-1. `https://<host>/myai/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
+1. `https://<host>/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
    the models host path `/ai/models/ollama-gpu`, Ollama (ROCm) on the CPU with
    `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them.
-2. `https://<host>/myai/routing`: configure a routing strategy (passthrough, model-based or
+2. `https://<host>/routing`: configure a routing strategy (passthrough, model-based or
    payload-based) and activate it.
 3. Point clients at `https://<host>/router`.
 

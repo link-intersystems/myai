@@ -35,7 +35,7 @@ class OpenWebUiSemiIntegrationTest {
     }
 
     @Test
-    void startsOpenWebUiWithTheRouterAndItsOwnTokenAndServesItsRootPathsAfterItWasOpened() throws Exception {
+    void startsOpenWebUiWithTheRouterAndItsOwnTokenAndForwardsItsWebInterfaceBelowItsPath() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, new ServiceHttpPortMock(), forwarding)) {
             HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("open-webui"), "name", List.of("Chat")));
             String location = created.headers().firstValue("Location").orElseThrow();
@@ -47,16 +47,11 @@ class OpenWebUiSemiIntegrationTest {
             assertThat(router(myai, environment.get("OPENAI_API_KEY")).statusCode()).isNotEqualTo(401);
             assertThat(myai.get("/").body()).contains("open web UI");
 
-            assertThat(myai.get("/_app/version.json").statusCode()).as("not opened yet: no myai page").isEqualTo(404);
-            HttpResponse<String> direct = myai.get("/services/" + id + "/web/direct/c/123?q=1");
-            assertThat(direct.statusCode()).isEqualTo(302);
-            assertThat(direct.headers().firstValue("Location")).contains("/c/123?q=1");
-            myai.get("/");
-            myai.get("/_app/version.json?v=1");
-            assertThat(myai.get("/services").body()).as("myai paths stay myai's").contains("LLM services");
+            myai.get("/services/" + id + "/web/direct/c/123?q=1");
+            assertThat(myai.get("/_app/version.json").statusCode()).as("no web interface at the root").isEqualTo(404);
+            assertThat(myai.get("/").body()).as("the root stays myai's").contains("LLM services");
 
-            assertThat(forwarding.forwarded()).extracting(ForwardedRequest::uri)
-                    .containsExactly(URI.create("http://c1:8080/"), URI.create("http://c1:8080/_app/version.json?v=1"));
+            assertThat(forwarding.forwarded()).extracting(ForwardedRequest::uri).containsExactly(URI.create("http://c1:8080/c/123?q=1"));
         }
     }
 

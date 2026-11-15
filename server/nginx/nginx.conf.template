@@ -33,9 +33,8 @@ http {
         client_max_body_size 32m;
 
         location / {
-            # The myai app without a prefix: it shows its pages here too, and forwards the root-absolute
-            # requests (/_app/..., /api/...) of the web interface last opened at /myai/services/<id>/web/
-            # to that service (e.g. Open WebUI, which only works at the root of a site).
+            # The myai app. Resolved at request time so nginx can start before the app is up.
+            # Container logs are streamed as server-sent events; image pulls and stops can take minutes.
             set $myai http://myai:8080;
             proxy_pass $myai;
 
@@ -47,8 +46,8 @@ http {
 
             # Answers of chat UIs are streamed.
             proxy_buffering off;
-            proxy_read_timeout 600s;
-            proxy_send_timeout 600s;
+            proxy_read_timeout 3600s;
+            proxy_send_timeout 3600s;
         }
 
         location = /mcp {
@@ -69,28 +68,12 @@ http {
         }
 
         location = /myai {
-            return 301 /myai/;
+            # Old address of the myai app.
+            return 301 /;
         }
 
         location /myai/ {
-            # Resolved at request time so nginx can start before the myai app is up.
-            # The app serves at /, so strip the prefix and pass it as
-            # X-Forwarded-Prefix for the app's generated links.
-            set $myai http://myai:8080;
-            rewrite ^/myai/(.*)$ /$1 break;
-            proxy_pass $myai;
-
-            proxy_http_version 1.1;
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-            proxy_set_header X-Forwarded-Proto $scheme;
-            proxy_set_header X-Forwarded-Prefix /myai;
-
-            # Container logs are streamed as server-sent events; image pulls and stops can take minutes.
-            proxy_buffering off;
-            proxy_read_timeout 3600s;
-            proxy_send_timeout 3600s;
+            rewrite ^/myai/(.*)$ /$1 permanent;
         }
 
         location /router/ {
