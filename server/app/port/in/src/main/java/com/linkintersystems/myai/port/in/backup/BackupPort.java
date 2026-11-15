@@ -1,5 +1,7 @@
 package com.linkintersystems.myai.port.in.backup;
 
+import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
+
 public interface BackupPort {
 
     boolean enabled();
@@ -8,5 +10,5 @@ public interface BackupPort {
 
     String export(boolean includeSecrets);
 
-    BackupRestore restore(String content);
+    BackupRestore restore(String content, AuthenticatedUser acting);
 }

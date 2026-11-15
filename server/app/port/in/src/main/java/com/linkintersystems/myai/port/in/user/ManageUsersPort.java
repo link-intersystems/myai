@@ -17,4 +17,6 @@ public interface ManageUsersPort {
     void changeRole(String name, UserRole role, AuthenticatedUser acting);
 
     void delete(String name, AuthenticatedUser acting);
+
+    void setPassword(String name, String password);
 }

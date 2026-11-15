@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.backup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.linkintersystems.myai.application.user.PasswordChange;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
@@ -13,14 +14,26 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.user.PasswordHash;
+import com.linkintersystems.myai.domain.user.RememberedLogin;
+import com.linkintersystems.myai.domain.user.User;
+import com.linkintersystems.myai.domain.user.UserName;
+import com.linkintersystems.myai.domain.user.UserRole;
+import com.linkintersystems.myai.domain.user.UserStatus;
 import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
 import com.linkintersystems.myai.port.in.backup.BackupRestore;
+import com.linkintersystems.myai.port.in.backup.BackupRestore.Restored;
+import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPortMock;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
+import com.linkintersystems.myai.port.out.user.InitialPasswordPortMock;
+import com.linkintersystems.myai.port.out.user.RememberedLoginRepositoryPortMock;
+import com.linkintersystems.myai.port.out.user.UserRepositoryPortMock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,7 +47,12 @@ class BackupPortImplementorComponentTest {
     private final RouterSettingsRepositoryPortMock routing = new RouterSettingsRepositoryPortMock();
     private final BackupCodecPortMock codec = new BackupCodecPortMock();
     private final BackupSettingsRepositoryPortMock settings = new BackupSettingsRepositoryPortMock();
-    private final BackupPortImplementor backup = new BackupPortImplementor(services, secrets, routing, codec, settings);
+    private final UserRepositoryPortMock users = new UserRepositoryPortMock();
+    private final RememberedLoginRepositoryPortMock rememberedLogins = new RememberedLoginRepositoryPortMock();
+    private final InitialPasswordPortMock initialPassword = new InitialPasswordPortMock();
+    private final BackupPortImplementor backup = new BackupPortImplementor(services, secrets, routing, codec, settings, users,
+            new PasswordChange(rememberedLogins, initialPassword));
+    private final AuthenticatedUser acting = new AuthenticatedUser("root", true);
 
     private final LlmService ollama = service("s1", "Ollama", Map.of("context", "4096"));
     private final RoutingStrategyConfig passthrough = strategy("r1", "Passthrough", Map.of("service", "s1"));
@@ -57,9 +75,10 @@ class BackupPortImplementorComponentTest {
         String exported = backup.export(true);
         clear();
 
-        BackupRestore restored = backup.restore(exported);
+        BackupRestore restored = backup.restore(exported, acting);
 
-        assertThat(restored).isEqualTo(new BackupRestore(1, 0, 1, 0, true));
+        assertThat(restored).isEqualTo(new BackupRestore(new Restored(1, 0), new Restored(1, 0), new Restored(0, 0), List.of(), false,
+                true));
         assertThat(services.find(ollama.id())).contains(ollama);
         assertThat(secrets.secretsOf(ollama.id())).containsEntry("token", "s3cret");
         assertThat(routing.load().active()).contains(passthrough);
@@ -74,9 +93,10 @@ class BackupPortImplementorComponentTest {
         services.save(other);
         routing.save(routing.load().with(passthrough.configured(new RoutingStrategyName("Changed"), Map.of())).deactivated());
 
-        BackupRestore restored = backup.restore(exported);
+        BackupRestore restored = backup.restore(exported, acting);
 
-        assertThat(restored).isEqualTo(new BackupRestore(0, 1, 0, 1, false));
+        assertThat(restored).isEqualTo(new BackupRestore(new Restored(0, 1), new Restored(0, 1), new Restored(0, 0), List.of(), false,
+                false));
         assertThat(services.findAll()).containsExactlyInAnyOrder(ollama, other);
         assertThat(secrets.secretsOf(ollama.id())).containsEntry("token", "s3cret");
         assertThat(routing.load().active()).contains(passthrough);
@@ -89,10 +109,48 @@ class BackupPortImplementorComponentTest {
         clear();
         services.save(service("s9", "ollama", Map.of()));
 
-        assertThatThrownBy(() -> backup.restore(exported)).isInstanceOf(BackupRejectedException.class).hasMessageContaining("Ollama");
+        assertThatThrownBy(() -> backup.restore(exported, acting)).isInstanceOf(BackupRejectedException.class).hasMessageContaining("Ollama");
         assertThat(services.findAll()).extracting(LlmService::id).containsExactly(new LlmServiceId("s9"));
         assertThat(routing.load().strategies()).isEmpty();
-        assertThatThrownBy(() -> backup.restore("{}")).isInstanceOf(BackupRejectedException.class);
+        assertThatThrownBy(() -> backup.restore("{}", acting)).isInstanceOf(BackupRejectedException.class);
+    }
+
+    @Test
+    void exportsUsersAndTheirHashesOnlyWithSecrets() {
+        users.save(user("ada", UserRole.USER, "hash-ada"));
+
+        assertThat(codec.decode(backup.export(false)).users()).singleElement().satisfies(exported -> {
+            assertThat(exported.name()).isEqualTo(new UserName("ada"));
+            assertThat(exported.password()).isEmpty();
+        });
+        assertThat(codec.decode(backup.export(true)).users()).singleElement()
+                .satisfies(exported -> assertThat(exported.password()).contains(new PasswordHash("hash-ada")));
+    }
+
+    @Test
+    void restoresUsersByNameKeepsTheActingOneAndLeavesNewOnesWithoutAHashWithoutPassword() {
+        users.save(user("ada", UserRole.USER, "hash-ada"));
+        users.save(user("root", UserRole.ADMIN, "hash-root"));
+        String withHashes = backup.export(true);
+        String withoutHashes = backup.export(false);
+        users.delete(new UserName("ada"));
+        users.save(user("root", UserRole.ADMIN, "hash-root-new"));
+        rememberedLogins.save(new RememberedLogin("token", new UserName("ada"), Instant.MAX));
+
+        BackupRestore first = backup.restore(withoutHashes, acting);
+
+        assertThat(first.users()).isEqualTo(new Restored(1, 0));
+        assertThat(first.usersWithoutPassword()).containsExactly("ada");
+        assertThat(first.actingUserKept()).isTrue();
+        assertThat(users.find(new UserName("ada")).orElseThrow().password().isUnset()).isTrue();
+        assertThat(users.find(new UserName("root")).orElseThrow().password()).isEqualTo(new PasswordHash("hash-root-new"));
+
+        BackupRestore second = backup.restore(withHashes, acting);
+
+        assertThat(second.users()).isEqualTo(new Restored(0, 1));
+        assertThat(second.usersWithoutPassword()).isEmpty();
+        assertThat(users.find(new UserName("ada")).orElseThrow().password()).isEqualTo(new PasswordHash("hash-ada"));
+        assertThat(rememberedLogins.find("token")).as("ended by the new password").isEmpty();
     }
 
     @Test
@@ -101,7 +159,11 @@ class BackupPortImplementorComponentTest {
 
         assertThat(backup.enabled()).isFalse();
         assertThatThrownBy(() -> backup.export(false)).isInstanceOf(BackupDisabledException.class);
-        assertThatThrownBy(() -> backup.restore("backup-1")).isInstanceOf(BackupDisabledException.class);
+        assertThatThrownBy(() -> backup.restore("backup-1", acting)).isInstanceOf(BackupDisabledException.class);
+    }
+
+    private User user(String name, UserRole role, String hash) {
+        return new User(new UserName(name), new PasswordHash(hash), role, UserStatus.ACTIVE, Optional.empty());
     }
 
     private void store() {

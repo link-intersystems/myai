@@ -17,9 +17,11 @@
             <form method="post" th:action="@{/tools/backup/export}">
                 <fieldset class="rows">
                     <legend>Export</legend>
-                    <p class="muted">One JSON file with every LLM service (settings, devices, URL name, exported web interfaces) and every
-                        routing strategy, and which one is active. Not included: whether services run, update checks, users.</p>
+                    <p class="muted">One JSON file with every LLM service (settings, devices, URL name, exported web interfaces), every
+                        routing strategy (and which one is active) and every user (name, role, state). Not included: whether services
+                        run, update checks, "remember me" logins.</p>
                     <label><input type="checkbox" name="secrets" value="true"> Include secrets</label>
+                    <span class="muted">the services' secrets and the users' password and API token hashes</span>
                     <span class="warning">in plain text: keep such a file safe</span>
                     <p><button type="submit">Export</button></p>
                 </fieldset>
@@ -28,14 +30,21 @@
                 <fieldset class="rows">
                     <legend>Import</legend>
                     <p class="muted">Services and routing strategies with an id that exists are replaced, the others added; nothing is
-                        deleted. Secrets in the file replace a service's secrets; without them, its stored secrets stay. A running service
-                        shows "restart required" until restarted.</p>
+                        deleted; users are matched by name, and your own account is never changed. Secrets in the file replace a
+                        service's secrets and a user's password and API token; without them, the stored ones stay, and a new user has no
+                        password until an admin sets one on the Users page. A running service shows "restart required" until restarted.</p>
                     <input type="file" name="file" accept="application/json,.json" required>
                     <p><button type="submit">Import</button></p>
                 </fieldset>
             </form>
-            <p class="saved" th:if="${restored}"
-               th:text="|Imported: ${restored.addedServices()} LLM services added, ${restored.replacedServices()} replaced; ${restored.addedStrategies()} routing strategies added, ${restored.replacedStrategies()} replaced; ${restored.secretsRestored() ? 'secrets restored' : 'no secrets in the file'}.|"></p>
+            <th:block th:if="${restored}">
+                <p class="saved"
+                   th:text="|Imported: ${restored.services().added()} LLM services added, ${restored.services().replaced()} replaced; ${restored.strategies().added()} routing strategies added, ${restored.strategies().replaced()} replaced; ${restored.users().added()} users added, ${restored.users().replaced()} replaced; ${restored.secretsRestored() ? 'secrets restored' : 'no secrets in the file'}.|"></p>
+                <p class="muted" th:if="${restored.actingUserKept()}">Your own account was left unchanged.</p>
+                <p class="warning" th:unless="${restored.usersWithoutPassword().isEmpty()}">
+                    No password yet: <span th:text="${#strings.listJoin(restored.usersWithoutPassword(), ', ')}">ada</span>;
+                    <a th:href="@{/users}">set one on the Users page</a>.</p>
+            </th:block>
         </th:block>
     </section>
 </main>

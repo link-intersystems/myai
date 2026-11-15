@@ -10,13 +10,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-public record Backup(List<LlmService> services, Map<LlmServiceId, Map<String, String>> secrets, RouterSettings routing) {
+public record Backup(List<LlmService> services, Map<LlmServiceId, Map<String, String>> secrets, RouterSettings routing,
+        List<BackupUser> users) {
 
     public Backup {
         services = List.copyOf(Objects.requireNonNull(services, "services"));
         secrets = Map.copyOf(Objects.requireNonNull(secrets, "secrets")).entrySet().stream()
                 .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> Map.copyOf(entry.getValue())));
         Objects.requireNonNull(routing, "routing");
+        users = List.copyOf(Objects.requireNonNull(users, "users"));
+        if (users.stream().map(BackupUser::name).distinct().count() != users.size()) {
+            throw new UnreadableBackupException("The backup lists a user twice");
+        }
         Set<LlmServiceId> ids = services.stream().map(LlmService::id).collect(Collectors.toSet());
         if (ids.size() != services.size()) {
             throw new UnreadableBackupException("The backup lists an LLM service twice");

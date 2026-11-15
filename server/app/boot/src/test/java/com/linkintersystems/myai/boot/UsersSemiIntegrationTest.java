@@ -53,6 +53,23 @@ class UsersSemiIntegrationTest {
     }
 
     @Test
+    void letsAnAdminSetThePasswordOfAUserButNoUserOneOfAnother() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root); RunningMyai ada = admin.anotherBrowser(); RunningMyai again = admin.anotherBrowser()) {
+            admin.post("/users/registration", Map.of("mode", List.of("AUTOMATIC_APPROVAL")));
+            ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
+            ada.logIn("ada", "lovelace1");
+
+            assertThat(admin.post("/users/ada/password", Map.of("password", List.of("short"))).body()).contains("at least 8 characters");
+            assertThat(admin.post("/users/ada/password", Map.of("password", List.of("babbage12"))).statusCode()).isEqualTo(302);
+            assertThat(admin.get("/users?password=ada").body()).contains("password set");
+            assertThat(ada.post("/users/admin/password", Map.of("password", List.of("taken-over"))).statusCode()).isEqualTo(403);
+
+            again.logIn("ada", "babbage12");
+            assertThat(again.get("/").body()).contains("href=\"/services\"");
+        }
+    }
+
+    @Test
     void withdrawsTheInitialAdminPasswordOnceTheAdminChangedIt() throws Exception {
         try (RunningMyai admin = new RunningMyai(root)) {
             String initial = admin.initialAdminPassword();
