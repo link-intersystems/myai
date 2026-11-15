@@ -34,6 +34,12 @@ _Avoid_: Dirty, pending
 A tag of the container image a managed LLM service runs, as published in its registry; choosing another one takes effect on restart.
 _Avoid_: Version, release
 
+**Image variant**:
+The build flavour an image version belongs to, such as ROCm or Vulkan, read from its tag; only image versions of the same variant are compared.
+
+**Floating image version**:
+An image version whose tag moves to newer builds, such as `latest` or `main`; it has no order, only a changing content.
+
 **Updateable**:
 The state of a managed LLM service for which a newer image version of the same variant exists than the one it is set to.
 _Avoid_: Outdated, update available

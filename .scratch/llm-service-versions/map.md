@@ -26,11 +26,10 @@ A spec at `.scratch/llm-service-versions/spec.md`, ready to split into implement
 ## Decisions so far
 
 - [How do Docker Hub and ghcr.io expose an image's tags, publish dates and digests anonymously?](issues/01-registry-tag-apis.md): both list tags and digests through the OCI registry API (manifest HEAD, free on Hub); only Docker Hub gives per-tag push dates anonymously (`tag_last_pushed`); ghcr.io dates need a token, so the fallback is the build date or none; `RepoDigests` via the already-allowed image inspect.
+- [What does an LLM service type tell the core about its image versions?](issues/02-plugin-api-image-versions.md): optional `ImageVersioning` interface (plugin-api 1.4) with `withImage` and a default `imageTag` classification (versioned/floating/unknown); current image from `ContainerSpec`; same repository only.
 
 ## Not yet specified
 
-- Caching and rate-limit handling when the registry is slow or unreachable, and what the user sees then.
-- Whether the plugin-API change needs an ADR and a `myaiPluginApiVersion` bump, and how existing plugins (Ollama, Strata, Open WebUI, SearXNG) declare their variants.
 
 ## Out of scope
 
