@@ -12,6 +12,9 @@ import com.linkintersystems.myai.domain.image.ImageUpdateCheck;
 import com.linkintersystems.myai.domain.image.ImageUpdateFailure;
 import com.linkintersystems.myai.domain.image.ImageUpdateSettings;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.domain.registry.RegistryCredentials;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -20,6 +23,7 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
+import com.linkintersystems.myai.domain.secret.Secret;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -63,6 +67,20 @@ class JsonFileStoresSemiIntegrationTest {
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(secrets.getParent()))).isEqualTo("rwx------");
         assertThat(new JsonSecretStorePortImplementor(data).secretsOf(id)).containsEntry("token", "s3cret");
         assertThat(data.resolve("llm-services.json")).doesNotExist();
+    }
+
+    @Test
+    void keepsRegistryCredentialsInAnOwnerOnlyFile() throws IOException {
+        RegistryCredential credential = new RegistryCredential(new RegistryHost("ghcr.io"), "octocat", new Secret("s3cret"),
+                Instant.parse("2026-11-15T10:00:00Z"));
+
+        new JsonRegistryCredentialStorePortImplementor(data).save(RegistryCredentials.NONE.with(credential));
+
+        Path credentials = data.resolve("secrets/registry-credentials.json");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(credentials))).isEqualTo("rw-------");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(credentials.getParent()))).isEqualTo("rwx------");
+        assertThat(new JsonRegistryCredentialStorePortImplementor(data).load().all()).containsExactly(credential);
+        assertThat(new JsonRegistryCredentialStorePortImplementor(data.resolve("empty")).load()).isEqualTo(RegistryCredentials.NONE);
     }
 
     @Test

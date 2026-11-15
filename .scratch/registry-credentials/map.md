@@ -26,6 +26,7 @@ Registry credentials work end to end: a spec at `.scratch/registry-credentials/s
 
 - [How do registries accept a user name and token, and how does a Docker pull get them?](issues/01-registry-authentication.md): test a login like `docker login` does (`/v2/` → token without scope → `/v2/`) plus the Docker Hub API token endpoint for Docker Hub; pull with docker-java's `X-Registry-Auth`, setting `serveraddress` to the normalized registry host (Docker Hub aliases mapped by myai); `docker-proxy` needs no change.
 - [Write the spec for registry credentials](issues/02-write-spec.md): [spec.md](spec.md) written; the application passes the credential to the registry and Docker adapters, five implementation slices graduated into tickets.
+- [Registry credential domain and store](issues/03-credential-domain-and-store.md): domain types, port and owner-only JSON store done; `RegistryHost` normalizes in its constructors instead of a static `of`.
 
 ## Not yet specified
 
