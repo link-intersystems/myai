@@ -66,7 +66,9 @@ class DashboardSemiIntegrationTest {
                     .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"")
                     .contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
                     .contains("style=\"height: 93%\"")
-                    .contains("aria-label=\"Load\"");
+                    .contains("aria-label=\"Load\"")
+                    .contains("data-histogram-toggle=\"load\"").contains("data-histogram-toggle=\"temperature\"").contains("data-histogram-toggle=\"power\"")
+                    .contains("data-histogram=\"load\"").contains("data-histogram=\"temperature\"").contains("data-histogram=\"power\"");
             String id = service.substring("/services/".length());
             assertThat(page).contains("(<span>Ollama (ROCm)</span>)</span>")
                     .contains("<span><span class=\"badge online\">online</span></span>")

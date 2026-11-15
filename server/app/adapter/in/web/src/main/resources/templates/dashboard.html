@@ -13,10 +13,17 @@
 <header th:replace="~{layout :: header}"></header>
 <main id="dashboard" th:data-refresh="@{/dashboard/cards}">
     <div th:fragment="cards" class="dashboard-cards">
-        <div class="section-head">
-            <h2>LLM devices</h2>
+        <h2>LLM devices</h2>
+        <div class="toolbar" role="toolbar" aria-label="LLM devices">
             <button type="button" data-cards="expand">Expand all</button>
             <button type="button" data-cards="collapse">Collapse all</button>
+            <span class="toolbar-label">Telemetry histograms:</span>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="load" aria-pressed="true"
+                    title="Show or hide the load histograms" aria-label="Load histograms"><svg th:replace="~{icons :: load}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="temperature" aria-pressed="true"
+                    title="Show or hide the temperature histograms" aria-label="Temperature histograms"><svg th:replace="~{icons :: temperature}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="power" aria-pressed="true"
+                    title="Show or hide the power histograms" aria-label="Power histograms"><svg th:replace="~{icons :: power}"></svg></button>
         </div>
         <div class="cards devices">
             <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
@@ -36,15 +43,15 @@
                     </div>
                 </summary>
                 <div class="device-history">
-                    <div class="history" title="Load, last 5 minutes">
+                    <div class="history" data-histogram="load" title="Load, last 5 minutes">
                         <svg th:replace="~{icons :: load}"></svg>
                         <div class="bars"><span th:each="h : ${d.loadBars()}" th:style="|height: ${h}%|"></span></div>
                     </div>
-                    <div class="history" title="Temperature, last 5 minutes">
+                    <div class="history" data-histogram="temperature" title="Temperature, last 5 minutes">
                         <svg th:replace="~{icons :: temperature}"></svg>
                         <div class="bars hot"><span th:each="h : ${d.temperatureBars()}" th:style="|height: ${h}%|"></span></div>
                     </div>
-                    <div class="history" title="Power, last 5 minutes">
+                    <div class="history" data-histogram="power" title="Power, last 5 minutes">
                         <svg th:replace="~{icons :: power}"></svg>
                         <div class="bars power"><span th:each="h : ${d.powerBars()}" th:style="|height: ${h}%|"></span></div>
                     </div>
@@ -94,6 +101,32 @@ sudo apt-get install pci.ids libdrm-common</pre>
         const expanded = new Set();
         const deviceCards = () => dashboard.querySelectorAll('details[data-device]');
         const restoreExpanded = () => deviceCards().forEach(card => card.open = expanded.has(card.dataset.device));
+        const hiddenHistogramsKey = 'myai.dashboard.hiddenHistograms';
+        const loadHiddenHistograms = () => {
+            try {
+                return new Set(JSON.parse(localStorage.getItem(hiddenHistogramsKey)) || []);
+            } catch {
+                return new Set();
+            }
+        };
+        const hiddenHistograms = loadHiddenHistograms();
+        const saveHiddenHistograms = () => {
+            try {
+                localStorage.setItem(hiddenHistogramsKey, JSON.stringify([...hiddenHistograms]));
+            } catch {
+            }
+        };
+        const showHistogramVisibility = () => {
+            dashboard.dataset.hiddenHistograms = [...hiddenHistograms].join(' ');
+            dashboard.querySelectorAll('[data-histogram-toggle]')
+                .forEach(toggle => toggle.setAttribute('aria-pressed', String(!hiddenHistograms.has(toggle.dataset.histogramToggle))));
+        };
+        const toggleHistogram = histogram => {
+            hiddenHistograms.has(histogram) ? hiddenHistograms.delete(histogram) : hiddenHistograms.add(histogram);
+            saveHiddenHistograms();
+            showHistogramVisibility();
+        };
+        showHistogramVisibility();
         const editing = () => document.querySelector('.suggestions:popover-open') || dashboard.querySelector('dialog[open]')
             || dashboard.contains(document.activeElement) && document.activeElement.matches('input, select, textarea');
         const refresh = async () => {
@@ -106,6 +139,7 @@ sudo apt-get install pci.ids libdrm-common</pre>
                 if (response.ok && !editing()) {
                     dashboard.innerHTML = await response.text();
                     restoreExpanded();
+                    showHistogramVisibility();
                 }
             } finally {
                 setTimeout(refresh, 5000);
@@ -127,6 +161,10 @@ sudo apt-get install pci.ids libdrm-common</pre>
             const all = event.target.closest('[data-cards]');
             if (all) {
                 deviceCards().forEach(card => card.open = all.dataset.cards === 'expand');
+            }
+            const histogramToggle = event.target.closest('[data-histogram-toggle]');
+            if (histogramToggle) {
+                toggleHistogram(histogramToggle.dataset.histogramToggle);
             }
         });
     })();

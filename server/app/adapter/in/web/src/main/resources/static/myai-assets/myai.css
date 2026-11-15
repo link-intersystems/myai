@@ -41,8 +41,15 @@ fieldset { border: 1px solid var(--line); margin: 0 0 16px; }
 .badge.updateable { color: var(--power); border: 1px solid var(--power); }
 .card.service > p { margin: 0 0 8px; }
 .card h3 { margin: 0 0 4px; font-size: 16px; }
-.section-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.section-head h2 { margin-right: auto; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar-label { margin-left: 16px; color: var(--muted); font-size: 13px; }
+.histogram-toggle { position: relative; display: inline-flex; padding: 4px 6px; }
+.histogram-toggle .icon { stroke: currentColor; }
+.histogram-toggle[aria-pressed="false"]::after { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px;
+    background: currentColor; transform: rotate(45deg); }
+#dashboard[data-hidden-histograms~="load"] [data-histogram="load"],
+#dashboard[data-hidden-histograms~="temperature"] [data-histogram="temperature"],
+#dashboard[data-hidden-histograms~="power"] [data-histogram="power"] { display: none; }
 .cards.devices { align-items: start; }
 .card.device summary { cursor: pointer; list-style: none; }
 .card.device summary::-webkit-details-marker { display: none; }
