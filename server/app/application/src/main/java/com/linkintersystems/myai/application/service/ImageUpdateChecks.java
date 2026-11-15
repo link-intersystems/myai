@@ -50,8 +50,16 @@ final class ImageUpdateChecks {
     private Map<String, ImageDigest> floatingDigests(ImageRepository repository, List<ServiceImage> images) {
         Map<String, ImageDigest> digests = new LinkedHashMap<>();
         images.stream().flatMap(image -> image.floatingTag().stream()).distinct()
-                .forEach(tag -> digests.put(tag, registry.digest(repository, tag)));
+                .forEach(tag -> digestOf(repository, tag).ifPresent(digest -> digests.put(tag, digest)));
         return digests;
+    }
+
+    private Optional<ImageDigest> digestOf(ImageRepository repository, String tag) {
+        try {
+            return Optional.of(registry.digest(repository, tag));
+        } catch (ImageRegistryException e) {
+            return Optional.empty();
+        }
     }
 
     private ImageUpdateCheck lastCheckOf(ServiceImage image, ImageRepository repository) {

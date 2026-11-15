@@ -5,11 +5,13 @@ import com.linkintersystems.myai.adapter.file.JsonImageUpdateSettingsRepositoryP
 import com.linkintersystems.myai.adapter.registry.HttpImageRegistryPortImplementor;
 import com.linkintersystems.myai.adapter.registry.PublicRegistryAddresses;
 import com.linkintersystems.myai.adapter.scheduler.ImageUpdateScheduler;
+import com.linkintersystems.myai.application.service.BrowseImageVersionsPortImplementor;
 import com.linkintersystems.myai.application.service.ImageUpdateCheckPortImplementor;
 import com.linkintersystems.myai.application.service.ImageUpdateSettingsPortImplementor;
 import com.linkintersystems.myai.application.service.ImageUpdates;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
+import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
@@ -62,6 +64,13 @@ public class ImageUpdateConfiguration {
             ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
             ImageUpdateSettingsRepositoryPort settings) {
         return new ImageUpdateCheckPortImplementor(repository, types, secrets, devices, registry, checks, settings, Clock.systemUTC());
+    }
+
+    @Bean
+    BrowseImageVersionsPort browseImageVersionsPort(LlmServiceRepositoryPort repository, LlmServiceTypes types, SecretStorePort secrets,
+            ListLlmDevicesPort devices, ImageRegistryPort registry, ImageUpdateCheckRepositoryPort checks,
+            ImageUpdateSettingsRepositoryPort settings) {
+        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, checks, settings, Clock.systemUTC());
     }
 
     @Bean(initMethod = "start", destroyMethod = "stop")

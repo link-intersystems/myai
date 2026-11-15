@@ -5,10 +5,12 @@ import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.device.LlmDeviceKind;
+import com.linkintersystems.myai.domain.image.ImageReference;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ImageVersioning;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
@@ -80,7 +82,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         SubmitResult result = type.type().settingsPage()
                 .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
         return switch (result) {
-            case SubmitResult.Saved saved -> save(changed, saved.settings());
+            case SubmitResult.Saved saved -> save(changed, withPickedImage(type, saved.settings(), changes.pickedImage()));
             case SubmitResult.Invalid invalid -> new EditOutcome.Invalid(editor(changed, type, found, invalid.page()));
             case SubmitResult.Preview preview -> new EditOutcome.Invalid(editor(changed, type, found, preview.page()));
         };
@@ -109,6 +111,13 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceConfigs(secrets).forPage(service, found);
     }
 
+    private Settings withPickedImage(ProvidedLlmServiceType type, Settings saved, Optional<String> pickedImage) {
+        if (pickedImage.isEmpty() || !(type.type() instanceof ImageVersioning versioning)) {
+            return saved;
+        }
+        return versioning.withImage(saved, new ImageReference(pickedImage.get()).value());
+    }
+
     private EditOutcome save(LlmService changed, Settings saved) {
         repository.save(changed.configured(changed.name(), saved.values(), changed.devices()));
         secrets.replace(changed.id(), new ServiceSecrets().afterSave(saved.secrets(), secrets.secretsOf(changed.id())));
@@ -121,7 +130,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
-                statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found));
+                statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type));
     }
 
     private List<DeviceChoice> deviceChoices(DeviceAssignment assignment, List<LlmDevice> found) {

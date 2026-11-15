@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -40,6 +41,7 @@ public final class LlmServicesController {
 
     static final String NAME_FIELD = "service-name";
     static final String DEVICES_FIELD = "service-devices";
+    static final String PICKED_IMAGE_FIELD = "service-image";
 
     private final ListLlmServicesPort services;
     private final ListLlmServiceTypesPort types;
@@ -130,6 +132,7 @@ public final class LlmServicesController {
         }
         model.addAttribute("nameField", NAME_FIELD);
         model.addAttribute("devicesField", DEVICES_FIELD);
+        model.addAttribute("pickedImageField", PICKED_IMAGE_FIELD);
         return "service";
     }
 
@@ -140,6 +143,8 @@ public final class LlmServicesController {
         Map<String, List<String>> pluginFields = new LinkedHashMap<>(form);
         pluginFields.remove(NAME_FIELD);
         pluginFields.remove(DEVICES_FIELD);
-        return new LlmServiceChanges(name, devices, pluginFields);
+        pluginFields.remove(PICKED_IMAGE_FIELD);
+        Optional<String> pickedImage = Optional.ofNullable(form.getFirst(PICKED_IMAGE_FIELD)).map(String::strip).filter(image -> !image.isEmpty());
+        return new LlmServiceChanges(name, devices, pluginFields, pickedImage);
     }
 }

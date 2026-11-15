@@ -13,8 +13,11 @@ import com.linkintersystems.myai.port.in.service.DeviceChoice;
 import com.linkintersystems.myai.port.in.service.EditOutcome;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotEditableException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +47,25 @@ class EditLlmServicePortImplementorComponentTest {
         assertThat(saved.settings()).containsEntry("context", "8192");
         assertThat(saved.devices().devices()).containsExactlyInAnyOrder(fixture.gpu0.id(), fixture.gpu1.id());
         assertThat(edit.editor(id).settingsHtml()).endsWith("devices=2");
+    }
+
+    @Test
+    void appliesAPickedImageVersionThroughTheServiceType() {
+        LlmServiceChanges picked = new LlmServiceChanges(new LlmServiceName("Ollama"), Set.of(),
+                Map.of("context", List.of("4096"), "token", List.of("")), Optional.of("fake/llm:2"));
+
+        assertThat(edit.submit(id, picked)).isInstanceOf(EditOutcome.Saved.class);
+
+        assertThat(fixture.repository.find(id).orElseThrow().settings()).containsEntry("image", "fake/llm:2");
+    }
+
+    @Test
+    void offersImageVersionsOfAManagedServiceWhileTheCheckIsOn() {
+        assertThat(edit.editor(id).imageVersions()).isTrue();
+
+        fixture.imageUpdateSettings.save(fixture.imageUpdateSettings.load().changed(false, Duration.ofDays(1), Instant.EPOCH));
+
+        assertThat(edit.editor(id).imageVersions()).isFalse();
     }
 
     @Test

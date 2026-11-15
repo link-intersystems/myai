@@ -162,3 +162,22 @@ table.entries tr.selected td { background: color-mix(in srgb, var(--accent) 15%,
 pre.file-content { margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 4px; font: 12px/1.45 ui-monospace, monospace;
     white-space: pre-wrap; word-break: break-all; max-height: 70vh; overflow: auto; }
 @media (max-width: 760px) { .files-split { grid-template-columns: 1fr; } .files-preview { position: static; } }
+dialog.image-versions { width: min(640px, calc(100vw - 32px)); max-width: none; }
+.versions-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.versions-fetched { margin-left: auto; font-size: 12px; }
+.versions-scroll { max-height: 50vh; overflow: auto; }
+.versions th[data-sort] { cursor: pointer; user-select: none; }
+.versions th[data-sort][aria-sort="ascending"]::after { content: " ▴"; color: var(--muted); }
+.versions th[data-sort][aria-sort="descending"]::after { content: " ▾"; color: var(--muted); }
+.versions tbody tr { cursor: pointer; }
+.versions tbody tr.current { cursor: default; }
+.versions tbody tr.selected { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.versions .tag-label { margin-left: 8px; font-size: 11px; color: var(--muted); }
+.versions tr.current .tag-label { color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; }
+.version-detail { border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 12px; font-size: 13px; }
+.version-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; }
+.version-detail dd { margin: 0; word-break: break-all; }
+.dialog-foot { display: flex; justify-content: flex-end; margin: 12px 0 0; }
+.pending-pick { border-left: 3px solid var(--power); padding-left: 8px; }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; vertical-align: middle; }
+@keyframes spin { to { transform: rotate(360deg); } }

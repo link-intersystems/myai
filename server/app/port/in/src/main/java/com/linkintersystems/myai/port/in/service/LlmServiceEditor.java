@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record LlmServiceEditor(LlmServiceId id, LlmServiceName name, String typeDisplayName, List<DeviceChoice> devices,
-        String settingsHtml, LlmServiceStatus status) {
+        String settingsHtml, LlmServiceStatus status, boolean imageVersions) {
 
     public LlmServiceEditor {
         Objects.requireNonNull(id, "id");

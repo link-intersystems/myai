@@ -105,6 +105,11 @@ final class LlmServiceFixture {
                 imageUpdateSettings, clock);
     }
 
+    BrowseImageVersionsPortImplementor browseImageVersions(Clock clock) {
+        return new BrowseImageVersionsPortImplementor(repository, types, secrets, devices, registry, imageUpdateChecks,
+                imageUpdateSettings, clock);
+    }
+
     ServicePanelPortImplementor panel() {
         return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http,
                 new TemplateRenderingPortMock());

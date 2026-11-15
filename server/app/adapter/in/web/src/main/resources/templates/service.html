@@ -43,6 +43,12 @@
         <fieldset class="form-grid">
             <legend>Settings</legend>
             <div th:utext="${service.settingsHtml()}"></div>
+            <p th:if="${service.imageVersions()}">
+                <button type="button" id="browse-versions" th:data-source="@{/services/{id}/image-versions(id=${service.id().value()})}"
+                        th:data-digest="@{/services/{id}/image-versions/digest(id=${service.id().value()})}">Browse versions</button>
+                <input type="hidden" id="picked-image" th:name="${pickedImageField}" value="">
+            </p>
+            <p class="pending-pick" id="picked-note" th:if="${service.imageVersions()}" hidden></p>
         </fieldset>
         <button type="submit">Save</button>
     </form>
@@ -58,6 +64,36 @@
             field.type = 'text';
         });
     </script>
+    <dialog id="image-versions" class="image-versions" th:if="${service.imageVersions()}" aria-labelledby="image-versions-title">
+        <h3 id="image-versions-title">Image versions</h3>
+        <p class="muted" data-role="summary"></p>
+        <p class="versions-toolbar">
+            <label data-role="show-all-label"><input type="checkbox" data-role="show-all"> show all tags</label>
+            <span class="muted" data-role="no-variants" hidden>This LLM service type cannot tell variants apart, so all tags are shown and it is never marked updateable.</span>
+            <span class="muted versions-fetched" data-role="fetched"></span>
+            <button type="button" data-role="newest-first">Newest first</button>
+            <button type="button" data-role="refresh">Refresh</button>
+        </p>
+        <p data-role="loading" hidden><span class="spinner"></span> Fetching tags…</p>
+        <p class="error" data-role="error" hidden></p>
+        <div class="versions-scroll">
+            <table class="versions">
+                <thead><tr><th data-sort="tag">Tag</th><th data-sort="published">Published</th></tr></thead>
+                <tbody data-role="rows"></tbody>
+            </table>
+        </div>
+        <div class="version-detail" data-role="detail" hidden>
+            <dl>
+                <dt>Image</dt><dd><code data-role="detail-image"></code></dd>
+                <dt>Published</dt><dd data-role="detail-published"></dd>
+                <dt>Digest</dt><dd><code data-role="detail-digest"></code></dd>
+                <dt>Now</dt><dd><code data-role="detail-current"></code></dd>
+            </dl>
+            <button type="button" data-role="use">Use</button>
+        </div>
+        <p class="dialog-foot"><button type="button" data-role="close">Close</button></p>
+    </dialog>
+    <script th:if="${service.imageVersions()}" th:src="@{/myai-assets/image-versions.js}" defer></script>
     <section th:if="${service.status().isManaged()}">
         <h3>Logs</h3>
         <pre class="logs" id="logs" th:data-source="@{/services/{id}/logs(id=${service.id().value()})}"></pre>

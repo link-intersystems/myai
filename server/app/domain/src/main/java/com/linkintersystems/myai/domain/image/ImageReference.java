@@ -36,6 +36,11 @@ public record ImageReference(String value) {
         return isPinnedByDigest() ? Optional.empty() : Optional.of(DEFAULT_TAG);
     }
 
+    public ImageReference withTag(String tag) {
+        Objects.requireNonNull(tag, "tag");
+        return new ImageReference(name() + ":" + tag);
+    }
+
     private String name() {
         String withoutDigest = withoutDigest();
         int tagSeparator = tagSeparator(withoutDigest);

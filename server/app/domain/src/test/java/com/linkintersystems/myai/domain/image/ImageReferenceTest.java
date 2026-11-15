@@ -46,6 +46,13 @@ class ImageReferenceTest {
     }
 
     @Test
+    void anotherTagKeepsTheNameAsWrittenAndDropsTheDigest() {
+        assertThat(new ImageReference("ollama/ollama:0.12.3-rocm@sha256:abc").withTag("0.13.1-rocm"))
+                .isEqualTo(new ImageReference("ollama/ollama:0.13.1-rocm"));
+        assertThat(new ImageReference("registry.local:5000/team/app").withTag("2")).isEqualTo(new ImageReference("registry.local:5000/team/app:2"));
+    }
+
+    @Test
     void rejectsBlankReferences() {
         assertThatIllegalArgumentException().isThrownBy(() -> new ImageReference(" "));
         assertThatIllegalArgumentException().isThrownBy(() -> new ImageReference("ollama/ollama "));

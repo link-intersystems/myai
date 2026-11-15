@@ -2,6 +2,7 @@ package com.linkintersystems.myai.boot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageRepository;
 import com.linkintersystems.myai.domain.image.RegistryTag;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +68,41 @@ class ImageUpdatesSemiIntegrationTest {
             assertThat(myai.get(rocm).body()).contains("badge updateable");
             assertThat(myai.get(vulkan).body()).as("no newer version without suffix").doesNotContain("badge updateable");
             assertThat(myai.get("/").body()).containsOnlyOnce("badge updateable");
+        }
+    }
+
+    @Test
+    void browsesTheImageVersionsOfAServiceAndSavesThePickedOne() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            ImageRepository searxng = new ImageRepository("docker.io", "searxng/searxng");
+            myai.bean(ImageRegistryPortMock.class).putTags(searxng, List.of(new RegistryTag("latest", Optional.empty()),
+                    new RegistryTag("2026.11.1-abc", Optional.of(Instant.parse("2026-11-01T00:00:00Z")))));
+            myai.bean(ImageRegistryPortMock.class).putDigest(searxng, "2026.11.1-abc", new ImageDigest("sha256:pinned"));
+            String service = add(myai, "searxng", "Search");
+            assertThat(myai.get(service).body()).contains("Browse versions").contains("image-versions.js").contains("name=\"service-image\"");
+
+            HttpResponse<String> versions = myai.get(service + "/image-versions");
+            assertThat(versions.statusCode()).isEqualTo(200);
+            assertThat(versions.body()).contains("\"repository\":\"docker.io/searxng/searxng\"").contains("\"floating\":true")
+                    .contains("\"image\":\"docker.io/searxng/searxng:2026.11.1-abc\"").contains("\"published\":\"2026-11-01T00:00:00Z\"");
+            assertThat(myai.get(service + "/image-versions/digest?tag=2026.11.1-abc").body()).contains("sha256:pinned");
+
+            HttpResponse<String> saved = myai.post(service, Map.of("service-name", List.of("Search"),
+                    "image", List.of("docker.io/searxng/searxng:latest"), "service-image", List.of("docker.io/searxng/searxng:2026.11.1-abc")));
+
+            assertThat(saved.statusCode()).isEqualTo(302);
+            assertThat(myai.get(service).body()).contains("value=\"docker.io/searxng/searxng:2026.11.1-abc\"");
+        }
+    }
+
+    @Test
+    void offersNoVersionsWhileTheCheckIsOff() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root)) {
+            String service = add(myai, "searxng", "Search");
+            myai.post("/image-updates", Map.of("intervalHours", List.of("24")));
+
+            assertThat(myai.get(service).body()).doesNotContain("Browse versions");
+            assertThat(myai.get(service + "/image-versions").statusCode()).isEqualTo(404);
         }
     }
 

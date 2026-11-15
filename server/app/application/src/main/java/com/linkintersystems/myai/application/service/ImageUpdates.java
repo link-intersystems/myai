@@ -4,6 +4,7 @@ import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageUpdateCheck;
 import com.linkintersystems.myai.plugin.api.ImageTag;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
+import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPort;
@@ -22,6 +23,10 @@ public final class ImageUpdates {
         this.checks = Objects.requireNonNull(checks, "checks");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    boolean offersVersions(ProvidedLlmServiceType type) {
+        return type.type() instanceof ManagedLlmServiceType && settings.load().enabled();
     }
 
     boolean isUpdateable(ServiceImage image, Optional<ManagedContainer> container) {

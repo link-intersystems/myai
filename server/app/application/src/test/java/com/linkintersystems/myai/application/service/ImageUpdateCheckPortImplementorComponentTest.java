@@ -123,6 +123,20 @@ class ImageUpdateCheckPortImplementorComponentTest {
     }
 
     @Test
+    void keepsTheTagsWhenTheDigestOfAFloatingTagIsUnknown() {
+        LlmServiceId service = fixture.createService("First");
+        setImage(service, "fake/llm:latest");
+        fixture.registry.putTags(FAKE_LLM, TAGS);
+
+        checkAt(START);
+
+        ImageUpdateCheck check = fixture.imageUpdateChecks.find(service).orElseThrow();
+        assertThat(check.tags()).isEqualTo(TAGS);
+        assertThat(check.digests()).isEmpty();
+        assertThat(check.failure()).isEmpty();
+    }
+
+    @Test
     void checksAtOnceWhenTheImageMovedToAnotherRepository() {
         LlmServiceId service = fixture.createService("First");
         checkAt(START);
