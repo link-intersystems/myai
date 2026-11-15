@@ -33,7 +33,7 @@ class LlmServiceLifecycleSemiIntegrationTest {
             String service = add(myai, "Hello", "Hello");
 
             assertThat(myai.post(service + "/start", Map.of()).statusCode()).isEqualTo(302);
-            assertThat(myai.get(service).body()).contains("running").contains("Stop").doesNotContain("restart required");
+            assertThat(myai.get(service).body()).contains("class=\"badge online\"").contains("Stop").doesNotContain("restart required");
             assertThat(myai.get("/services").body()).contains("class=\"badge online\"");
 
             save(myai, service, "Hello", "Moin");
@@ -43,7 +43,7 @@ class LlmServiceLifecycleSemiIntegrationTest {
             assertThat(myai.get(service).body()).doesNotContain("restart required");
 
             assertThat(myai.post(service + "/stop", Map.of()).statusCode()).isEqualTo(302);
-            assertThat(myai.get(service).body()).contains("stopped").contains("Start");
+            assertThat(myai.get(service).body()).contains("class=\"badge offline\"").contains("Start");
         }
     }
 
@@ -61,8 +61,8 @@ class LlmServiceLifecycleSemiIntegrationTest {
                     .contains("STOP_CONFLICTING").contains("START_ANYWAY");
             assertThat(myai.post(second + "/start", Map.of("resolution", List.of("STOP_CONFLICTING"))).statusCode())
                     .isEqualTo(302);
-            assertThat(myai.get(first).body()).contains("stopped");
-            assertThat(myai.get(second).body()).contains("running");
+            assertThat(myai.get(first).body()).contains("class=\"badge offline\"");
+            assertThat(myai.get(second).body()).contains("class=\"badge online\"");
         }
     }
 
@@ -78,8 +78,8 @@ class LlmServiceLifecycleSemiIntegrationTest {
         assertThat(containers.containers()).noneMatch(ManagedContainer::isRunning);
 
         try (RunningMyai myai = new RunningMyai(root, containers)) {
-            assertThat(myai.get(running).body()).contains("running");
-            assertThat(myai.get(stopped).body()).contains("stopped");
+            assertThat(myai.get(running).body()).contains("class=\"badge online\"");
+            assertThat(myai.get(stopped).body()).contains("class=\"badge offline\"");
         }
     }
 
@@ -92,10 +92,10 @@ class LlmServiceLifecycleSemiIntegrationTest {
         }
 
         try (RunningMyai myai = new RunningMyai(root, containers, List.of("myai.safe-start=true"))) {
-            assertThat(myai.get(service).body()).contains("stopped");
+            assertThat(myai.get(service).body()).contains("class=\"badge offline\"");
         }
         try (RunningMyai myai = new RunningMyai(root, containers)) {
-            assertThat(myai.get(service).body()).contains("running");
+            assertThat(myai.get(service).body()).contains("class=\"badge online\"");
         }
     }
 

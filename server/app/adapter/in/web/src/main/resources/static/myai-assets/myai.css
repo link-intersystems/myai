@@ -35,6 +35,7 @@ header .login-timer { font-size: 12px; }
 main.narrow { max-width: 480px; }
 code.token { user-select: all; word-break: break-all; }
 td.actions form { display: inline; }
+td.actions a { margin-right: 8px; }
 table.trailing-actions td.actions { text-align: right; white-space: nowrap; }
 main a { color: var(--accent-text); text-decoration: none; }
 main a:hover { text-decoration: underline; }
@@ -48,8 +49,6 @@ legend { padding: 6px 10px; font-weight: 600; }
 .muted { color: var(--muted); }
 .error, .warning { color: var(--warn); }
 .saved { color: var(--accent); }
-.lifecycle { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
-.lifecycle form, .lifecycle p { margin: 0; }
 .running { color: var(--accent); }
 .logs { max-height: 360px; overflow: auto; padding: 8px; border: 1px solid var(--line); font-size: 12px; white-space: pre-wrap; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 24px; }
