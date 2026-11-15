@@ -2,6 +2,7 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
@@ -67,7 +68,9 @@ public final class ListLlmServicesPortImplementor implements ListLlmServicesPort
         if (!(endpoints.endpointOf(service.id().value()) instanceof ServiceEndpoint.Reachable)) {
             return List.of();
         }
-        return types.find(service.type()).map(type -> new WebInterfaceDefinitions(type.type()).exportedBy(service)).orElse(List.of())
+        LlmServiceConfig config = new LlmServiceConfigs(secrets).forPage(service, devices.devices());
+        return types.find(service.type()).map(type -> new WebInterfaceDefinitions(type.type(), config).exportedBy(service))
+                .orElse(List.of())
                 .stream().map(definition -> new WebInterfaceLink(definition.name(), definition.title())).toList();
     }
 }

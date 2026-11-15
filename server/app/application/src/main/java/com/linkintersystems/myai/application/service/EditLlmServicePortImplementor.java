@@ -86,7 +86,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         List<LlmDevice> found = devices.devices();
         new LlmServiceNames(repository).requireUnique(changes.name(), Optional.of(id));
         LlmService changed = exporting(service.configured(changes.name(), service.settings(),
-                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found))), type, changes)
+                new LlmDeviceNeed(type.type()).assignment(assignment(changes, service, found))), type, changes, found)
                 .reachableAs(urlNameOf(changes, service));
         requireNoActiveUrlNameClash(changed);
         SubmitResult result = type.type().settingsPage()
@@ -165,18 +165,18 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),
                 statuses.statusOf(stored, new ServiceContainers(runtime).of(service.id()), found), imageUpdates.offersVersions(type),
-                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices(), webInterfaceChoices(service, type),
+                imageFieldOf(type), new LlmDeviceNeed(type.type()).needsLlmDevices(), webInterfaceChoices(service, type, found),
                 service.urlName());
     }
 
-    private LlmService exporting(LlmService service, ProvidedLlmServiceType type, LlmServiceChanges changes) {
+    private LlmService exporting(LlmService service, ProvidedLlmServiceType type, LlmServiceChanges changes, List<LlmDevice> found) {
         return changes.webInterfaces().map(names -> service.exporting(new WebInterfaceSelection(
-                new WebInterfaceDefinitions(type.type()).all().stream().map(WebInterfaceDefinition::name).filter(names::contains)
+                new WebInterfaceDefinitions(type.type(), config(service, found)).all().stream().map(WebInterfaceDefinition::name).filter(names::contains)
                         .map(WebInterfaceName::new).collect(Collectors.toSet())))).orElse(service);
     }
 
-    private List<WebInterfaceChoice> webInterfaceChoices(LlmService service, ProvidedLlmServiceType type) {
-        WebInterfaceDefinitions definitions = new WebInterfaceDefinitions(type.type());
+    private List<WebInterfaceChoice> webInterfaceChoices(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found) {
+        WebInterfaceDefinitions definitions = new WebInterfaceDefinitions(type.type(), config(service, found));
         return definitions.all().stream()
                 .map(definition -> new WebInterfaceChoice(definition.name(), definition.title(), definitions.isExported(definition, service)))
                 .toList();

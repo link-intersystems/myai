@@ -16,4 +16,8 @@ public interface LlmServiceType {
     List<String> availableModels(LlmServiceConfig config, ServiceConnection connection);
 
     Set<ApiFlavor> apis();
+
+    default Set<ApiFlavor> apis(LlmServiceConfig config) {
+        return apis();
+    }
 }

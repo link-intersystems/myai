@@ -5,4 +5,8 @@ import java.util.List;
 public interface WebInterfaces {
 
     List<WebInterfaceDefinition> webInterfaces();
+
+    default List<WebInterfaceDefinition> webInterfaces(LlmServiceConfig config) {
+        return webInterfaces();
+    }
 }

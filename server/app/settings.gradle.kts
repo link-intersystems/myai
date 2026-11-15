@@ -22,6 +22,7 @@ listOf(
     "adapter/out/thymeleaf",
     "adapter/out/translation",
     "boot",
+    "plugins/generic",
     "plugins/ollama",
     "plugins/model-based",
     "plugins/open-webui",

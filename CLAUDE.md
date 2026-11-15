@@ -8,7 +8,7 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 ## Repository Layout
 
-Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, a Docker socket proxy, nginx; Open WebUI, SearXNG and the SearXNG MCP server are myai LLM services, `plugins/open-webui`, `plugins/searxng`, `plugins/searxng-mcp` with its image from `server/mcp`) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
+Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, a Docker socket proxy, nginx; Open WebUI, SearXNG and the SearXNG MCP server are myai LLM services, `plugins/open-webui`, `plugins/searxng`, `plugins/searxng-mcp` with its image from `server/mcp`; `plugins/generic` runs any image configured on the service page) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
 
 ## myai app (`server/app/`)
 

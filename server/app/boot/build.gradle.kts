@@ -28,6 +28,7 @@ val bundledPlugins by configurations.creating {
 }
 
 dependencies {
+    bundledPlugins(project(":myai-plugins-generic"))
     bundledPlugins(project(":myai-plugins-model-based"))
     bundledPlugins(project(":myai-plugins-ollama"))
     bundledPlugins(project(":myai-plugins-open-webui"))

@@ -29,12 +29,12 @@ public final class ServiceEndpoints {
     }
 
     public ServiceEndpoint endpointOf(String serviceId) {
-        return endpoint(serviceId, (service, type) -> Optional.of(new Target("", Optional.empty())));
+        return endpoint(serviceId, (service, type, config) -> Optional.of(new Target("", Optional.empty())));
     }
 
     public ServiceEndpoint webInterfaceOf(String serviceId, String name) {
         Objects.requireNonNull(name, "name");
-        return endpoint(serviceId, (service, type) -> new WebInterfaceDefinitions(type.type()).exportedBy(service, name)
+        return endpoint(serviceId, (service, type, config) -> new WebInterfaceDefinitions(type.type(), config).exportedBy(service, name)
                 .map(definition -> new Target(definition.path(), definition.port())));
     }
 
@@ -48,14 +48,14 @@ public final class ServiceEndpoints {
             return new ServiceEndpoint.Unreachable("No plugin provides the type of " + service.get().name());
         }
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service.get(), devices.devices());
-        Optional<Target> target = targetOf.of(service.get(), type.get());
+        Optional<Target> target = targetOf.of(service.get(), type.get(), config);
         if (target.isEmpty()) {
             return new ServiceEndpoint.Unreachable(service.get().name() + " exports no such web interface");
         }
         return new ServiceAddresses(runtime).addressOf(service.get(), type.get(), config)
                 .<ServiceEndpoint>map(address -> new ServiceEndpoint.Reachable(service.get().name().value(),
                         target.get().on(address),
-                        new ServiceCredentials().headersFor(type.get().type(), config), type.get().type().apis()))
+                        new ServiceCredentials().headersFor(type.get().type(), config), type.get().type().apis(config)))
                 .orElseGet(() -> new ServiceEndpoint.Unreachable(service.get().name() + " is not running"));
     }
 
@@ -72,7 +72,7 @@ public final class ServiceEndpoints {
 
     private interface TargetOf {
 
-        Optional<Target> of(LlmService service, ProvidedLlmServiceType type);
+        Optional<Target> of(LlmService service, ProvidedLlmServiceType type, LlmServiceConfig config);
     }
 
     private record Target(String path, Optional<Integer> port) {
