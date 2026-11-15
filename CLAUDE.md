@@ -12,7 +12,7 @@ Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai
 
 ## myai app (`server/app/`)
 
-Spring Boot 3.5, Java 25 toolchain, Gradle Kotlin DSL; run Gradle from `server/app/`. Hexagonal, one Gradle project per directory (`myai-<path joined with ->`, conventions in `build-logic/`): `domain/`, `port/in/`, `port/out/` (in-memory `*PortMock`s in its test-jar), `application/`, `adapter/in/{web,scheduler}`, `adapter/out/{docker,file,http,json,plugin-loader,sysfs,thymeleaf,translation}`, `boot/`, `plugin-api/`, `plugins/*`. Each module's `README.md` says what it does; `server/app/README.md` lists the configuration properties and pages.
+Spring Boot 3.5, Java 25 toolchain, Gradle Kotlin DSL; run Gradle from `server/app/`. Hexagonal, one Gradle project per directory (`myai-<path joined with ->`, conventions in `build-logic/`): `domain/`, `port/in/`, `port/out/` (in-memory `*PortMock`s in its test-jar), `application/`, `adapter/in/{web,scheduler}`, `adapter/out/{docker,file,http,json,plugin-loader,registry,sysfs,thymeleaf,translation}`, `boot/`, `plugin-api/`, `plugins/*`. Each module's `README.md` says what it does; `server/app/README.md` lists the configuration properties and pages.
 
 ```bash
 ./gradlew build                     # compile and test everything
@@ -25,6 +25,7 @@ Conventions that the code does not show:
 - Every LLM service type and routing strategy type is a plugin JAR in `plugins/` (built by `myai.plugin-conventions`, its dependencies inside the JAR); a new bundled plugin is added to `bundledPlugins` in `boot/build.gradle.kts`. Shared code of routing plugins goes into `plugins/routing-support` (a library, not a plugin).
 - Plugin pages are Thymeleaf templates in the plugin JAR rendered by the core (ADR 0003), outside a web context: template variables must be public types, and action forms post to the relative URL `|${serviceId}/actions/<action>|`.
 - Secrets reach plugin pages only as `Secret.REDACTED`; containers and `BearerAuthenticated` get them revealed.
+- POJO means only the official JRE API (`java.*`, `javax.*`), also in tests: no `com.sun.*`/`sun.*` (e.g. stub HTTP servers on `java.net.ServerSocket`, not `com.sun.net.httpserver`).
 - Tests per `.sandbox/config/claude/TESTING.md`; boot semi-integration tests start the app with `RunningMyai`, which replaces Docker, HTTP to services and forwarding with the port mocks.
 - Users (`domain/user`): every page needs a login (`AuthenticationFilter`, session cookie, or the "remember me" cookie whose token hash is stored like API tokens), `/users` only for admins; `/router/**` needs a user's API token (`ApiTokenFilter`, Bearer or `x-api-key`; only its SHA-256 is stored) unless an admin allows anonymous router access on `/users`. On first start the app creates `admin` with a random password in `<data>/secrets/initial-admin-password` (`docker exec myai get-pass`), deleted once the admin changes it. Registration is off until an admin opens it (manual or automatic approval). Boot tests log in as admin through `RunningMyai`. Non-GET requests from other sites are rejected (`CrossSiteRequestGuard`).
 

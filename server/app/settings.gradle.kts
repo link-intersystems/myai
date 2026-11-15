@@ -17,6 +17,7 @@ listOf(
     "adapter/out/http",
     "adapter/out/json",
     "adapter/out/plugin-loader",
+    "adapter/out/registry",
     "adapter/out/sysfs",
     "adapter/out/thymeleaf",
     "adapter/out/translation",
