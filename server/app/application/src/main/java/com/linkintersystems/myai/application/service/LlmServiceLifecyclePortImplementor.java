@@ -2,6 +2,7 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
@@ -16,7 +17,9 @@ import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.StartOutcome;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
@@ -34,10 +37,11 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     private final ContainerRuntimePort runtime;
     private final RouterClients routerClients;
     private final LlmServiceRunStatePort runState;
+    private final RegistryCredentialStorePort registryCredentials;
 
     public LlmServiceLifecyclePortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
-            RouterClients routerClients, LlmServiceRunStatePort runState) {
+            RouterClients routerClients, LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -45,6 +49,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.runState = Objects.requireNonNull(runState, "runState");
+        this.registryCredentials = Objects.requireNonNull(registryCredentials, "registryCredentials");
     }
 
     @Override
@@ -131,6 +136,21 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
             return existing.get();
         }
         new ServiceContainers(runtime).removeIfPresent(service.id());
-        return runtime.create(service.id(), hostNames, fingerprint, spec);
+        return created(service, hostNames, fingerprint, spec);
+    }
+
+    private ManagedContainer created(LlmService service, List<LlmServiceHostName> hostNames, String fingerprint, ContainerSpec spec) {
+        Optional<RegistryCredential> pullCredential = new PullCredentials(registryCredentials).of(spec.image());
+        try {
+            return runtime.create(service.id(), hostNames, fingerprint, spec, pullCredential);
+        } catch (ImagePullRejectedException e) {
+            throw new LlmServiceCannotStartException(pullRefusal(e, pullCredential.isPresent()));
+        }
+    }
+
+    private String pullRefusal(ImagePullRejectedException refusal, boolean credentialSent) {
+        String pulling = "Pulling " + refusal.image() + " failed: the registry " + refusal.registry();
+        return credentialSent ? pulling + " rejected the registry credential"
+                : pulling + " needs a login; an admin can add a registry credential on the Secrets page";
     }
 }

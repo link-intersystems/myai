@@ -1,6 +1,9 @@
 package com.linkintersystems.myai.port.out.container;
 
 import com.linkintersystems.myai.domain.image.ImageDigest;
+import com.linkintersystems.myai.domain.image.ImageReference;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
@@ -20,6 +23,8 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private final Map<String, List<LlmServiceHostName>> hostNames = new LinkedHashMap<>();
     private final List<String> logs = new ArrayList<>();
     private final Map<LlmServiceId, Set<ImageDigest>> registryDigests = new LinkedHashMap<>();
+    private final Map<LlmServiceId, Optional<RegistryCredential>> pullCredentials = new LinkedHashMap<>();
+    private boolean pullRejected;
     private int created;
 
     @Override
@@ -29,7 +34,11 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     @Override
     public synchronized ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames,
-            String fingerprint, ContainerSpec spec) {
+            String fingerprint, ContainerSpec spec, Optional<RegistryCredential> pullCredential) {
+        pullCredentials.put(service, pullCredential);
+        if (pullRejected) {
+            throw new ImagePullRejectedException(spec.image(), new RegistryHost(new ImageReference(spec.image()).repository()), null);
+        }
         if (containers.values().stream().anyMatch(container -> container.service().equals(service))) {
             throw new IllegalStateException("A container for " + service + " exists");
         }
@@ -110,5 +119,13 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
             throw new IllegalStateException("No container " + container.containerId());
         }
         return existing;
+    }
+
+    public synchronized void rejectPulls(boolean rejected) {
+        pullRejected = rejected;
+    }
+
+    public synchronized Optional<RegistryCredential> pullCredentialOf(LlmServiceId service) {
+        return pullCredentials.getOrDefault(service, Optional.empty());
     }
 }

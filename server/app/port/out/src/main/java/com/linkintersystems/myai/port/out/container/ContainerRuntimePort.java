@@ -1,10 +1,12 @@
 package com.linkintersystems.myai.port.out.container;
 
 import com.linkintersystems.myai.domain.image.ImageDigest;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -12,7 +14,8 @@ public interface ContainerRuntimePort {
 
     List<ManagedContainer> containers();
 
-    ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames, String fingerprint, ContainerSpec spec);
+    ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames, String fingerprint, ContainerSpec spec,
+            Optional<RegistryCredential> pullCredential);
 
     void start(ManagedContainer container);
 

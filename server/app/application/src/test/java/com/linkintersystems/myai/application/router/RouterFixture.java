@@ -40,6 +40,7 @@ import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
@@ -138,7 +139,7 @@ final class RouterFixture {
 
     void start(LlmServiceId id) {
         new LlmServiceLifecyclePortImplementor(repository, serviceTypes, devices, secrets, runtime, routerClients,
-                new LlmServiceRunStatePortMock())
+                new LlmServiceRunStatePortMock(), new RegistryCredentialStorePortMock())
                 .start(id, ConflictResolution.START_ANYWAY);
     }
 }

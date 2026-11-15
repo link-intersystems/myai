@@ -30,6 +30,7 @@ Registry credentials work end to end: a spec at `.scratch/registry-credentials/s
 - [Login test](issues/04-login-test.md): `HttpRegistryLoginPortImplementor` tests a login like `docker login` (+ Docker Hub API token); `RegistryAddresses` is host-based.
 - [Secrets page](issues/05-secrets-page.md): `/secrets` for admins adds, replaces and removes registry credentials after a login test; the secret is never shown.
 - [Authenticated update check](issues/06-authenticated-update-check.md): tags and digests use the registry's credential (Bearer with Basic, Basic, Hub API token); a rejected credential is a flagged update problem linked to `/secrets`.
+- [Authenticated pull](issues/07-authenticated-pull.md): pulls send the registry's credential with the bare host as server address; a refused pull stops the start and names the registry.
 
 ## Not yet specified
 

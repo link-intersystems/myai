@@ -119,7 +119,7 @@ final class LlmServiceFixture {
 
     LlmServiceLifecyclePortImplementor lifecycle() {
         return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                runState);
+                runState, registryCredentials);
     }
 
     LlmServiceSuspensionPortImplementor suspension() {

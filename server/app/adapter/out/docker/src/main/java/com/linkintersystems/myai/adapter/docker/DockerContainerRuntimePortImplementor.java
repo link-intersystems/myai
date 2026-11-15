@@ -3,6 +3,7 @@ package com.linkintersystems.myai.adapter.docker;
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.command.PullImageCmd;
 import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.exception.NotFoundException;
 import com.github.dockerjava.api.model.AccessMode;
@@ -14,6 +15,9 @@ import com.github.dockerjava.api.model.HostConfig;
 import com.github.dockerjava.api.model.Ulimit;
 import com.github.dockerjava.api.model.Volume;
 import com.linkintersystems.myai.domain.image.ImageDigest;
+import com.linkintersystems.myai.domain.image.ImageReference;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
@@ -21,6 +25,7 @@ import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -58,10 +63,11 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
 
     @Override
     public ManagedContainer create(LlmServiceId service, List<LlmServiceHostName> hostNames, String fingerprint,
-            ContainerSpec spec) {
+            ContainerSpec spec, Optional<RegistryCredential> pullCredential) {
         Objects.requireNonNull(hostNames, "hostNames");
+        Objects.requireNonNull(pullCredential, "pullCredential");
         return docker(() -> {
-            ensureImage(spec.image());
+            ensureImage(spec.image(), pullCredential);
             String id = createCommand(service, fingerprint, spec).withAliases(aliases(hostNames)).exec().getId();
             return new ContainerLabels().container(id, new ContainerLabels().of(service, fingerprint, spec), false)
                     .orElseThrow();
@@ -118,11 +124,24 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
         return new ContainerLabels().container(container.getId(), container.getLabels(), RUNNING.equals(container.getState()));
     }
 
-    private void ensureImage(String image) throws InterruptedException {
+    private void ensureImage(String image, Optional<RegistryCredential> pullCredential) throws InterruptedException {
         try {
             docker.inspectImageCmd(image).exec();
         } catch (NotFoundException e) {
-            docker.pullImageCmd(image).start().awaitCompletion();
+            pull(image, pullCredential);
+        }
+    }
+
+    private void pull(String image, Optional<RegistryCredential> pullCredential) throws InterruptedException {
+        PullImageCmd pull = docker.pullImageCmd(image);
+        pullCredential.ifPresent(credential -> pull.withAuthConfig(new PullAuthentication(credential).authConfig()));
+        try {
+            pull.start().awaitCompletion();
+        } catch (RuntimeException e) {
+            if (new PullRefusal(e).isRefusal()) {
+                throw new ImagePullRejectedException(image, new RegistryHost(new ImageReference(image).repository()), e);
+            }
+            throw e;
         }
     }
 
@@ -179,6 +198,8 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
     private <T> T docker(DockerCall<T> call) {
         try {
             return call.run();
+        } catch (ImagePullRejectedException e) {
+            throw e;
         } catch (DockerException e) {
             throw new ContainerRuntimeException("Docker: " + e.getMessage(), e);
         } catch (InterruptedException e) {

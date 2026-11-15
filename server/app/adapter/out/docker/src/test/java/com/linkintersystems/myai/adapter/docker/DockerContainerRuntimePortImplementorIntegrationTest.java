@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -68,7 +69,7 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
                 .stopTimeout(Duration.ofSeconds(1))
                 .build();
 
-        ManagedContainer created = runtime.create(service, List.of(new LlmServiceHostName("searxng")), "abc123", spec);
+        ManagedContainer created = runtime.create(service, List.of(new LlmServiceHostName("searxng")), "abc123", spec, Optional.empty());
         runtime.start(created);
 
         InspectContainerResponse inspected = docker.inspectContainerCmd(created.containerId()).exec();
@@ -98,7 +99,7 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
     @Test
     void anImageThatWasNotPulledFromARegistryHasNoRegistryDigest() {
         ManagedContainer created = runtime.create(service, List.of(), "abc123",
-                new ContainerSpec.Builder(IMAGE, 8000).command(List.of("sleep", "300")).build());
+                new ContainerSpec.Builder(IMAGE, 8000).command(List.of("sleep", "300")).build(), Optional.empty());
         try {
             assertThat(runtime.registryDigests(created)).isEqualTo(Set.copyOf(docker.inspectImageCmd(IMAGE).exec().getRepoDigests().stream()
                     .map(reference -> new ImageDigest(reference.substring(reference.indexOf('@') + 1))).toList()));

@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.registry.RegistryCredential;
+import com.linkintersystems.myai.domain.registry.RegistryCredentials;
+import com.linkintersystems.myai.domain.registry.RegistryHost;
+import com.linkintersystems.myai.domain.secret.Secret;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -15,6 +19,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
 import com.linkintersystems.myai.port.in.service.StartOutcome;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +43,32 @@ class LlmServiceLifecyclePortImplementorComponentTest {
         assertThat(fixture.runtime.specOf(container).environment()).containsEntry("CONTEXT", "8192").containsEntry("TOKEN", "s3cret");
         assertThat(fixture.runtime.specOf(container).deviceNodes()).containsExactly("/dev/dri/renderD3");
         assertThat(status(ollama)).isEqualTo(LlmServiceState.RUNNING);
+    }
+
+    @Test
+    void pullsTheImageWithTheCredentialOfItsRegistry() {
+        RegistryCredential dockerHub = new RegistryCredential(new RegistryHost("docker.io"), "whale", new Secret("s3cret"),
+                Instant.parse("2026-11-15T10:00:00Z"));
+        fixture.registryCredentials.save(RegistryCredentials.NONE.with(dockerHub));
+
+        lifecycle.start(ollama, ConflictResolution.ASK);
+
+        assertThat(fixture.runtime.pullCredentialOf(ollama)).contains(dockerHub);
+    }
+
+    @Test
+    void namesTheRegistryThatRefusedThePull() {
+        fixture.runtime.rejectPulls(true);
+
+        assertThatThrownBy(() -> lifecycle.start(ollama, ConflictResolution.ASK)).isInstanceOf(LlmServiceCannotStartException.class)
+                .hasMessageContaining("failed: the registry docker.io needs a login");
+
+        fixture.registryCredentials.save(RegistryCredentials.NONE.with(new RegistryCredential(new RegistryHost("docker.io"), "whale",
+                new Secret("wrong"), Instant.parse("2026-11-15T10:00:00Z"))));
+
+        assertThatThrownBy(() -> lifecycle.start(ollama, ConflictResolution.ASK)).isInstanceOf(LlmServiceCannotStartException.class)
+                .hasMessageContaining("failed: the registry docker.io rejected the registry credential")
+                .hasMessageNotContaining("wrong");
     }
 
     @Test

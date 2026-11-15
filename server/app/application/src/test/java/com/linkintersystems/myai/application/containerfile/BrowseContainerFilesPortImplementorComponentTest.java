@@ -162,7 +162,7 @@ class BrowseContainerFilesPortImplementorComponentTest {
     }
 
     private ManagedContainer stoppedContainer() {
-        return runtime.create(strata, List.of(), "f1", new ContainerSpec.Builder("strata:1", 8000).build());
+        return runtime.create(strata, List.of(), "f1", new ContainerSpec.Builder("strata:1", 8000).build(), Optional.empty());
     }
 
     private ContainerFileEntry file(String name) {
