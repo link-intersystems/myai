@@ -5,6 +5,7 @@ import com.linkintersystems.myai.domain.device.MetricSample;
 import com.linkintersystems.myai.port.in.device.DeviceCard;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 
 final class DeviceCardViews {
@@ -13,6 +14,12 @@ final class DeviceCardViews {
     private static final double HOTTEST = 110.0;
     private static final String NONE = "—";
 
+    private final BarCompression bars;
+
+    DeviceCardViews(BarCompression bars) {
+        this.bars = Objects.requireNonNull(bars, "bars");
+    }
+
     DeviceCardView of(DeviceCard card) {
         Optional<DeviceMetrics> metrics = card.metrics();
         return new DeviceCardView(card.device().id().value(), card.device().name(), card.device().nameIdentified(), kind(card),
@@ -20,10 +27,10 @@ final class DeviceCardViews {
                 metrics.map(this::memory).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::temperature).map(temperature -> String.format(Locale.ROOT, "%.0f °C", temperature)).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::power).map(power -> String.format(Locale.ROOT, "%.0f W", power)).orElse(NONE),
-                card.history().stream().map(sample -> sample.memoryPercent().orElse(0)).toList(),
-                card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList(),
-                card.history().stream().map(this::temperatureHeight).toList(),
-                powerBars(card),
+                bars.compress(card.history().stream().map(sample -> sample.memoryPercent().orElse(0)).toList()),
+                bars.compress(card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList()),
+                bars.compress(card.history().stream().map(this::temperatureHeight).toList()),
+                bars.compress(powerBars(card)),
                 card.assignedServices().stream().map(service -> new AssignedServiceView(service.id().value(), service.name().value())).toList());
     }
 

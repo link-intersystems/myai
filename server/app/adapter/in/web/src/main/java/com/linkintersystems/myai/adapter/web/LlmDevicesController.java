@@ -30,6 +30,6 @@ public final class LlmDevicesController {
     }
 
     private void addCards(Model model) {
-        model.addAttribute("devices", new DeviceCardViews().of(devices.deviceCards()));
+        model.addAttribute("devices", new DeviceCardViews(new UncompressedBars()).of(devices.deviceCards()));
     }
 }
