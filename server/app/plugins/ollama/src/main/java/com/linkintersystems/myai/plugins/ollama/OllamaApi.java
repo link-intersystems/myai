@@ -42,9 +42,11 @@ final class OllamaApi {
         return connection.delete("/api/delete", body(json.createObjectNode().put("model", model)));
     }
 
-    HttpResult load(String model, String keepAlive, Consumer<JobProgress> status) {
+    HttpResult load(String model, KeepAlive keepAlive, Consumer<JobProgress> status) {
         status.accept(new JobProgress("loading"));
-        return streamed("/api/generate", json.createObjectNode().put("model", model).put("keep_alive", keepAlive), status);
+        ObjectNode request = json.createObjectNode().put("model", model);
+        keepAlive.writeTo(request);
+        return streamed("/api/generate", request, status);
     }
 
     HttpResult unload(String model) {

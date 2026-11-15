@@ -14,6 +14,7 @@
             choice.title = value;
             return choice;
         }));
+        (button.closest('dialog') ?? document.body).append(overlay);
         const anchor = button.getBoundingClientRect();
         overlay.style.cssText = `position: fixed; inset: auto; top: ${anchor.bottom + 4}px; left: ${anchor.left}px;`;
         overlay.showPopover();

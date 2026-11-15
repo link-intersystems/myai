@@ -5,26 +5,17 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
     <p><a th:href="@{/services}">LLM services</a></p>
-    <table class="trailing-actions">
-        <thead th:replace="~{service-row :: head}"></thead>
-        <tbody>
-        <tr>
-            <td th:replace="~{service-row :: name(${service.id().value()}, ${service.name().value()}, false, ${!service.devices().?[missing()].isEmpty()})}"></td>
-            <td th:replace="~{service-row :: type(${service.typeDisplayName()}, false)}"></td>
-            <td th:replace="~{service-row :: state(${service.status()})}"></td>
-            <td class="actions">
-                <th:block th:if="${service.status().isRunning()}"><a th:each="w : ${service.webInterfaces()}" th:if="${w.exported()}"
-                   th:href="@{/services/{id}/{name}/(id=${service.urlSegment()},name=${w.name()})} + ${webInterfaceQuery}" target="_blank" rel="noopener"
-                   th:text="${w.title()}">Web UI</a></th:block>
-                <a th:if="${containerFilesEnabled and currentUser != null and currentUser.admin()}" th:href="@{/services/{id}/files(id=${service.id().value()})}">Files</a>
-                <form method="post" th:if="${service.status().isManaged() and service.status().isRunning()}" th:action="@{/services/{id}/restart(id=${service.id().value()})}">
-                    <button type="submit">Restart</button>
-                </form>
-                <th:block th:replace="~{service-row :: actions(${service.id().value()}, ${service.name().value()}, ${service.status()}, true, '')}"></th:block>
-            </td>
-        </tr>
-        </tbody>
-    </table>
+    <div class="service-head page-title">
+        <h2 class="title" th:title="${service.name().value()}"><th:block th:replace="~{service-title :: heading(${service.id().value()}, ${service.name().value()}, false,
+                ${service.typeDisplayName()}, false, ${service.status()}, ${!service.devices().?[missing()].isEmpty()})}"></th:block></h2>
+        <div class="actions">
+            <th:block th:replace="~{service-title :: links(${service.id().value()}, ${service.status()}, ${service.urlSegment()}, ${service.webInterfaces().?[exported()]})}"></th:block>
+            <form method="post" th:if="${service.status().isManaged() and service.status().isRunning()}" th:action="@{/services/{id}/restart(id=${service.id().value()})}">
+                <button type="submit">Restart</button>
+            </form>
+            <th:block th:replace="~{service-title :: actions(${service.id().value()}, ${service.name().value()}, ${service.status()}, true, '')}"></th:block>
+        </div>
+    </div>
     <p class="saved" th:if="${param.saved}">Saved.</p>
     <p class="saved" th:if="${notice}" th:text="${notice}"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>

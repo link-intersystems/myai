@@ -36,7 +36,11 @@ final class FakeOllama implements ServiceConnection {
     }
 
     void respond(String request, String body) {
-        responses.put(request, new HttpResult(200, body));
+        respond(request, 200, body);
+    }
+
+    void respond(String request, int status, String body) {
+        responses.put(request, new HttpResult(status, body));
     }
 
     List<String> requests() {

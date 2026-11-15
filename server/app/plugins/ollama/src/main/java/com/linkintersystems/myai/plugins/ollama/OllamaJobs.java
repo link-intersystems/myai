@@ -31,10 +31,14 @@ final class OllamaJobs {
     private void run(Map<String, JobProgress> progress, String key, Function<Consumer<JobProgress>, HttpResult> job) {
         try {
             HttpResult result = job.apply(status -> progress.put(key, status));
-            if (!result.isSuccess()) {
-                progress.put(key, new JobProgress("error: Ollama answered " + result.status() + ": " + result.body(), 0, 0, true));
-            } else if (!progress.getOrDefault(key, new JobProgress("")).failed()) {
+            boolean failureReported = progress.getOrDefault(key, new JobProgress("")).failed();
+            if (failureReported) {
+                return;
+            }
+            if (result.isSuccess()) {
                 progress.remove(key);
+            } else {
+                progress.put(key, new JobProgress("error: Ollama answered " + result.status() + ": " + result.body(), 0, 0, true));
             }
         } catch (RuntimeException e) {
             progress.put(key, new JobProgress("error: " + e.getMessage(), 0, 0, true));

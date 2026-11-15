@@ -37,6 +37,8 @@ code.token { user-select: all; word-break: break-all; }
 td.actions form { display: inline; }
 td.actions a { margin-right: 8px; }
 table.trailing-actions td.actions { text-align: right; white-space: nowrap; }
+td.actions dialog { text-align: left; white-space: normal; }
+td.actions dialog form { display: block; }
 main a { color: var(--accent-text); text-decoration: none; }
 main a:hover { text-decoration: underline; }
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
@@ -59,6 +61,13 @@ legend { padding: 6px 10px; font-weight: 600; }
 .service-head h3.title { flex: 1; min-width: 0; }
 .service-head .details { font-size: 13px; white-space: nowrap; }
 .service-head .service-action { margin: 0; }
+.page-title { align-items: center; margin-bottom: 16px; }
+.page-title h2.title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-title .actions { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.page-title .actions form { margin: 0; }
+.page-title h3.title { flex: 1; min-width: 0; margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service-list { margin-bottom: 24px; border-top: 1px solid var(--line); }
+.service-list .page-title { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .starting { color: var(--starting); }
 .badge { display: inline-block; padding: 2px 8px; border-radius: var(--radius); font-size: 12px; font-weight: 700; line-height: 16px; vertical-align: middle; }
 .badge.online, .badge.starting, .badge.offline, .badge.external { display: inline-flex; align-items: center; justify-content: center;
@@ -114,6 +123,8 @@ legend { padding: 6px 10px; font-weight: 600; }
 .readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; font-size: 13px; }
 .reading { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+button.icon-button { padding: 4px 6px; line-height: 0; }
+button.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
 .device-history { display: grid; gap: 4px; }
 .history { display: flex; gap: 6px; align-items: flex-end; }
 .history .bars { flex: 1; height: 24px; }
@@ -162,8 +173,9 @@ dialog pre { padding: 8px; border: 1px solid var(--line); border-radius: var(--r
 }
 
 button.suggest {
-    width: 1.9em;
-    padding: 0;
+    width: 2.4em;
+    padding: 8px 0;
+    line-height: inherit;
     vertical-align: middle;
 }
 
@@ -258,9 +270,9 @@ button:hover:not(:disabled) { background: var(--accent-hover); border-color: var
 button:disabled { opacity: .6; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible {
     outline: 1px solid var(--accent); outline-offset: 2px; }
-.toolbar button, .service-action button, form[method=dialog] button, button.suggest, td.actions button {
+.toolbar button, .service-action button, .page-title .actions button, form[method=dialog] button, button.suggest, td.actions button {
     border-color: var(--secondary-bg); background: var(--secondary-bg); color: var(--secondary); }
-.toolbar button:hover, .service-action button:hover, form[method=dialog] button:hover, button.suggest:hover:not(:disabled), td.actions button:hover:not(:disabled) {
+.toolbar button:hover, .service-action button:hover, .page-title .actions button:hover:not(:disabled), form[method=dialog] button:hover, button.suggest:hover:not(:disabled), td.actions button:hover:not(:disabled) {
     border-color: var(--line); background: var(--line); }
 form[data-confirm] button { border-color: var(--warn); background: transparent; color: var(--warn); }
 form[data-confirm] button:hover:not(:disabled) { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }

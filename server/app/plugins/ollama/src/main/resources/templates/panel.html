@@ -16,24 +16,31 @@
 
     <h3>Installed models</h3>
     <p class="muted" th:if="${installed.isEmpty()}">None.</p>
-    <table th:unless="${installed.isEmpty()}">
+    <table class="trailing-actions" th:unless="${installed.isEmpty()}">
         <thead><tr><th>Model</th><th>Size</th><th></th></tr></thead>
         <tbody>
-        <tr th:each="m : ${installed}">
+        <tr th:each="m, stat : ${installed}">
             <td th:text="${m.name()}"></td>
             <td th:text="${#numbers.formatDecimal(m.size() / 1073741824.0, 1, 1)} + ' GB'"></td>
-            <td>
-                <form method="post" th:action="|${serviceId}/actions/load|"><input type="hidden" name="model" th:value="${m.name()}"><button>Load</button></form>
-                <form method="post" th:action="|${serviceId}/actions/variant|">
-                    <input type="hidden" name="model" th:value="${m.name()}">
-                    <input name="name" placeholder="variant name" size="18"> <input name="context-length" inputmode="numeric" pattern="\d+" placeholder="context" style="width: 7em"> <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button>
-                    <select name="quantize" th:unless="${quantizations.isEmpty()}" title="Quantization (only from F16/F32 models)">
-                        <option value="">same quantization</option>
-                        <option th:each="q : ${quantizations}" th:value="${q}" th:text="${q}"></option>
-                    </select>
-                    <button>Create variant</button>
-                </form>
-                <form method="post" th:action="|${serviceId}/actions/delete|" th:data-confirm="|Do you really want to delete the model ${m.name()}?|"><input type="hidden" name="model" th:value="${m.name()}"><button>Delete</button></form>
+            <td class="actions">
+                <form method="post" th:action="|${serviceId}/actions/load|"><input type="hidden" name="model" th:value="${m.name()}"><button class="icon-button" title="Load" aria-label="Load"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button></form>
+                <button type="button" class="icon-button" title="Create variant" aria-label="Create variant" th:attr="data-dialog=|ollama-variant-${stat.index}|"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/></svg></button>
+                <form method="post" th:action="|${serviceId}/actions/delete|" th:data-confirm="|Do you really want to delete the model ${m.name()}?|"><input type="hidden" name="model" th:value="${m.name()}"><button class="icon-button" title="Delete" aria-label="Delete"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button></form>
+                <dialog th:id="|ollama-variant-${stat.index}|" th:attr="aria-labelledby=|ollama-variant-${stat.index}-title|">
+                    <h3 th:id="|ollama-variant-${stat.index}-title|" th:text="|Create a variant of ${m.name()}|">Create a variant</h3>
+                    <form method="post" th:action="|${serviceId}/actions/variant|">
+                        <input type="hidden" name="model" th:value="${m.name()}">
+                        <p><label>Name <input name="name" required size="24" th:placeholder="|${m.name()}-128k|"></label></p>
+                        <p><label>Context length <input name="context-length" inputmode="numeric" pattern="\d+" placeholder="same" style="width: 7em"></label>
+                            <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button></p>
+                        <p th:unless="${quantizations.isEmpty()}"><label>Quantization
+                            <select name="quantize" title="Only from F16/F32 models">
+                                <option value="">same quantization</option>
+                                <option th:each="q : ${quantizations}" th:value="${q}" th:text="${q}"></option>
+                            </select></label></p>
+                        <p class="dialog-foot"><button type="submit" formmethod="dialog" formnovalidate>Cancel</button> <button type="submit">Create</button></p>
+                    </form>
+                </dialog>
             </td>
         </tr>
         </tbody>
