@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question: what should the LLM profile UI look like (switcher, profile page, switch progress/report,
+     external activation control)? Three variants via ?variant=A|B|C, all state in memory. Open this file in a browser. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE LLM profiles</title>
+<link rel="stylesheet" href="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai.css">
+<style>
+  .proto-bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 100; display: flex; gap: 10px; align-items: center;
+    padding: 8px 14px; border-radius: 999px; background: #111827; color: #f9fafb; box-shadow: 0 6px 20px rgb(0 0 0 / 35%); font-size: 13px; }
+  .proto-bar button { padding: 2px 10px; border: 0; background: #374151; color: #fff; border-radius: 999px; }
+  .proto-bar label { display: flex; gap: 4px; align-items: center; }
+  .proto-state { margin-top: 40px; margin-bottom: 80px; font: 12px ui-monospace, monospace; white-space: pre-wrap; padding: 8px; border: 1px dashed var(--line); }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--secondary-bg); color: var(--secondary); }
+  .pill.on { background: var(--online-bg); color: var(--online); }
+  .pill.off { background: var(--offline-bg); color: var(--offline); }
+  .banner { padding: 8px 16px; background: var(--info-bg); color: var(--info); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .banner.done { background: var(--online-bg); color: var(--online); }
+  .banner.partial { background: var(--starting-bg); color: var(--starting); }
+  .steps { margin: 4px 0 0; padding-left: 18px; }
+  .profile-select { display: flex; gap: 6px; align-items: center; }
+  .profile-select select { padding: 4px 8px; }
+  .strip { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .strip .card { flex: 1 1 200px; cursor: default; }
+  .strip .card.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .strip .card ul { margin: 4px 0 8px; padding-left: 16px; font-size: 13px; }
+  .matrix th, .matrix td { text-align: center; }
+  .matrix th:first-child, .matrix td:first-child { text-align: left; }
+  .matrix th.active-col, .matrix td.active-col { background: var(--accent-soft); }
+  .warn-list { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+  .toast { position: fixed; top: 60px; right: 16px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-overlay); }
+  .ext-toggle { font-size: 12px; padding: 2px 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="proto-bar">
+  <button id="prev">←</button><span id="label"></span><button id="next">→</button>
+  <label><input type="checkbox" id="asAdmin" checked> admin</label>
+  <label><input type="checkbox" id="failStart"> next start fails</label>
+  <label><input type="checkbox" id="otherSwitching"> other user switching</label>
+</div>
+<script>
+const VARIANTS = { A: 'Header switcher + Profiles page', B: 'Profile cards on the dashboard', C: 'Membership matrix on LLM services' };
+const S = {
+  services: [
+    { id: 'ollama-gpu0', name: 'Ollama GPU0', kind: 'managed', devices: ['GPU slot 1'], running: true },
+    { id: 'strata-gpu1', name: 'Strata Qwen3-Coder', kind: 'managed', devices: ['GPU slot 2'], running: true },
+    { id: 'ollama-big', name: 'Ollama 70B (both GPUs)', kind: 'managed', devices: ['GPU slot 1', 'GPU slot 2'], running: false },
+    { id: 'ollama-cpu', name: 'Ollama CPU (router model)', kind: 'managed', devices: ['CPU'], running: false },
+    { id: 'openai', name: 'OpenAI', kind: 'external', running: true },
+  ],
+  strategies: [
+    { id: 'payload', name: 'Payload routing', needs: ['strata-gpu1', 'ollama-cpu'] },
+    { id: 'pass-big', name: 'Passthrough 70B', needs: ['ollama-big'] },
+    { id: 'pass-openai', name: 'Passthrough OpenAI', needs: ['openai'] },
+  ],
+  activeStrategy: 'payload',
+  profiles: [
+    { id: 'coding', name: 'Coding', services: ['strata-gpu1', 'ollama-gpu0'], strategy: 'payload' },
+    { id: 'big', name: 'Big model', services: ['ollama-big'], strategy: 'pass-big' },
+    { id: 'cloud', name: 'Cloud only', services: ['openai'], strategy: 'pass-openai' },
+    { id: 'off', name: 'Everything off', services: [], strategy: null },
+  ],
+  activeProfile: null, switching: null, report: null, toast: null, editing: null,
+};
+const variant = () => new URLSearchParams(location.search).get('variant') || 'A';
+const admin = () => document.getElementById('asAdmin').checked;
+const busy = () => S.switching || document.getElementById('otherSwitching').checked;
+const svc = id => S.services.find(s => s.id === id);
+const strat = id => S.strategies.find(s => s.id === id);
+const prof = id => S.profiles.find(p => p.id === id);
+
+function warnings(p) {
+  const w = [];
+  const ms = p.services.map(svc).filter(s => s.kind === 'managed');
+  for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
+    const shared = ms[i].devices.filter(d => ms[j].devices.includes(d));
+    if (shared.length) w.push(`${ms[i].name} and ${ms[j].name} share ${shared.join(', ')}`);
+  }
+  if (p.strategy) strat(p.strategy).needs.filter(n => !p.services.includes(n))
+    .forEach(n => w.push(`${strat(p.strategy).name} sends requests to ${svc(n).name}, which is not in this profile`));
+  return w;
+}
+
+function switchTo(id) {
+  if (busy()) return;
+  if (id === null) { S.activeProfile = null; S.report = null; render(); return; }
+  const p = prof(id), steps = [];
+  S.services.filter(s => s.running && !p.services.includes(s.id)).forEach(s => steps.push({ text: (s.kind === 'external' ? 'Deactivate ' : 'Stop ') + s.name, act: () => s.running = false }));
+  S.services.filter(s => !s.running && p.services.includes(s.id)).forEach(s => steps.push({ text: (s.kind === 'external' ? 'Activate ' : 'Start ') + s.name, act: () => {
+    if (s.kind === 'managed' && document.getElementById('failStart').checked) { document.getElementById('failStart').checked = false; return 'failed: container exited (1)'; }
+    s.running = true; } }));
+  steps.push({ text: p.strategy ? 'Activate routing strategy ' + strat(p.strategy).name : 'Deactivate the router', act: () => S.activeStrategy = p.strategy });
+  S.switching = { profile: id, steps: steps.map(s => ({ text: s.text, state: 'pending' })) };
+  S.report = null; S.activeProfile = id;
+  let i = 0;
+  const tick = () => {
+    if (i > 0) { const r = steps[i - 1].act(); S.switching.steps[i - 1].state = r || 'done'; }
+    if (i < steps.length) { S.switching.steps[i].state = 'running'; i++; render(); setTimeout(tick, 700); }
+    else { S.report = S.switching; S.switching = null; render(); }
+  };
+  tick();
+}
+function manual(fn, what) {
+  if (busy()) return;
+  fn();
+  if (S.activeProfile) { S.toast = `${what} by hand: ${prof(S.activeProfile).name} is no longer the active LLM profile.`; S.activeProfile = null; setTimeout(() => { S.toast = null; render(); }, 3500); }
+  render();
+}
+const toggleService = s => manual(() => s.running = !s.running, (s.running ? (s.kind === 'external' ? 'Deactivated ' : 'Stopped ') : (s.kind === 'external' ? 'Activated ' : 'Started ')) + s.name);
+const activateStrategy = id => manual(() => S.activeStrategy = id, id ? 'Activated ' + strat(id).name : 'Deactivated the router');
+
+function saveProfile(p, form) {
+  p.name = form.elements.name.value;
+  p.services = [...form.querySelectorAll('input[name=svc]:checked')].map(i => i.value);
+  p.strategy = form.elements.strategy.value || null;
+  S.editing = null;
+  if (S.activeProfile === p.id) switchTo(p.id); else render();
+}
+
+/* ---------- shared fragments ---------- */
+const h = s => s;
+const header = extra => `<header><h1><a class="brand" href="#"><img src="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai-logo.svg" width="36" height="36" alt="myai"></a></h1>
+  <nav><a href="#">Dashboard</a><a href="#">LLM services</a><a href="#">LLM devices</a><a href="#">Routing</a>${variant() === 'A' ? '<a href="#">LLM profiles</a>' : ''}${admin() ? '<a href="#">Users</a><a href="#">Tools</a>' : ''}</nav>
+  ${extra || ''}<form class="user"><a href="#">${admin() ? 'admin' : 'alice'}</a><button type="button">Log out</button></form></header>`;
+function progress() {
+  if (document.getElementById('otherSwitching').checked && !S.switching) return `<div class="banner">Another user is switching to the LLM profile <strong>Big model</strong>. Starting and stopping is blocked until it finishes.</div>`;
+  const r = S.switching || S.report; if (!r) return '';
+  const failed = r.steps.some(s => s.state.startsWith('failed'));
+  const cls = S.switching ? '' : failed ? 'partial' : 'done';
+  const title = S.switching ? `Switching to <strong>${prof(r.profile).name}</strong>…` : failed ? `Switched to <strong>${prof(r.profile).name}</strong>, but not everything started.` : `Switched to <strong>${prof(r.profile).name}</strong>.`;
+  return `<div class="banner ${cls}">${title} ${S.switching ? '' : '<a href="#" onclick="S.report=null;render();return false">Dismiss</a>'}
+    <ul class="steps">${r.steps.map(s => `<li>${s.state === 'running' ? '<span class="spinner"></span> ' : s.state === 'done' ? '✓ ' : s.state === 'pending' ? '· ' : '✗ '}${s.text}${s.state.startsWith('failed') ? ' — ' + s.state : ''}</li>`).join('')}</ul></div>`;
+}
+const statusPill = s => s.kind === 'external' ? (s.running ? '<span class="pill on">active</span>' : '<span class="pill off">inactive</span>') : (s.running ? '<span class="pill on">running</span>' : '<span class="pill">stopped</span>');
+const serviceButton = s => `<button class="ext-toggle" ${busy() ? 'disabled' : ''} onclick="toggleService(svc('${s.id}'))">${s.kind === 'external' ? (s.running ? 'Deactivate' : 'Activate') : (s.running ? 'Stop' : 'Start')}</button>`;
+function serviceList() {
+  return `<div class="service-list">${S.services.map(s => `<div class="service-head page-title"><h3 class="title">${s.name} <span class="muted">${s.kind === 'external' ? 'external' : s.devices.join(', ')}</span></h3><div class="actions">${statusPill(s)} ${serviceButton(s)}</div></div>`).join('')}</div>`;
+}
+function profileForm(p) {
+  const w = warnings(p);
+  return `<form onsubmit="saveProfile(prof('${p.id}'), this);return false" class="card">
+    <p><label>Name <input name="name" value="${p.name}"></label></p>
+    <fieldset><legend>LLM services</legend>${S.services.map(s => `<label style="display:block"><input type="checkbox" name="svc" value="${s.id}" ${p.services.includes(s.id) ? 'checked' : ''} onchange="liveWarn(this.form,'${p.id}')"> ${s.name} <span class="muted">${s.kind === 'external' ? 'external' : s.devices.join(', ')}</span></label>`).join('')}</fieldset>
+    <p><label>Routing strategy <select name="strategy" onchange="liveWarn(this.form,'${p.id}')"><option value="">none (router rejects every request)</option>${S.strategies.map(t => `<option value="${t.id}" ${p.strategy === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select></label></p>
+    <div class="warn-slot">${warnList(w)}</div>
+    <p><button type="submit">Save${S.activeProfile === p.id ? ' and apply' : ''}</button> <button type="button" onclick="S.editing=null;render()">Cancel</button></p></form>`;
+}
+const warnList = w => w.length ? `<ul class="warn-list warning">${w.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+function liveWarn(form, id) {
+  const draft = { services: [...form.querySelectorAll('input[name=svc]:checked')].map(i => i.value), strategy: form.elements.strategy.value || null };
+  form.querySelector('.warn-slot').innerHTML = warnList(warnings(draft));
+}
+function addProfile() { const id = 'p' + Date.now(); S.profiles.push({ id, name: 'New profile', services: [], strategy: null }); S.editing = id; render(); }
+
+/* ---------- Variant A: header switcher + own Profiles page ---------- */
+function VariantA() {
+  const sel = `<div class="profile-select"><span class="muted">Profile</span><select ${busy() ? 'disabled' : ''} onchange="switchTo(this.value||null)">
+    <option value="" ${S.activeProfile ? '' : 'selected'}>No active profile</option>${S.profiles.map(p => `<option value="${p.id}" ${S.activeProfile === p.id ? 'selected' : ''}>${p.name}</option>`).join('')}</select></div>`;
+  return header(sel) + progress() + `<main><h2>LLM profiles</h2>
+    <p class="muted">Switching to an LLM profile makes exactly its LLM services and routing strategy active; everything else is stopped or deactivated. With no active profile you start and stop LLM services yourself.</p>
+    <table class="trailing-actions"><thead><tr><th>Name</th><th>LLM services</th><th>Routing strategy</th><th>State</th><th></th></tr></thead><tbody>
+    ${S.profiles.map(p => S.editing === p.id ? `<tr><td colspan="5">${profileForm(p)}</td></tr>` : `<tr><td>${p.name}${warnings(p).length ? ' <span class="warning" title="' + warnings(p).join('; ') + '">⚠</span>' : ''}</td>
+      <td>${p.services.map(i => svc(i).name).join(', ') || '<span class="muted">none</span>'}</td><td>${p.strategy ? strat(p.strategy).name : '<span class="muted">none</span>'}</td>
+      <td>${S.activeProfile === p.id ? '<strong>active</strong>' : ''}</td>
+      <td class="actions">${S.activeProfile === p.id ? '' : `<button ${busy() ? 'disabled' : ''} onclick="switchTo('${p.id}')">Switch</button>`} ${admin() ? `<button onclick="S.editing='${p.id}';render()">Edit</button>` : ''}</td></tr>`).join('')}
+    </tbody></table>${admin() ? '<p><button onclick="addProfile()">Add an LLM profile</button></p>' : ''}
+    <h3>LLM services <span class="muted">(excerpt of the LLM services page; external services get Activate/Deactivate)</span></h3>${serviceList()}
+    <h3>Routing <span class="muted">(excerpt)</span></h3><p>${S.strategies.map(t => `${t.name} ${S.activeStrategy === t.id ? '<strong>active</strong>' : `<button class="ext-toggle" ${busy() ? 'disabled' : ''} onclick="activateStrategy('${t.id}')">Activate</button>`}`).join(' · ')}</p></main>`;
+}
+
+/* ---------- Variant B: profile cards at the top of the dashboard ---------- */
+function VariantB() {
+  const cards = S.profiles.map(p => S.editing === p.id ? `<div style="flex:1 1 100%">${profileForm(p)}</div>` : `<div class="card ${S.activeProfile === p.id ? 'active' : ''}">
+    <div class="row-with-actions"><h3 class="title">${p.name}</h3><div class="actions">${admin() ? `<a href="#" onclick="S.editing='${p.id}';render();return false">Edit</a>` : ''}</div></div>
+    <ul>${p.services.map(i => `<li>${svc(i).name}</li>`).join('') || '<li class="muted">no LLM services</li>'}<li class="muted">routing: ${p.strategy ? strat(p.strategy).name : 'none'}</li></ul>
+    ${warnList(warnings(p))}
+    ${S.activeProfile === p.id ? '<span class="pill on">active</span>' : `<button ${busy() ? 'disabled' : ''} onclick="switchTo('${p.id}')">Switch</button>`}</div>`).join('');
+  const none = `<div class="card ${S.activeProfile ? '' : 'active'}"><h3>No active profile</h3><p class="muted" style="font-size:13px">You start and stop LLM services and activate routing strategies yourself.</p>
+    ${S.activeProfile ? `<button ${busy() ? 'disabled' : ''} onclick="switchTo(null)">Switch</button>` : '<span class="pill on">active</span>'}</div>`;
+  return header() + `<main><div class="row-with-actions"><h2>LLM profiles</h2><div class="actions">${admin() ? '<button onclick="addProfile()">Add</button>' : ''}</div></div>
+    ${progress()}<div class="strip">${none}${cards}</div>
+    <h2>Dashboard</h2><p class="muted">(existing dashboard: services with their state, models and metrics)</p>${serviceList()}</main>`;
+}
+
+/* ---------- Variant C: membership matrix on the LLM services page ---------- */
+function VariantC() {
+  const cols = S.profiles;
+  const colCls = p => S.activeProfile === p.id ? 'active-col' : '';
+  const box = (p, on, toggle) => admin() ? `<input type="checkbox" ${on ? 'checked' : ''} onchange="${toggle}">` : (on ? '●' : '');
+  const rowsS = S.services.map(s => `<tr><td>${s.name} <span class="muted">${s.kind === 'external' ? 'external' : s.devices.join(', ')}</span><br>${statusPill(s)} ${serviceButton(s)}</td>
+    ${cols.map(p => `<td class="${colCls(p)}">${box(p, p.services.includes(s.id), `memberToggle('${p.id}','${s.id}')`)}</td>`).join('')}</tr>`).join('');
+  const rowR = `<tr><td><strong>Routing strategy</strong></td>${cols.map(p => `<td class="${colCls(p)}">${admin() ? `<select onchange="setStrategy('${p.id}',this.value)"><option value="">none</option>${S.strategies.map(t => `<option value="${t.id}" ${p.strategy === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select>` : (p.strategy ? strat(p.strategy).name : 'none')}</td>`).join('')}</tr>`;
+  const rowW = `<tr><td class="muted">Warnings</td>${cols.map(p => `<td class="${colCls(p)}">${warnings(p).length ? `<span class="warning" title="${warnings(p).join('; ')}">⚠ ${warnings(p).length}</span>` : ''}</td>`).join('')}</tr>`;
+  const head = `<tr><th>LLM service</th>${cols.map(p => `<th class="${colCls(p)}">${p.name}<br>${S.activeProfile === p.id ? '<span class="pill on">active</span>' : `<button class="ext-toggle" ${busy() ? 'disabled' : ''} onclick="switchTo('${p.id}')">Switch</button>`}</th>`).join('')}</tr>`;
+  return header() + `<main><h2>LLM services</h2>
+    <div class="toolbar"><span>Active LLM profile: <strong>${S.activeProfile ? prof(S.activeProfile).name : 'none'}</strong></span>${S.activeProfile ? `<button ${busy() ? 'disabled' : ''} onclick="switchTo(null)">No active profile</button>` : ''}${admin() ? '<button onclick="addProfile()">Add profile column</button>' : ''}</div>
+    ${progress()}<div class="table-wrap"><table class="matrix"><thead>${head}</thead><tbody>${rowsS}${rowR}${rowW}</tbody></table></div>
+    <p class="muted">Admins tick the profile columns; ticking in the active profile's column applies right away.</p></main>`;
+}
+function memberToggle(pid, sid) { const p = prof(pid); p.services = p.services.includes(sid) ? p.services.filter(x => x !== sid) : [...p.services, sid]; if (S.activeProfile === pid) switchTo(pid); else render(); }
+function setStrategy(pid, v) { prof(pid).strategy = v || null; if (S.activeProfile === pid) switchTo(pid); else render(); }
+
+function render() {
+  const v = variant();
+  document.getElementById('app').innerHTML = ({ A: VariantA, B: VariantB, C: VariantC })[v]()
+    + (S.toast ? `<div class="toast">${S.toast}</div>` : '')
+    + `<main><div class="proto-state">PROTOTYPE STATE\nactive profile: ${S.activeProfile || 'none'}   active routing strategy: ${S.activeStrategy || 'none'}   switching: ${!!S.switching}\n`
+    + S.services.map(s => `  ${s.running ? (s.kind === 'external' ? 'active  ' : 'running ') : (s.kind === 'external' ? 'inactive' : 'stopped ')} ${s.name}`).join('\n') + '</div></main>';
+  document.getElementById('label').textContent = `${v} (${VARIANTS[v]})`;
+}
+function go(d) { const k = Object.keys(VARIANTS); const i = (k.indexOf(variant()) + d + k.length) % k.length; history.replaceState(null, '', '?variant=' + k[i]); S.editing = null; render(); }
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+document.addEventListener('keydown', e => { if (e.target.closest('input,textarea,select,[contenteditable]')) return; if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); });
+['asAdmin', 'otherSwitching'].forEach(id => document.getElementById(id).onchange = render);
+render();
+</script>
+</body>
+</html>

@@ -79,6 +79,10 @@ The entries of a directory in container files as far as the read budget allowed;
 An LLM service that runs elsewhere and that the myai app only sends requests to; it has an address and credentials, but no lifecycle and no device assignment.
 _Avoid_: Remote server
 
+**Active LLM service**:
+An LLM service the router may send requests to: a managed LLM service while it runs, an external LLM service while the user has not deactivated it. The router rejects a request routed to an inactive LLM service.
+_Avoid_: Enabled service, online service
+
 **LLM service type**:
 The kind of an LLM service, such as Ollama or Strata, contributed by a plugin; it decides which settings and which model selection an LLM service of that kind has.
 _Avoid_: Node type, provider
@@ -170,3 +174,17 @@ _Avoid_: Router settings
 **Revision**:
 The number that identifies one saved state of the router configuration; it goes up by one with every save.
 _Avoid_: Version
+
+### LLM profiles
+
+**LLM profile**:
+A named selection of LLM services and at most one routing strategy that the user switches to as a whole; it may be empty.
+_Avoid_: Profile set, preset, router instance
+
+**Active LLM profile**:
+The LLM profile the user last switched to. While it is active, exactly its LLM services are active and its routing strategy, or none, is the active routing strategy. Any change the user makes by hand to which LLM services or routing strategy are active ends it, leaving no active LLM profile.
+_Avoid_: Current profile, selected profile
+
+**No active LLM profile**:
+The state in which no LLM profile is active and the user starts and stops LLM services and activates routing strategies by hand. Switching to it changes nothing that is running.
+_Avoid_: Manual profile, default profile
