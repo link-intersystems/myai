@@ -11,6 +11,7 @@ import com.linkintersystems.myai.port.in.profile.LlmProfileSwitch;
 import com.linkintersystems.myai.port.in.profile.LlmProfileSwitchId;
 import com.linkintersystems.myai.port.in.profile.LlmProfileSwitchStep;
 import com.linkintersystems.myai.port.in.profile.LlmProfilesSwitchedOffException;
+import com.linkintersystems.myai.port.in.profile.ManualChangeInProgressException;
 import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
@@ -38,6 +39,7 @@ public final class LlmProfileSwitcher implements SwitchLlmProfilePort {
     private final SwitchOperations operations;
     private final Executor background;
     private LlmProfileSwitch last;
+    private int manualChanges;
 
     public LlmProfileSwitcher(LlmProfileRepositoryPort profiles, LlmServiceRepositoryPort services, LlmServiceTypes types,
             ContainerRuntimePort runtime, ExternalServiceActivationRepositoryPort activations, RouterSettingsRepositoryPort router,
@@ -56,6 +58,7 @@ public final class LlmProfileSwitcher implements SwitchLlmProfilePort {
     public synchronized Optional<LlmProfileSwitch> switchTo(Optional<LlmProfileId> profile) {
         Objects.requireNonNull(profile, "profile");
         requireNoSwitchInProgress();
+        requireNoManualChangeInProgress();
         LlmProfiles stored = profiles.load();
         if (!stored.enabled()) {
             throw new LlmProfilesSwitchedOffException();
@@ -65,9 +68,19 @@ public final class LlmProfileSwitcher implements SwitchLlmProfilePort {
             return Optional.empty();
         }
         LlmProfile target = stored.find(profile.get()).orElseThrow(() -> new LlmProfileNotFoundException(profile.get()));
+        List<SwitchStep> steps = new SwitchPlan(services, types, runtime, activations, router, operations).stepsTo(target);
         profiles.save(stored.activated(target.id()));
-        start(target);
+        start(target, steps);
         return Optional.of(last);
+    }
+
+    synchronized void beginManualChange() {
+        requireNoSwitchInProgress();
+        manualChanges++;
+    }
+
+    synchronized void endManualChange() {
+        manualChanges--;
     }
 
     @Override
@@ -96,19 +109,32 @@ public final class LlmProfileSwitcher implements SwitchLlmProfilePort {
         });
     }
 
-    private void start(LlmProfile target) {
-        List<SwitchStep> steps = new SwitchPlan(services, types, runtime, activations, router, operations).stepsTo(target);
+    private void requireNoManualChangeInProgress() {
+        if (manualChanges > 0) {
+            throw new ManualChangeInProgressException();
+        }
+    }
+
+    private void start(LlmProfile target, List<SwitchStep> steps) {
         LlmProfileSwitchId id = new LlmProfileSwitchId(UUID.randomUUID().toString());
         last = new LlmProfileSwitch(id, target.id(), target.name(),
                 steps.stream().map(step -> new LlmProfileSwitchStep(step.description())).toList());
-        background.execute(() -> run(id, steps));
+        try {
+            background.execute(() -> run(id, steps));
+        } catch (RuntimeException e) {
+            failUnfinished(id, reasonOf(e));
+        }
     }
 
     private void run(LlmProfileSwitchId id, List<SwitchStep> steps) {
-        for (int index = 0; index < steps.size(); index++) {
-            record(id, index, LlmProfileSwitchStep::running);
-            Optional<String> failure = failureOf(steps.get(index));
-            record(id, index, step -> failure.map(step::failed).orElseGet(step::done));
+        try {
+            for (int index = 0; index < steps.size(); index++) {
+                record(id, index, LlmProfileSwitchStep::running);
+                Optional<String> failure = failureOf(steps.get(index));
+                record(id, index, step -> failure.map(step::failed).orElseGet(step::done));
+            }
+        } finally {
+            failUnfinished(id, "The switch stopped before this step finished");
         }
     }
 
@@ -116,8 +142,20 @@ public final class LlmProfileSwitcher implements SwitchLlmProfilePort {
         try {
             step.action().run();
             return Optional.empty();
-        } catch (RuntimeException e) {
-            return Optional.of(Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()));
+        } catch (Throwable e) {
+            return Optional.of(reasonOf(e));
+        }
+    }
+
+    private String reasonOf(Throwable failure) {
+        return Objects.requireNonNullElse(failure.getMessage(), failure.getClass().getSimpleName());
+    }
+
+    private synchronized void failUnfinished(LlmProfileSwitchId id, String reason) {
+        if (last != null && last.id().equals(id)) {
+            for (int index = 0; index < last.steps().size(); index++) {
+                record(id, index, step -> step.isFinished() ? step : step.failed(reason));
+            }
         }
     }
 

@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
 class LlmProfilesSemiIntegrationTest {
 
     private static final String NAV_ENTRY = "href=\"/profiles\">LLM profiles</a>";
+    private static final String NO_ACTIVE_PROFILE_SELECTED = "value=\"\" selected=\"selected\">No active profile</option>";
+    private static final String NOTICE = "<strong>Cloud</strong> is no longer the active LLM profile.";
 
     @TempDir
     private Path root;
@@ -91,6 +95,7 @@ class LlmProfilesSemiIntegrationTest {
     void aUserSwitchesBetweenProfilesAndTheActiveOneSurvivesARestartWithoutBeingApplied() throws Exception {
         String local;
         String remote;
+        String coding;
         String cloud;
         try (RunningMyai admin = new RunningMyai(root, containers); RunningMyai ada = admin.anotherBrowser()) {
             local = service(admin, "ollama-rocm", "Local");
@@ -99,7 +104,7 @@ class LlmProfilesSemiIntegrationTest {
             admin.post("/profiles", form("Coding", local, ""));
             admin.post("/profiles", form("Cloud", remote, strategy));
             String profiles = admin.get("/profiles").body();
-            String coding = profileId(profiles, "Coding");
+            coding = profileId(profiles, "Coding");
             cloud = profileId(profiles, "Cloud");
             logInAsUser(admin, ada);
 
@@ -121,10 +126,15 @@ class LlmProfilesSemiIntegrationTest {
 
             ada.post("/profiles/switch/dismiss", Map.of());
             assertThat(ada.get("/profiles/switch").body()).doesNotContain("Cloud");
+
+            ada.post("/profiles/switch", Map.of("profile", List.of(coding)));
+            finishedBanner(ada);
+            assertThat(isRunning(local)).isTrue();
+            crash(local);
         }
 
-        try (RunningMyai admin = new RunningMyai(root, containers)) {
-            assertThat(admin.get("/").body()).contains("value=\"" + cloud + "\" selected=\"selected\"");
+        try (RunningMyai admin = new RunningMyai(root, containers, List.of("myai.safe-start=true"))) {
+            assertThat(admin.get("/").body()).contains("value=\"" + coding + "\" selected=\"selected\"");
             assertThat(admin.get("/profiles/switch").body()).doesNotContain("Switch");
             assertThat(isRunning(local)).isFalse();
         }
@@ -151,6 +161,97 @@ class LlmProfilesSemiIntegrationTest {
         }
     }
 
+    @Test
+    void theBackupRoundTripKeepsTheProfilesClearsTheActiveOneAndStartsOrStopsNothing() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root, containers)) {
+            String local = service(admin, "ollama-rocm", "Local");
+            String spare = service(admin, "ollama-rocm", "Spare");
+            String strategy = id(admin.routingStrategy("passthrough", "Direct"));
+            admin.post("/profiles", form("Coding", local, strategy));
+            String coding = profileId(admin.get("/profiles").body(), "Coding");
+            admin.post("/profiles/switch", Map.of("profile", List.of(coding)));
+            finishedBanner(admin);
+            String exported = admin.post("/tools/backup/export", Map.of()).body();
+            assertThat(admin.get("/profiles").body()).contains("value=\"" + coding + "\" selected=\"selected\"");
+
+            admin.upload("/tools/backup/import", "file", "backup.json", exported);
+
+            String page = admin.get("/profiles").body();
+            assertThat(page).contains("Coding", "Local", "Direct", NO_ACTIVE_PROFILE_SELECTED).doesNotContain("<strong>active</strong>",
+                    "value=\"" + coding + "\" selected=\"selected\"");
+            assertThat(isRunning(local)).isTrue();
+            assertThat(isRunning(spare)).isFalse();
+        }
+    }
+
+    @Test
+    void whileAUserSwitchesOthersSeeItAndCanChangeNothing() throws Exception {
+        BlockingStarts blocking = new BlockingStarts();
+        try (RunningMyai admin = new RunningMyai(root, blocking); RunningMyai ada = admin.anotherBrowser()) {
+            String local = service(admin, "ollama-rocm", "Local");
+            String other = service(admin, "ollama-rocm", "Other");
+            String strategy = admin.routingStrategy("passthrough", "Direct");
+            admin.post("/profiles", form("Coding", local, ""));
+            String coding = profileId(admin.get("/profiles").body(), "Coding");
+            logInAsUser(admin, ada);
+            blocking.blockStarts();
+            try {
+                admin.post("/profiles/switch", Map.of("profile", List.of(coding)));
+                blocking.awaitBlockedStart();
+
+                assertThat(ada.get("/services").body()).contains("Another user is switching to the LLM profile",
+                        "<strong>Coding</strong>", "data-switch-profile data-switch-control disabled=\"disabled\"");
+                assertInProgress(ada.post("/services/" + other + "/start", Map.of()));
+                assertInProgress(ada.post("/profiles/switch", Map.of("profile", List.of(""))));
+                assertInProgress(ada.post(strategy + "/activate", Map.of()));
+
+                assertThat(blocking.containerOf(new LlmServiceId(other))).isEmpty();
+                assertThat(ada.get("/routing").body()).doesNotContain("title=\"Active: deactivate\"");
+                assertThat(ada.get("/profiles").body()).contains("value=\"" + coding + "\" selected=\"selected\"");
+            } finally {
+                blocking.release();
+            }
+            finishedBanner(admin);
+            assertThat(blocking.containerOf(new LlmServiceId(local))).hasValueSatisfying(container ->
+                    assertThat(container.isRunning()).isTrue());
+        }
+    }
+
+    @Test
+    void activatingARoutingStrategyOrDeactivatingAnExternalServiceByHandEndsTheActiveProfile() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root, containers)) {
+            String remote = service(admin, "openai-compatible", "Remote");
+            String strategy = admin.routingStrategy("passthrough", "Direct");
+            admin.post("/profiles", form("Cloud", remote, ""));
+            String cloud = profileId(admin.get("/profiles").body(), "Cloud");
+
+            switchAndFinish(admin, cloud);
+            admin.post(strategy + "/activate", Map.of());
+            assertEndedOn(admin.get("/routing").body(), cloud);
+
+            switchAndFinish(admin, cloud);
+            admin.post("/services/" + remote + "/deactivate", Map.of("from", List.of("services")));
+            assertEndedOn(admin.get("/services").body(), cloud);
+        }
+    }
+
+    @Test
+    void aProfileRowWarnsAboutAStrategyThatNeedsServicesOutsideTheProfile() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root, containers)) {
+            String remote = service(admin, "openai-compatible", "Remote");
+            String strategy = admin.routingStrategy("passthrough", "Direct");
+            admin.post(strategy, Map.of("strategy-name", List.of("Direct"), "service", List.of(remote), "model", List.of("")));
+            admin.post("/profiles", form("Router only", "", id(strategy)));
+            admin.post("/profiles", form("Complete", remote, id(strategy)));
+
+            String page = admin.get("/profiles").body();
+
+            assertThat(page).containsOnlyOnce("<span class=\"warning\" title=\"Direct sends requests to Remote, which is not in this profile\">⚠</span>");
+            assertThat(page.substring(page.indexOf(">Router only<"))).contains("⚠");
+            assertThat(page.substring(page.indexOf(">Complete<"), page.indexOf(">Router only<"))).doesNotContain("⚠");
+        }
+    }
+
     private String finishedBanner(RunningMyai myai) throws Exception {
         for (int attempt = 0; attempt < 100; attempt++) {
             String banner = myai.get("/profiles/switch").body();
@@ -160,6 +261,25 @@ class LlmProfilesSemiIntegrationTest {
             Thread.sleep(50);
         }
         throw new AssertionError("The switch did not finish");
+    }
+
+    private void switchAndFinish(RunningMyai myai, String profile) throws Exception {
+        myai.post("/profiles/switch", Map.of("profile", List.of(profile)));
+        finishedBanner(myai);
+        assertThat(myai.get("/profiles").body()).contains("value=\"" + profile + "\" selected=\"selected\"");
+    }
+
+    private void assertEndedOn(String page, String profile) {
+        assertThat(page).contains(NOTICE, NO_ACTIVE_PROFILE_SELECTED).doesNotContain("value=\"" + profile + "\" selected=\"selected\"");
+    }
+
+    private void assertInProgress(HttpResponse<String> rejected) {
+        assertThat(rejected.statusCode()).isNotEqualTo(500);
+        assertThat(rejected.body()).contains("A switch to the LLM profile Coding is in progress");
+    }
+
+    private void crash(String service) {
+        containers.stop(containers.containerOf(new LlmServiceId(service)).orElseThrow());
     }
 
     private boolean isRunning(String service) {
@@ -192,5 +312,45 @@ class LlmProfilesSemiIntegrationTest {
         ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
         admin.post("/users/ada/approve", Map.of());
         assertThat(ada.logIn("ada", "lovelace1").statusCode()).isEqualTo(302);
+    }
+
+    private static final class BlockingStarts extends ContainerRuntimePortMock {
+
+        private final CountDownLatch blockedStart = new CountDownLatch(1);
+        private final CountDownLatch released = new CountDownLatch(1);
+        private volatile boolean blocking;
+
+        @Override
+        public void start(ManagedContainer container) {
+            if (blocking) {
+                blockedStart.countDown();
+                await(released);
+            }
+            super.start(container);
+        }
+
+        void blockStarts() {
+            blocking = true;
+        }
+
+        void awaitBlockedStart() {
+            await(blockedStart);
+        }
+
+        void release() {
+            blocking = false;
+            released.countDown();
+        }
+
+        private void await(CountDownLatch latch) {
+            try {
+                if (!latch.await(30, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("The latch was not counted down");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.linkintersystems.myai.adapter.web;
 import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
+import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -62,7 +63,7 @@ public final class ToolsController {
         try {
             model.addAttribute("restored", backup.restore(new String(file.getBytes(), StandardCharsets.UTF_8),
                     new SessionUser(request).current()));
-        } catch (BackupRejectedException e) {
+        } catch (BackupRejectedException | SwitchInProgressException e) {
             model.addAttribute("error", e.getMessage());
         }
         return page(model);

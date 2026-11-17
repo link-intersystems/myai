@@ -4,7 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.application.user.PasswordChange;
+import com.linkintersystems.myai.domain.backup.Backup;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.profile.LlmProfiles;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -25,9 +30,11 @@ import com.linkintersystems.myai.port.in.backup.BackupDisabledException;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
 import com.linkintersystems.myai.port.in.backup.BackupRestore;
 import com.linkintersystems.myai.port.in.backup.BackupRestore.Restored;
+import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPortMock;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPortMock;
+import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
@@ -53,8 +60,10 @@ class BackupPortImplementorComponentTest {
     private final RememberedLoginRepositoryPortMock rememberedLogins = new RememberedLoginRepositoryPortMock();
     private final InitialPasswordPortMock initialPassword = new InitialPasswordPortMock();
     private final ExternalServiceActivationRepositoryPortMock activations = new ExternalServiceActivationRepositoryPortMock();
+    private final LlmProfileRepositoryPortMock profiles = new LlmProfileRepositoryPortMock();
+    private final RunningSwitch switcher = new RunningSwitch();
     private final BackupPortImplementor backup = new BackupPortImplementor(services, secrets, routing, codec, settings, users,
-            new PasswordChange(rememberedLogins, initialPassword), activations);
+            new PasswordChange(rememberedLogins, initialPassword), activations, profiles, switcher);
     private final AuthenticatedUser acting = new AuthenticatedUser("root", true);
 
     private final LlmService ollama = service("s1", "Ollama", Map.of("context", "4096"));
@@ -136,6 +145,82 @@ class BackupPortImplementorComponentTest {
     }
 
     @Test
+    void restoresLlmProfilesWithTheirMembersIntoAnEmptyMyaiWithoutAnActiveOne() {
+        store();
+        LlmProfile coding = profile("p1", "Coding", Set.of(ollama.id()), Optional.of(passthrough.id()));
+        LlmProfile empty = profile("p2", "Empty", Set.of(), Optional.empty());
+        profiles.save(new LlmProfiles(List.of(coding, empty), Optional.of(coding.id()), true));
+        String exported = backup.export(false);
+        clear();
+        profiles.save(LlmProfiles.NONE);
+
+        backup.restore(exported, acting);
+
+        assertThat(codec.decode(exported).profiles()).containsExactly(coding, empty);
+        assertThat(profiles.load().profiles()).containsExactly(coding, empty);
+        assertThat(profiles.load().activeProfile()).isEmpty();
+    }
+
+    @Test
+    void replacesLlmProfilesWithTheSameIdKeepsOthersAndEndsTheActiveOne() {
+        store();
+        LlmProfile coding = profile("p1", "Coding", Set.of(ollama.id()), Optional.of(passthrough.id()));
+        LlmProfile other = profile("p2", "Other", Set.of(), Optional.empty());
+        profiles.save(new LlmProfiles(List.of(coding), Optional.empty(), true));
+        String exported = backup.export(false);
+        profiles.save(new LlmProfiles(List.of(profile("p1", "Changed", Set.of(), Optional.empty()), other), Optional.of(other.id()),
+                true));
+
+        backup.restore(exported, acting);
+
+        assertThat(profiles.load().profiles()).containsExactly(coding, other);
+        assertThat(profiles.load().activeProfile()).isEmpty();
+    }
+
+    @Test
+    void keepsLlmProfilesSwitchedOff() {
+        store();
+        profiles.save(new LlmProfiles(List.of(profile("p1", "Coding", Set.of(), Optional.empty())), Optional.empty(), true));
+        String exported = backup.export(false);
+        profiles.save(new LlmProfiles(List.of(), Optional.empty(), false));
+
+        backup.restore(exported, acting);
+
+        assertThat(profiles.load().enabled()).isFalse();
+        assertThat(profiles.load().profiles()).extracting(LlmProfile::name).containsExactly(new LlmProfileName("Coding"));
+    }
+
+    @Test
+    void dropsLlmProfileReferencesToServicesAndStrategiesMissingFromTheFile() {
+        LlmService remote = service("s2", "Remote", Map.of());
+        LlmProfile coding = profile("p1", "Coding", Set.of(ollama.id(), remote.id()),
+                Optional.of(new RoutingStrategyId("r7")));
+        String file = codec.encode(new Backup(List.of(ollama), Map.of(), RouterSettings.NONE, List.of(), InactiveExternalServices.NONE,
+                List.of(coding)));
+        services.save(remote);
+        routing.save(RouterSettings.NONE.with(strategy("r7", "Kept", Map.of())));
+
+        backup.restore(file, acting);
+
+        assertThat(profiles.load().profiles()).containsExactly(profile("p1", "Coding", Set.of(ollama.id()), Optional.empty()));
+    }
+
+    @Test
+    void importsNothingWhenLlmProfileNamesWouldClash() {
+        store();
+        profiles.save(new LlmProfiles(List.of(profile("p1", "Coding", Set.of(), Optional.empty())), Optional.empty(), true));
+        String exported = backup.export(false);
+        clear();
+        LlmProfile clashing = profile("p9", "coding", Set.of(), Optional.empty());
+        profiles.save(new LlmProfiles(List.of(clashing), Optional.of(clashing.id()), true));
+
+        assertThatThrownBy(() -> backup.restore(exported, acting)).isInstanceOf(BackupRejectedException.class)
+                .hasMessageContaining("Coding");
+        assertThat(services.findAll()).isEmpty();
+        assertThat(profiles.load()).isEqualTo(new LlmProfiles(List.of(clashing), Optional.of(clashing.id()), true));
+    }
+
+    @Test
     void exportsUsersAndTheirHashesOnlyWithSecrets() {
         users.save(user("ada", UserRole.USER, "hash-ada"));
 
@@ -182,6 +267,18 @@ class BackupPortImplementorComponentTest {
         assertThatThrownBy(() -> backup.restore("backup-1", acting)).isInstanceOf(BackupDisabledException.class);
     }
 
+    @Test
+    void refusesAnImportWhileAnLlmProfileSwitchRuns() {
+        store();
+        String exported = backup.export(true);
+        clear();
+        switcher.startTo("Coding");
+
+        assertThatThrownBy(() -> backup.restore(exported, acting)).isInstanceOf(SwitchInProgressException.class)
+                .hasMessage("A switch to the LLM profile Coding is in progress");
+        assertThat(services.find(ollama.id())).isEmpty();
+    }
+
     private User user(String name, UserRole role, String hash) {
         return new User(new UserName(name), new PasswordHash(hash), role, UserStatus.ACTIVE, Optional.empty());
     }
@@ -201,6 +298,10 @@ class BackupPortImplementorComponentTest {
     private LlmService service(String id, String name, Map<String, String> serviceSettings) {
         return new LlmService(new LlmServiceId(id), new LlmServiceName(name), new LlmServiceTypeId("fake"), serviceSettings,
                 new DeviceAssignment(Set.of()));
+    }
+
+    private LlmProfile profile(String id, String name, Set<LlmServiceId> members, Optional<RoutingStrategyId> strategy) {
+        return new LlmProfile(new LlmProfileId(id), new LlmProfileName(name), members, strategy);
     }
 
     private RoutingStrategyConfig strategy(String id, String name, Map<String, String> strategySettings) {

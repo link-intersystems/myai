@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
@@ -112,6 +113,17 @@ class PayloadBasedPluginComponentTest {
         assertThat(payloadBased.settingsPage().submit(payloadBased.defaultSettings(), form(invalid), services))
                 .isInstanceOf(SubmitResult.Invalid.class);
         assertThat(services.variables().get("errors")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(3);
+    }
+
+    @Test
+    void refersToTheServicesOfItsRoutesAndOfTheRouterModel() {
+        Map<String, String> fields = new HashMap<>(ROUTES);
+        fields.put("classifier-service", "router");
+        fields.put("route-2-name", "unassigned");
+        fields.put("route-2-criteria", "anything else");
+
+        assertThat(((ReferencedServices) payloadBased).referencedServices(saved(fields))).containsExactlyInAnyOrder("cpu", "gpu", "router");
+        assertThat(((ReferencedServices) payloadBased).referencedServices(payloadBased.defaultSettings())).isEmpty();
     }
 
     private Settings saved(Map<String, String> fields) {

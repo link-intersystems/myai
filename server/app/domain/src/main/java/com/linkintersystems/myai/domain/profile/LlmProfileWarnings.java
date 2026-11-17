@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public final class LlmProfileWarnings {
@@ -20,10 +21,14 @@ public final class LlmProfileWarnings {
         this.found = List.copyOf(Objects.requireNonNull(found, "found"));
     }
 
-    public List<LlmProfileWarning> of(LlmProfile profile, Collection<LlmService> managedServices) {
+    public List<LlmProfileWarning> of(LlmProfile profile, Collection<LlmService> managedServices,
+            Optional<RoutingStrategyReferences> strategy) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(managedServices, "managedServices");
-        return deviceConflicts(managedMembers(profile, managedServices));
+        Objects.requireNonNull(strategy, "strategy");
+        List<LlmProfileWarning> warnings = new ArrayList<>(deviceConflicts(managedMembers(profile, managedServices)));
+        strategy.ifPresent(references -> warnings.addAll(servicesOutside(profile, references)));
+        return List.copyOf(warnings);
     }
 
     private List<LlmService> managedMembers(LlmProfile profile, Collection<LlmService> managedServices) {
@@ -46,6 +51,17 @@ public final class LlmProfileWarnings {
             }
         }
         return warnings;
+    }
+
+    private List<LlmProfileWarning> servicesOutside(LlmProfile profile, RoutingStrategyReferences references) {
+        return references.targets().stream()
+                .filter(target -> !target.reachesAnyOf(profile))
+                .flatMap(target -> target.services().stream())
+                .distinct()
+                .sorted(Comparator.comparing(service -> service.name().value().toLowerCase(Locale.ROOT)))
+                .map(service -> new LlmProfileWarning(references.strategy() + " sends requests to " + service.name()
+                        + ", which is not in this profile"))
+                .toList();
     }
 
     private String labels(DeviceAssignment devices) {

@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.application.backup;
 
 import com.linkintersystems.myai.domain.backup.Backup;
+import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.service.LlmService;
@@ -17,10 +18,12 @@ final class BackupNames {
 
     private final List<LlmService> current;
     private final RouterSettings restoredRouting;
+    private final List<LlmProfile> currentProfiles;
 
-    BackupNames(List<LlmService> current, RouterSettings restoredRouting) {
+    BackupNames(List<LlmService> current, RouterSettings restoredRouting, List<LlmProfile> currentProfiles) {
         this.current = List.copyOf(Objects.requireNonNull(current, "current"));
         this.restoredRouting = Objects.requireNonNull(restoredRouting, "restoredRouting");
+        this.currentProfiles = List.copyOf(Objects.requireNonNull(currentProfiles, "currentProfiles"));
     }
 
     void requireUniqueAfter(Backup backup) {
@@ -34,6 +37,15 @@ final class BackupNames {
                 .ifPresent(name -> {
                     throw rejected("routing strategy", name);
                 });
+        duplicateOf(profileNamesAfter(backup)).ifPresent(name -> {
+            throw rejected("LLM profile", name);
+        });
+    }
+
+    private Stream<String> profileNamesAfter(Backup backup) {
+        Stream<LlmProfile> kept = currentProfiles.stream()
+                .filter(profile -> backup.profiles().stream().noneMatch(imported -> imported.id().equals(profile.id())));
+        return Stream.concat(kept, backup.profiles().stream()).map(profile -> profile.name().value());
     }
 
     private Optional<String> duplicateOf(Stream<String> names) {

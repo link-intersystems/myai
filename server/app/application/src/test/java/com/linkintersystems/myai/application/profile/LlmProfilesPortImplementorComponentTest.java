@@ -6,6 +6,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import com.linkintersystems.myai.application.device.ListLlmDevicesPortImplementor;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
+import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
@@ -29,8 +30,10 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import com.linkintersystems.myai.port.in.profile.LlmProfileDraft;
 import com.linkintersystems.myai.port.in.profile.LlmProfileNameTakenException;
 import com.linkintersystems.myai.port.in.profile.LlmProfileNotFoundException;
@@ -66,7 +69,7 @@ class LlmProfilesPortImplementorComponentTest {
     private final PluginRegistry plugins = new PluginRegistry();
     private final LlmProfilesPortImplementor port = new LlmProfilesPortImplementor(profiles, services,
             new LlmServiceTypes(plugins), new ListLlmDevicesPortImplementor(discovery), router,
-            new LlmProfileSwitchFixture().switcher);
+            new LlmProfileSwitchFixture().switcher, new RoutingStrategyTypes(plugins));
 
     private final LlmService ollama = managed("ollama", "Ollama", slot1);
     private final LlmService big = managed("big", "Big model", slot1, slot2);
@@ -168,6 +171,58 @@ class LlmProfilesPortImplementorComponentTest {
     }
 
     @Test
+    void warnsAboutServicesTheRoutingStrategySendsRequestsToThatAreNotInTheProfile() {
+        services.save(remote.reachableAs(Optional.of(new LlmServiceUrlName("remote-llm"))));
+        RoutingStrategyConfig referencing = strategy("referencing", "Model routes", FakeRoutingStrategyTypes.REFERENCING,
+                "ollama,remote-llm,gone");
+        router.save(router.load().with(referencing));
+        LlmProfileDraft withoutRemote = draft("Coding", Optional.of(referencing.id()), ollama);
+
+        assertThat(port.warnings(withoutRemote))
+                .containsExactly(new LlmProfileWarning("Model routes sends requests to Remote, which is not in this profile"));
+        port.create(withoutRemote);
+        assertThat(port.profiles().profiles().getFirst().warningText())
+                .isEqualTo("Model routes sends requests to Remote, which is not in this profile");
+        assertThat(port.warnings(draft("Coding", Optional.of(referencing.id()), ollama, remote))).isEmpty();
+    }
+
+    @Test
+    void resolvesAReferencedSegmentByServiceIdBeforeTheServicesSharingItAsUrlName() {
+        LlmService shared = managed("shared", "Shared", slot2).reachableAs(Optional.of(new LlmServiceUrlName("llm")));
+        LlmService byIdAlso = managed("byid", "By id", slot2).reachableAs(Optional.of(new LlmServiceUrlName("llm")));
+        services.save(shared);
+        services.save(byIdAlso);
+        RoutingStrategyConfig referencing = strategy("referencing", "Model routes", FakeRoutingStrategyTypes.REFERENCING, "byid,llm");
+        router.save(router.load().with(referencing));
+
+        assertThat(port.warnings(draft("Coding", Optional.of(referencing.id()), shared)))
+                .containsExactly(new LlmProfileWarning("Model routes sends requests to By id, which is not in this profile"));
+        assertThat(port.warnings(draft("Coding", Optional.of(referencing.id()), byIdAlso))).isEmpty();
+        assertThat(port.warnings(draft("Coding", Optional.of(referencing.id()))))
+                .containsExactly(new LlmProfileWarning("Model routes sends requests to By id, which is not in this profile"),
+                        new LlmProfileWarning("Model routes sends requests to Shared, which is not in this profile"));
+    }
+
+    @Test
+    void givesNoStrategyWarningWhenTheStrategyTypeFailsToReportItsServices() {
+        RoutingStrategyConfig broken = strategy("broken", "Broken", FakeRoutingStrategyTypes.BROKEN, "big");
+        router.save(router.load().with(broken));
+        port.create(draft("Coding", Optional.of(broken.id())));
+
+        assertThat(port.warnings(draft("Coding", Optional.of(broken.id())))).isEmpty();
+        assertThat(port.profiles().profiles().getFirst().warningText()).isEmpty();
+    }
+
+    @Test
+    void givesNoStrategyWarningForAStrategyTypeThatDoesNotReportItsServicesOrIsUnknown() {
+        RoutingStrategyConfig silent = strategy("silent", "Silent", FakeRoutingStrategyTypes.SILENT, "big");
+        router.save(router.load().with(silent));
+
+        assertThat(port.warnings(draft("Coding", Optional.of(silent.id())))).isEmpty();
+        assertThat(port.warnings(draft("Coding", Optional.of(payload.id())))).isEmpty();
+    }
+
+    @Test
     void switchesTheFeatureOffAndOnKeepingTheProfiles() {
         port.create(draft("Coding", Optional.empty()));
 
@@ -184,6 +239,11 @@ class LlmProfilesPortImplementorComponentTest {
         return new LlmProfileDraft(new LlmProfileName(name), ids, strategy);
     }
 
+    private RoutingStrategyConfig strategy(String id, String name, String type, String services) {
+        return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name), new RoutingStrategyTypeId(type),
+                Map.of("services", services));
+    }
+
     private LlmService managed(String id, String name, LlmDeviceId... devices) {
         return new LlmService(new LlmServiceId(id), new LlmServiceName(name), new LlmServiceTypeId("fake"), Map.of(),
                 new DeviceAssignment(Set.of(devices)));
@@ -196,6 +256,11 @@ class LlmProfilesPortImplementorComponentTest {
                     @Override
                     public List<LlmServiceType> llmServiceTypes() {
                         return fakes;
+                    }
+
+                    @Override
+                    public List<RoutingStrategyType> routingStrategyTypes() {
+                        return new FakeRoutingStrategyTypes().all();
                     }
                 }, new PluginResourcesMock())));
     }

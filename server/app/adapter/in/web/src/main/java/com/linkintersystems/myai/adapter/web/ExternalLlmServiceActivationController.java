@@ -1,7 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
-import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.in.service.ExternalLlmServiceActivationPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotExternalException;
@@ -29,7 +28,7 @@ public final class ExternalLlmServiceActivationController {
     public String activate(@PathVariable String id, @RequestParam(defaultValue = "") String from, RedirectAttributes attributes) {
         try {
             notice.after(() -> activation.activate(new LlmServiceId(id)), attributes);
-        } catch (LlmServiceNotExternalException | SwitchInProgressException e) {
+        } catch (LlmServiceNotExternalException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
         return redirectBack(id, from);
@@ -39,7 +38,7 @@ public final class ExternalLlmServiceActivationController {
     public String deactivate(@PathVariable String id, @RequestParam(defaultValue = "") String from, RedirectAttributes attributes) {
         try {
             notice.after(() -> activation.deactivate(new LlmServiceId(id)), attributes);
-        } catch (LlmServiceNotExternalException | SwitchInProgressException e) {
+        } catch (LlmServiceNotExternalException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
         return redirectBack(id, from);

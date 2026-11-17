@@ -1,6 +1,6 @@
 # 07 Warn when the routing strategy needs services outside the profile
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 04
 
 Spec: [../spec.md](../spec.md), "Editing" (second warning), "Design" (plugin-api `ReferencedServices`)
@@ -11,7 +11,7 @@ Add the optional plugin-api capability `ReferencedServices` with `Set<String> re
 
 ## Acceptance criteria
 
-- [ ] Each bundled routing strategy type reports exactly the services its routes and router model use.
-- [ ] The warning appears live in the edit form and on the row, and never blocks saving or switching.
-- [ ] A strategy type without `ReferencedServices` produces no such warning.
-- [ ] Plugin tests per strategy type, a `LlmProfileWarnings` domain test, and the plugin-api README/version updated.
+- [x] Each bundled routing strategy type reports exactly the services its routes and router model use.
+- [x] The warning appears live in the edit form and on the row, and never blocks saving or switching.
+- [x] A strategy type without `ReferencedServices` produces no such warning.
+- [x] Plugin tests per strategy type, a `LlmProfileWarnings` domain test, and the plugin-api README/version updated.

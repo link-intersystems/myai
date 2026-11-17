@@ -53,6 +53,26 @@ class UsersSemiIntegrationTest {
     }
 
     @Test
+    void refusesAUserTheAdminPagesHoweverTheirPathIsSpelled() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root); RunningMyai ada = admin.anotherBrowser()) {
+            admin.post("/users/registration", Map.of("mode", List.of("AUTOMATIC_APPROVAL")));
+            ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
+            ada.logIn("ada", "lovelace1");
+            List<String> adminPages = List.of("/users;x", "/%75sers", "/secrets;x", "/%73ecrets", "/tools;x", "/%74ools",
+                    "/image-updates;x", "/%69mage-updates", "/profiles;x/warnings", "/%70rofiles/warnings",
+                    "/services/s1;x/files", "/services/s1/%66iles");
+
+            assertThat(admin.get("/users;x").statusCode()).isEqualTo(200);
+            assertThat(admin.get("/%75sers").statusCode()).isEqualTo(200);
+            for (String page : adminPages) {
+                assertThat(ada.get(page).statusCode()).as(page).isEqualTo(403);
+            }
+            assertThat(ada.post("/profiles;x", Map.of("name", List.of("Coding"))).statusCode()).isEqualTo(403);
+            assertThat(ada.post("/%70rofiles", Map.of("name", List.of("Coding"))).statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
     void letsAnAdminSetThePasswordOfAUserButNoUserOneOfAnother() throws Exception {
         try (RunningMyai admin = new RunningMyai(root); RunningMyai ada = admin.anotherBrowser(); RunningMyai again = admin.anotherBrowser()) {
             admin.post("/users/registration", Map.of("mode", List.of("AUTOMATIC_APPROVAL")));

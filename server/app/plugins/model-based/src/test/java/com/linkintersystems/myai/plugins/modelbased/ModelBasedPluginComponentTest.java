@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
@@ -65,6 +66,15 @@ class ModelBasedPluginComponentTest {
         assertThat(services.variables().get("routes")).asInstanceOf(InstanceOfAssertFactories.list(RouteRow.class))
                 .extracting(RouteRow::brokenService).containsExactly(true, false, false);
         assertThat(services.variables()).containsEntry("defaultBroken", true).containsEntry("models", Map.of("gpu", List.of("qwen3")));
+    }
+
+    @Test
+    void refersToTheServicesOfItsRoutesAndOfTheDefaultRoute() {
+        Settings settings = saved(Map.of("route-0-name", "coding", "route-0-service", "gpu", "route-0-model", "",
+                "route-1-name", "fast", "route-1-service", "gpu", "route-1-model", "", "default-service", "strata"));
+
+        assertThat(((ReferencedServices) modelBased).referencedServices(settings)).containsExactlyInAnyOrder("gpu", "strata");
+        assertThat(((ReferencedServices) modelBased).referencedServices(modelBased.defaultSettings())).isEmpty();
     }
 
     private Settings saved(Map<String, String> fields) {

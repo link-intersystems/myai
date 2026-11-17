@@ -1,7 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.domain.service.LlmServiceId;
-import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.ConflictingService;
@@ -44,18 +43,14 @@ public final class LlmServiceLifecycleController {
                 case StartOutcome.UrlNameConflict conflict -> conflictPage(serviceId, conflict.running(), "service-url-name-conflict", from, model);
                 case StartOutcome.DeviceConflict conflict -> conflictPage(serviceId, conflict.running(), "service-conflict", from, model);
             };
-        } catch (LlmServiceCannotStartException | SwitchInProgressException e) {
+        } catch (LlmServiceCannotStartException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
     }
 
     @PostMapping("/services/{id}/stop")
     public String stop(@PathVariable String id, @RequestParam(defaultValue = "") String from, RedirectAttributes attributes) {
-        try {
-            notice.after(() -> lifecycle.stop(new LlmServiceId(id)), attributes);
-        } catch (SwitchInProgressException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
-        }
+        notice.after(() -> lifecycle.stop(new LlmServiceId(id)), attributes);
         return redirectBack(id, from);
     }
 
@@ -64,7 +59,7 @@ public final class LlmServiceLifecycleController {
         try {
             notice.after(() -> lifecycle.restart(new LlmServiceId(id)), attributes);
             return "redirect:/services/" + id;
-        } catch (LlmServiceCannotStartException | SwitchInProgressException e) {
+        } catch (LlmServiceCannotStartException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         }
     }

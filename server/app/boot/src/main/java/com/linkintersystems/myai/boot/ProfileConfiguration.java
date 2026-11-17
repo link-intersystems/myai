@@ -9,6 +9,7 @@ import com.linkintersystems.myai.application.profile.LlmProfileSwitcher;
 import com.linkintersystems.myai.application.profile.LlmProfilesPortImplementor;
 import com.linkintersystems.myai.application.profile.SwitchOperations;
 import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
+import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.ExternalLlmServiceActivationPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
@@ -36,7 +37,7 @@ public class ProfileConfiguration {
     }
 
     @Bean
-    SwitchLlmProfilePort switchLlmProfilePort(LlmProfileRepositoryPort profiles, LlmServiceRepositoryPort services,
+    LlmProfileSwitcher switchLlmProfilePort(LlmProfileRepositoryPort profiles, LlmServiceRepositoryPort services,
             LlmServiceTypes types, ContainerRuntimePort runtime, ExternalServiceActivationRepositoryPort activations,
             RouterSettingsRepositoryPort router, LlmServiceLifecyclePortImplementor lifecycle,
             ExternalLlmServiceActivationPortImplementor externalActivation, ActivateRoutingStrategyPortImplementor routing) {
@@ -46,7 +47,7 @@ public class ProfileConfiguration {
     }
 
     @Bean
-    ActiveLlmProfileGuard activeLlmProfileGuard(SwitchLlmProfilePort switcher, LlmProfileRepositoryPort profiles) {
+    ActiveLlmProfileGuard activeLlmProfileGuard(LlmProfileSwitcher switcher, LlmProfileRepositoryPort profiles) {
         return new ActiveLlmProfileGuard(switcher, profiles);
     }
 
@@ -72,7 +73,8 @@ public class ProfileConfiguration {
 
     @Bean
     LlmProfilesPort llmProfilesPort(LlmProfileRepositoryPort profiles, LlmServiceRepositoryPort services,
-            LlmServiceTypes types, ListLlmDevicesPort devices, RouterSettingsRepositoryPort router, SwitchLlmProfilePort switcher) {
-        return new LlmProfilesPortImplementor(profiles, services, types, devices, router, switcher);
+            LlmServiceTypes types, ListLlmDevicesPort devices, RouterSettingsRepositoryPort router, SwitchLlmProfilePort switcher,
+            RoutingStrategyTypes strategyTypes) {
+        return new LlmProfilesPortImplementor(profiles, services, types, devices, router, switcher, strategyTypes);
     }
 }

@@ -137,6 +137,11 @@ public class WebAdapterConfiguration {
     }
 
     @Bean
+    SwitchInProgressResponse switchInProgressResponse() {
+        return new SwitchInProgressResponse();
+    }
+
+    @Bean
     LlmProfilesLinks llmProfilesLinks(LlmProfilesPort profiles, SwitchLlmProfilePort switcher) {
         return new LlmProfilesLinks(profiles, switcher);
     }

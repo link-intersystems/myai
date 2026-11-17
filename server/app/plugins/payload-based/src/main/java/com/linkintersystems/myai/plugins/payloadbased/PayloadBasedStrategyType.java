@@ -3,6 +3,7 @@ package com.linkintersystems.myai.plugins.payloadbased;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.PageContext;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
@@ -12,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugins.routing.FormRows;
 import com.linkintersystems.myai.plugins.routing.RouteRows;
+import com.linkintersystems.myai.plugins.routing.RouteServices;
 import com.linkintersystems.myai.plugins.routing.RouteTable;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -21,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPage<Settings> {
+final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPage<Settings>, ReferencedServices {
 
     private static final List<Map<String, String>> DEFAULT_ROUTES = List.of(
             Map.of("name", "fast", "service", "", "model", "", "criteria",
@@ -61,6 +63,12 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
     @Override
     public RoutingStrategy create(Settings settings, RoutingContext context) {
         return new PayloadRoutes(new PayloadSettings(settings), context);
+    }
+
+    @Override
+    public Set<String> referencedServices(Settings settings) {
+        PayloadSettings payload = new PayloadSettings(settings);
+        return new RouteServices(payload.routes()).with(List.of(payload.classifierService()));
     }
 
     @Override

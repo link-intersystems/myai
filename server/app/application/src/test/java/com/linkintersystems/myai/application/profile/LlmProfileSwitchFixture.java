@@ -15,6 +15,9 @@ import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImpl
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RouterClients;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
+import com.linkintersystems.myai.domain.device.LlmDevice;
+import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.device.LlmDeviceKind;
 import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
@@ -90,7 +93,7 @@ final class LlmProfileSwitchFixture {
     final LlmProfileSwitcher switcher = new LlmProfileSwitcher(profiles, services, types, runtime, activations, router,
             new SwitchOperations(lifecycle, externalActivation, routing), background);
     final LlmProfilesPortImplementor profilesPort = new LlmProfilesPortImplementor(profiles, services, types,
-            new ListLlmDevicesPortImplementor(discovery), router, switcher);
+            new ListLlmDevicesPortImplementor(discovery), router, switcher, new RoutingStrategyTypes(plugins));
     final ActiveLlmProfileGuard guard = new ActiveLlmProfileGuard(switcher, profiles);
     final GuardedLlmServiceLifecyclePortImplementor manualLifecycle = new GuardedLlmServiceLifecyclePortImplementor(lifecycle, guard);
     final GuardedExternalLlmServiceActivationPortImplementor manualExternalActivation =
@@ -107,6 +110,17 @@ final class LlmProfileSwitchFixture {
                 new DeviceAssignment(Set.of())));
     }
 
+    LlmServiceId managedOn(String id, String name, LlmDeviceId device) {
+        return saved(new LlmService(new LlmServiceId(id), new LlmServiceName(name), FAKE, Map.of("context", "4096"),
+                new DeviceAssignment(Set.of(device))));
+    }
+
+    LlmDeviceId gpu(String slot) {
+        LlmDeviceId id = new LlmDeviceId(slot);
+        discovery.put(new LlmDevice(id, LlmDeviceKind.DISCRETE_GPU, "R9700", List.of("/dev/dri/renderD128")));
+        return id;
+    }
+
     LlmServiceId external(String id, String name) {
         return saved(new LlmService(new LlmServiceId(id), new LlmServiceName(name), FAKE_EXTERNAL, Map.of(), new DeviceAssignment(Set.of())));
     }
@@ -117,8 +131,12 @@ final class LlmProfileSwitchFixture {
     }
 
     RoutingStrategyId strategy(String id, String name) {
+        return strategyOfType(id, name, "fake-routing");
+    }
+
+    RoutingStrategyId strategyOfType(String id, String name, String type) {
         RoutingStrategyConfig strategy = new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name),
-                new RoutingStrategyTypeId("fake-routing"), Map.of());
+                new RoutingStrategyTypeId(type), Map.of());
         router.save(router.load().with(strategy));
         return strategy.id();
     }

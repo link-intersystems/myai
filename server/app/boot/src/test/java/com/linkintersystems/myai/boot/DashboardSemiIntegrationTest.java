@@ -75,6 +75,15 @@ class DashboardSemiIntegrationTest {
     }
 
     @Test
+    void loadsTheScriptThatSwitchesTheLlmProfileFromTheHeader() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            String page = myai.get("/").body();
+
+            assertThat(page).contains("data-switch-profile").contains("src=\"/myai-assets/profile-switch.js\"");
+        }
+    }
+
+    @Test
     void startsAndStopsAServiceAndShowsWhetherItIsOnlineStartingOrOffline() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, http)) {
             HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));

@@ -8,6 +8,9 @@ import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -50,12 +53,20 @@ class JacksonBackupCodecPortImplementorTest {
                 List.of(new BackupUser(new UserName("ada"), UserRole.ADMIN, UserStatus.ACTIVE, Optional.of(new PasswordHash("p")),
                         Optional.of(new ApiTokenHash("t"))),
                         new BackupUser(new UserName("bob"), UserRole.USER, UserStatus.PENDING, Optional.empty(), Optional.empty())),
-                InactiveExternalServices.NONE.deactivated(plain.id()));
+                InactiveExternalServices.NONE.deactivated(plain.id()),
+                List.of(new LlmProfile(new LlmProfileId("p1"), new LlmProfileName("Coding"), Set.of(strata.id(), plain.id()),
+                        Optional.of(strategy.id())), new LlmProfile(new LlmProfileId("p2"), new LlmProfileName("Empty"), Set.of(),
+                        Optional.empty())));
 
         String written = codec.encode(backup);
 
         assertThat(written).contains("\"format\" : \"myai-backup\"");
         assertThat(codec.decode(written)).isEqualTo(backup);
+    }
+
+    @Test
+    void readsABackupWithoutLlmProfilesAsOneWithNone() {
+        assertThat(codec.decode("{\"format\":\"myai-backup\",\"version\":1}").profiles()).isEmpty();
     }
 
     @Test

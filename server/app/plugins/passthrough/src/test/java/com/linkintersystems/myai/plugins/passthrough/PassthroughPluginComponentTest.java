@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
@@ -57,6 +58,14 @@ class PassthroughPluginComponentTest {
         passthrough.settingsPage().render(passthrough.defaultSettings().with("service", "gone"), services);
 
         assertThat(services.variables()).containsEntry("broken", true);
+    }
+
+    @Test
+    void refersToItsServiceOnceOneIsChosen() {
+        ReferencedServices references = (ReferencedServices) passthrough;
+
+        assertThat(references.referencedServices(passthrough.defaultSettings().with("service", "s1"))).containsExactly("s1");
+        assertThat(references.referencedServices(passthrough.defaultSettings())).isEmpty();
     }
 
     private RoutingDecision decide(Settings settings, RequestKind kind) {

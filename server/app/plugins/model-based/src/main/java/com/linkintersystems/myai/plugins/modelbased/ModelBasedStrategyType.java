@@ -3,6 +3,7 @@ package com.linkintersystems.myai.plugins.modelbased;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.PageContext;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
@@ -12,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugins.routing.FormRows;
 import com.linkintersystems.myai.plugins.routing.RouteRows;
+import com.linkintersystems.myai.plugins.routing.RouteServices;
 import com.linkintersystems.myai.plugins.routing.RouteTable;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<Settings> {
+final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<Settings>, ReferencedServices {
 
     private static final String ROUTES = "routes";
     private static final String DEFAULT_SERVICE = "default-service";
@@ -51,6 +53,12 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
     public RoutingStrategy create(Settings settings, RoutingContext context) {
         return new ModelRoutes(new RouteTable().read(settings.get(ROUTES).orElse("")), settings.get(DEFAULT_SERVICE).orElse(""),
                 settings.get(DEFAULT_MODEL).orElse(""));
+    }
+
+    @Override
+    public Set<String> referencedServices(Settings settings) {
+        return new RouteServices(new RouteTable().read(settings.get(ROUTES).orElse("")))
+                .with(List.of(settings.get(DEFAULT_SERVICE).orElse("")));
     }
 
     @Override

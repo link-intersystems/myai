@@ -67,17 +67,18 @@ class RemoveLlmServicePortImplementorComponentTest {
     }
 
     @Test
-    void removesTheServiceFromEveryLlmProfile() {
+    void removesTheServiceFromEveryLlmProfileAndKeepsTheActiveOne() {
         LlmServiceId id = fixture.createService("Ollama");
         LlmServiceId other = fixture.createExternalService("Remote");
         LlmProfile profile = new LlmProfile(new LlmProfileId("coding"), new LlmProfileName("Coding"), Set.of(id, other),
                 Optional.empty());
-        fixture.profiles.save(LlmProfiles.NONE.with(profile));
+        fixture.profiles.save(LlmProfiles.NONE.with(profile).activated(profile.id()));
 
         fixture.remove().remove(id);
 
         assertThat(fixture.profiles.load().find(profile.id())).hasValueSatisfying(
                 stored -> assertThat(stored.services()).containsExactly(other));
+        assertThat(fixture.profiles.load().activeProfile()).contains(profile.id());
     }
 
     @Test

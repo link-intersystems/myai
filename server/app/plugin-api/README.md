@@ -30,6 +30,8 @@ An `ExternalLlmServiceType` runs elsewhere: it returns the service's `endpoint(c
 
 A `RoutingStrategyType` creates a `RoutingStrategy` from its settings and a `RoutingContext` (the LLM services and whether they are reachable). For each request it gets an `InferenceRequest` (kind: messages, chat completions, models or other; the requested model; the latest user text) and returns a `RoutingDecision`: `RouteTo(service, model)`, `ForwardUnchanged(service, replaceModel?)`, `ListModels(models)` or `Reject(status, reason)`. The core does the forwarding.
 
+A routing strategy type that implements `ReferencedServices` (API 1.10) tells the core which LLM services a strategy sends requests to: `referencedServices(settings)` returns the URL names its routes and router model refer to (blank ones left out). The core shows a warning on an LLM profile whose routing strategy refers to a service that is not in the profile; a type without the interface gets no such warning.
+
 `PageContext` and `RoutingContext` give plugins the LLM services (`services()`, with whether they are reachable; a `RoutingTarget`'s `id` is the service's URL name, or its id when it has none, and services sharing a URL name are one target, the running one), the available models of a service (`modelsOf`, pages only) and an authenticated `ServiceConnection` to a reachable one (`connectionTo`). A routing strategy type has a `SettingsPage<Settings>` shown at `/routing/<id>` for each routing strategy of that type (each has its own `Settings`); `SubmitResult.Preview(page)` shows a page without saving (e.g. to test settings).
 
 `LlmServiceType.apis()` names the APIs a service speaks (`ANTHROPIC`, `OPENAI`); the router translates a request when the chosen service does not speak the client's.

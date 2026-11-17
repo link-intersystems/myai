@@ -3,7 +3,6 @@ package com.linkintersystems.myai.adapter.web;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
 import com.linkintersystems.myai.port.in.profile.LlmProfileNotFoundException;
 import com.linkintersystems.myai.port.in.profile.LlmProfilesSwitchedOffException;
-import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
 import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Objects;
@@ -33,7 +32,7 @@ public final class ProfileSwitchController {
         Optional<LlmProfileId> target = Optional.of(profile).filter(id -> !id.isBlank()).map(LlmProfileId::new);
         try {
             new ProfileSwitchSession(request).remember(switcher.switchTo(target));
-        } catch (SwitchInProgressException | LlmProfilesSwitchedOffException e) {
+        } catch (LlmProfilesSwitchedOffException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage(), e);
         } catch (LlmProfileNotFoundException e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e);

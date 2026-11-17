@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.profile;
 
+import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
@@ -39,15 +40,18 @@ public final class LlmProfilesPortImplementor implements LlmProfilesPort {
     private final ListLlmDevicesPort devices;
     private final RouterSettingsRepositoryPort router;
     private final SwitchLlmProfilePort switcher;
+    private final RoutingStrategyTypes strategyTypes;
 
     public LlmProfilesPortImplementor(LlmProfileRepositoryPort profiles, LlmServiceRepositoryPort services,
-            LlmServiceTypes types, ListLlmDevicesPort devices, RouterSettingsRepositoryPort router, SwitchLlmProfilePort switcher) {
+            LlmServiceTypes types, ListLlmDevicesPort devices, RouterSettingsRepositoryPort router, SwitchLlmProfilePort switcher,
+            RoutingStrategyTypes strategyTypes) {
         this.profiles = Objects.requireNonNull(profiles, "profiles");
         this.services = Objects.requireNonNull(services, "services");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.router = Objects.requireNonNull(router, "router");
         this.switcher = Objects.requireNonNull(switcher, "switcher");
+        this.strategyTypes = Objects.requireNonNull(strategyTypes, "strategyTypes");
     }
 
     @Override
@@ -70,7 +74,7 @@ public final class LlmProfilesPortImplementor implements LlmProfilesPort {
     @Override
     public List<LlmProfileWarning> warnings(LlmProfileDraft draft) {
         Objects.requireNonNull(draft, "draft");
-        return profileServices().warningsOf(profileOf(DRAFT, draft));
+        return profileServices().warningsOf(profileOf(DRAFT, draft), router.load());
     }
 
     @Override
@@ -139,7 +143,7 @@ public final class LlmProfilesPortImplementor implements LlmProfilesPort {
     private LlmProfileView view(LlmProfiles stored, LlmProfile profile, ProfileServices members, RouterSettings routing) {
         return new LlmProfileView(profile.id(), profile.name(), members.membersOf(profile),
                 profile.routingStrategy().flatMap(routing::find).map(this::strategyOption),
-                stored.isActive(profile.id()), members.warningsOf(profile));
+                stored.isActive(profile.id()), members.warningsOf(profile, routing));
     }
 
     private List<LlmProfileStrategyOption> strategyOptions(RouterSettings routing) {
@@ -154,6 +158,6 @@ public final class LlmProfilesPortImplementor implements LlmProfilesPort {
     }
 
     private ProfileServices profileServices() {
-        return new ProfileServices(services.findAll(), types, devices.devices());
+        return new ProfileServices(services.findAll(), types, devices.devices(), strategyTypes);
     }
 }

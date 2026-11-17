@@ -5,6 +5,9 @@ import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -31,7 +34,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 record BackupDocument(String format, int version, List<Service> services, Map<String, Map<String, String>> secrets, Routing routing,
-        List<Account> users, List<String> inactiveExternalServices) {
+        List<Account> users, List<String> inactiveExternalServices, List<Profile> profiles) {
 
     private static final String FORMAT = "myai-backup";
     private static final int VERSION = 1;
@@ -39,7 +42,8 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
     BackupDocument(Backup backup) {
         this(FORMAT, VERSION, backup.services().stream().map(Service::new).toList(), secretsOf(backup), new Routing(backup.routing()),
                 backup.users().stream().map(Account::new).toList(),
-                backup.inactiveExternalServices().services().stream().map(LlmServiceId::value).sorted().toList());
+                backup.inactiveExternalServices().services().stream().map(LlmServiceId::value).sorted().toList(),
+                backup.profiles().stream().map(Profile::new).toList());
     }
 
     Backup toDomain() {
@@ -53,7 +57,8 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
                 restoredSecrets, Objects.requireNonNullElse(routing, new Routing(null, List.of())).toDomain(),
                 Objects.requireNonNullElse(users, List.<Account>of()).stream().map(Account::toDomain).toList(),
                 new InactiveExternalServices(Objects.requireNonNullElse(inactiveExternalServices, List.<String>of()).stream()
-                        .map(LlmServiceId::new).collect(Collectors.toSet())));
+                        .map(LlmServiceId::new).collect(Collectors.toSet())),
+                Objects.requireNonNullElse(profiles, List.<Profile>of()).stream().map(Profile::toDomain).toList());
     }
 
     private static Map<String, Map<String, String>> secretsOf(Backup backup) {
@@ -119,6 +124,20 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
         RoutingStrategyConfig toDomain() {
             return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name), new RoutingStrategyTypeId(type),
                     Objects.requireNonNullElse(settings, Map.of()));
+        }
+    }
+
+    record Profile(String id, String name, List<String> services, String routingStrategy) {
+
+        Profile(LlmProfile profile) {
+            this(profile.id().value(), profile.name().value(), profile.services().stream().map(LlmServiceId::value).sorted().toList(),
+                    profile.routingStrategy().map(RoutingStrategyId::value).orElse(null));
+        }
+
+        LlmProfile toDomain() {
+            return new LlmProfile(new LlmProfileId(id), new LlmProfileName(name),
+                    Objects.requireNonNullElse(services, List.<String>of()).stream().map(LlmServiceId::new).collect(Collectors.toSet()),
+                    Optional.ofNullable(routingStrategy).map(RoutingStrategyId::new));
         }
     }
 }

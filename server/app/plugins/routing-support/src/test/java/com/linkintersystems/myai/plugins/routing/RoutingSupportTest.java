@@ -30,6 +30,14 @@ class RoutingSupportTest {
     }
 
     @Test
+    void collectsTheChosenServicesOfRoutesAndOtherSettingsOnce() {
+        RouteServices services = new RouteServices(List.of(Map.of("name", "a", "service", "s1"), Map.of("name", "b", "service", ""),
+                Map.of("name", "c"), Map.of("name", "d", "service", "s2")));
+
+        assertThat(services.with(List.of("s1", " ", "s3"))).containsExactlyInAnyOrder("s1", "s2", "s3");
+    }
+
+    @Test
     void marksRoutesToServicesThatNoLongerExistAndAddsAnEmptyRow() {
         List<RoutingTarget> services = List.of(new RoutingTarget("s1", "Ollama", "ollama-rocm", true));
 

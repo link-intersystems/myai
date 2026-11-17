@@ -3,6 +3,7 @@ package com.linkintersystems.myai.plugins.passthrough;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.PageContext;
+import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
@@ -12,12 +13,14 @@ import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugins.routing.RouteRows;
+import com.linkintersystems.myai.plugins.routing.RouteServices;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage<Settings> {
+final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage<Settings>, ReferencedServices {
 
     private static final String SERVICE = "service";
     private static final String MODEL = "model";
@@ -49,6 +52,11 @@ final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage
         return request -> service.isEmpty()
                 ? new RoutingDecision.Reject(503, "Passthrough has no LLM service: choose one on the routing page")
                 : new RoutingDecision.ForwardUnchanged(service, model);
+    }
+
+    @Override
+    public Set<String> referencedServices(Settings settings) {
+        return new RouteServices(List.of()).with(List.of(settings.get(SERVICE).orElse("")));
     }
 
     @Override

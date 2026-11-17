@@ -5,6 +5,10 @@ import com.linkintersystems.myai.domain.profile.LlmProfileName;
 public class SwitchInProgressException extends RuntimeException {
 
     public SwitchInProgressException(LlmProfileName profile) {
-        super("A switch to the LLM profile " + profile + " is in progress");
+        this("A switch to the LLM profile " + profile + " is in progress");
+    }
+
+    protected SwitchInProgressException(String message) {
+        super(message);
     }
 }

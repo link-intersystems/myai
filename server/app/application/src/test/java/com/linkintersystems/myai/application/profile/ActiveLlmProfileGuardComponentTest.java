@@ -127,6 +127,7 @@ class ActiveLlmProfileGuardComponentTest {
         assertThatExceptionOfType(RuntimeException.class).isThrownBy(() -> fixture.manualLifecycle.stop(new LlmServiceId("missing")));
 
         assertThat(fixture.activeProfile()).contains(coding);
+        assertThat(fixture.switcher.switchTo(Optional.empty())).isEmpty();
     }
 
     @Test
@@ -149,6 +150,25 @@ class ActiveLlmProfileGuardComponentTest {
         assertThat(fixture.activeProfile()).contains(coding);
         fixture.background.release();
         assertThat(fixture.activeProfile()).contains(coding);
+    }
+
+    @Test
+    void aSwitchIsRejectedWhileAManualChangeRuns() {
+        fixture.guard.manualChange(() -> assertThatExceptionOfType(SwitchInProgressException.class)
+                .isThrownBy(() -> fixture.switcher.switchTo(Optional.of(coding))).withMessage("A manual change is in progress"));
+
+        assertThat(fixture.activeProfile()).isEmpty();
+        switchToCoding();
+    }
+
+    @Test
+    void aManualChangeKeepsAProfileThatBecameActiveMeanwhile() {
+        switchToCoding();
+        LlmProfileId agents = fixture.profile("agents", "Agents", Optional.empty());
+
+        fixture.guard.manualChange(() -> fixture.profiles.save(fixture.profiles.load().activated(agents)));
+
+        assertThat(fixture.activeProfile()).contains(agents);
     }
 
     @Test

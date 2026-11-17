@@ -15,9 +15,12 @@ import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.backup.BackupRejectedException;
 import com.linkintersystems.myai.port.in.backup.BackupRestore;
 import com.linkintersystems.myai.port.in.backup.BackupRestore.Restored;
+import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
+import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPort;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
@@ -39,10 +42,12 @@ public final class BackupPortImplementor implements BackupPort {
     private final UserRepositoryPort users;
     private final PasswordChange passwordChange;
     private final ExternalServiceActivationRepositoryPort activations;
+    private final LlmProfileRepositoryPort profiles;
+    private final SwitchLlmProfilePort switcher;
 
     public BackupPortImplementor(LlmServiceRepositoryPort services, SecretStorePort secrets, RouterSettingsRepositoryPort routing,
             BackupCodecPort codec, BackupSettingsRepositoryPort settings, UserRepositoryPort users, PasswordChange passwordChange,
-            ExternalServiceActivationRepositoryPort activations) {
+            ExternalServiceActivationRepositoryPort activations, LlmProfileRepositoryPort profiles, SwitchLlmProfilePort switcher) {
         this.services = Objects.requireNonNull(services, "services");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.routing = Objects.requireNonNull(routing, "routing");
@@ -51,6 +56,8 @@ public final class BackupPortImplementor implements BackupPort {
         this.users = Objects.requireNonNull(users, "users");
         this.passwordChange = Objects.requireNonNull(passwordChange, "passwordChange");
         this.activations = Objects.requireNonNull(activations, "activations");
+        this.profiles = Objects.requireNonNull(profiles, "profiles");
+        this.switcher = Objects.requireNonNull(switcher, "switcher");
     }
 
     @Override
@@ -68,7 +75,8 @@ public final class BackupPortImplementor implements BackupPort {
         requireEnabled();
         List<LlmService> all = services.findAll();
         return codec.encode(new Backup(all, includeSecrets ? secretsOf(all) : Map.of(), routing.load(),
-                users.findAll().stream().map(user -> BackupUser.of(user, includeSecrets)).toList(), inactiveOf(all)));
+                users.findAll().stream().map(user -> BackupUser.of(user, includeSecrets)).toList(), inactiveOf(all),
+                profiles.load().profiles()));
     }
 
     @Override
@@ -76,9 +84,10 @@ public final class BackupPortImplementor implements BackupPort {
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(acting, "acting");
         requireEnabled();
+        requireNoSwitchInProgress();
         Backup backup = decoded(content);
         RouterSettings restoredRouting = new RestoredRouting(routing.load()).with(backup.routing());
-        new BackupNames(services.findAll(), restoredRouting).requireUniqueAfter(backup);
+        new BackupNames(services.findAll(), restoredRouting, profiles.load().profiles()).requireUniqueAfter(backup);
         int replacedServices = (int) backup.services().stream().filter(service -> services.find(service.id()).isPresent()).count();
         int replacedStrategies = (int) backup.strategies().stream().map(RoutingStrategyConfig::id)
                 .filter(id -> routing.load().find(id).isPresent()).count();
@@ -86,6 +95,7 @@ public final class BackupPortImplementor implements BackupPort {
         backup.secrets().forEach(secrets::replace);
         routing.save(restoredRouting);
         activations.save(restoredActivations(backup));
+        profiles.save(new RestoredProfiles(profiles.load()).with(backup));
         RestoredUsers.Result restoredUsers = new RestoredUsers(users, passwordChange, new UserName(acting.name()))
                 .restore(backup.users());
         return new BackupRestore(new Restored(backup.services().size() - replacedServices, replacedServices),
@@ -124,6 +134,12 @@ public final class BackupPortImplementor implements BackupPort {
             }
         });
         return stored;
+    }
+
+    private void requireNoSwitchInProgress() {
+        switcher.inProgress().ifPresent(running -> {
+            throw new SwitchInProgressException(running.profileName());
+        });
     }
 
     private void requireEnabled() {

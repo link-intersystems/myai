@@ -48,7 +48,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        String path = pathWithinApplication(request);
         Optional<RecalledLogin> remembered = isStatic(path) ? Optional.empty() : remembered(request, response);
         SessionUser sessionUser = new SessionUser(request);
         Optional<AuthenticatedUser> session = sessionUser.name().flatMap(authentication::current);
@@ -75,6 +75,10 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
         } else {
             chain.doFilter(request, response);
         }
+    }
+
+    private String pathWithinApplication(HttpServletRequest request) {
+        return request.getServletPath() + Objects.requireNonNullElse(request.getPathInfo(), "");
     }
 
     private Optional<RecalledLogin> remembered(HttpServletRequest request, HttpServletResponse response) {
