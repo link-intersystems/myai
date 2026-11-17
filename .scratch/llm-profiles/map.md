@@ -24,6 +24,7 @@ A ready-to-hand-off spec at `.scratch/llm-profiles/spec.md` for LLM profiles in 
 ## Decisions so far
 
 - [LLM profile UI](issues/01-profile-ui-prototype.md): header dropdown switcher + "LLM profiles" table page, progress/report banner under the header (prototype variant A)
+- [Write the LLM profiles spec](issues/02-write-spec.md): [spec.md](spec.md) written; adds the optional plugin capability `ReferencedServices` for the strategy warning
 
 ## Not yet specified
 
