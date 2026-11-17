@@ -3,6 +3,8 @@ package com.linkintersystems.myai.adapter.web;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.port.in.profile.SwitchInProgressException;
+import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public final class RoutingPageController {
@@ -38,14 +41,17 @@ public final class RoutingPageController {
     private final EditRoutingStrategyPort editing;
     private final RemoveRoutingStrategyPort removal;
     private final ActivateRoutingStrategyPort activation;
+    private final EndedProfileNotice notice;
 
     public RoutingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
-            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation) {
+            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation,
+            SwitchLlmProfilePort switcher) {
         this.strategies = Objects.requireNonNull(strategies, "strategies");
         this.creation = Objects.requireNonNull(creation, "creation");
         this.editing = Objects.requireNonNull(editing, "editing");
         this.removal = Objects.requireNonNull(removal, "removal");
         this.activation = Objects.requireNonNull(activation, "activation");
+        this.notice = new EndedProfileNotice(switcher);
     }
 
     @GetMapping("/routing")
@@ -94,19 +100,23 @@ public final class RoutingPageController {
     }
 
     @PostMapping("/routing/{id}/activate")
-    public String activate(@PathVariable String id, Model model) {
+    public String activate(@PathVariable String id, Model model, RedirectAttributes attributes) {
         try {
-            activation.activate(new RoutingStrategyId(id));
+            notice.after(() -> activation.activate(new RoutingStrategyId(id)), attributes);
             return "redirect:/routing";
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | SwitchInProgressException e) {
             return pageWithError(model, e);
         }
     }
 
     @PostMapping("/routing/deactivate")
-    public String deactivate() {
-        activation.deactivate();
-        return "redirect:/routing";
+    public String deactivate(Model model, RedirectAttributes attributes) {
+        try {
+            notice.after(activation::deactivate, attributes);
+            return "redirect:/routing";
+        } catch (SwitchInProgressException e) {
+            return pageWithError(model, e);
+        }
     }
 
     @ExceptionHandler(RoutingStrategyNotFoundException.class)

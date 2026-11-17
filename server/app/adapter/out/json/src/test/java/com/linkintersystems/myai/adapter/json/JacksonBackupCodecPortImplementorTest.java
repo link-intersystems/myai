@@ -13,6 +13,7 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -48,7 +49,8 @@ class JacksonBackupCodecPortImplementorTest {
                 new RouterSettings(Optional.of(strategy.id()), List.of(strategy)),
                 List.of(new BackupUser(new UserName("ada"), UserRole.ADMIN, UserStatus.ACTIVE, Optional.of(new PasswordHash("p")),
                         Optional.of(new ApiTokenHash("t"))),
-                        new BackupUser(new UserName("bob"), UserRole.USER, UserStatus.PENDING, Optional.empty(), Optional.empty())));
+                        new BackupUser(new UserName("bob"), UserRole.USER, UserStatus.PENDING, Optional.empty(), Optional.empty())),
+                InactiveExternalServices.NONE.deactivated(plain.id()));
 
         String written = codec.encode(backup);
 

@@ -1,6 +1,6 @@
 # 04 LLM profiles page and storage
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [../spec.md](../spec.md), "Feature switch", "LLM profile", "Editing" (device-conflict warning only), "UI" (page and edit form), "Design"; [prototype](../prototype/profile-ui-prototype.html) variant A
 
@@ -10,9 +10,9 @@ This ticket adds `domain/profile` (`LlmProfileId`, `LlmProfileName`, `LlmProfile
 
 ## Acceptance criteria
 
-- [ ] Admins create, edit and remove profiles (unique name, max 64 characters; the profile may be empty; services managed or external; routing strategy optional with "none (router rejects every request)").
-- [ ] Non-admins see the table read-only; with the feature off they get no nav entry, and admins see only the switch.
-- [ ] "<A> and <B> share <device>" appears for two managed members with a shared LLM device; it never blocks saving.
-- [ ] Removing a member service or strategy removes it from the profile.
-- [ ] Profiles survive an app restart.
-- [ ] Domain and application component tests; a boot test for admin CRUD and non-admin read-only; READMEs (`server/app/README.md` pages, new module packages) updated.
+- [x] Admins create, edit and remove profiles (unique name, max 64 characters; the profile may be empty; services managed or external; routing strategy optional with "none (router rejects every request)").
+- [x] Non-admins see the table read-only; with the feature off they get no nav entry, and admins see only the switch.
+- [x] "<A> and <B> share <device>" appears for two managed members with a shared LLM device; it never blocks saving.
+- [x] Removing a member service or strategy removes it from the profile.
+- [x] Profiles survive an app restart.
+- [x] Domain and application component tests; a boot test for admin CRUD and non-admin read-only; READMEs (`server/app/README.md` pages, new module packages) updated.

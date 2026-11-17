@@ -5,6 +5,7 @@ import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.service.CreateLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.EditLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
+import com.linkintersystems.myai.application.service.ExternalLlmServiceActivationPortImplementor;
 import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
 import com.linkintersystems.myai.application.service.ImageUpdates;
@@ -35,10 +36,12 @@ import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPortMo
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
+import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPortMock;
 import com.linkintersystems.myai.port.out.router.ApiTranslationPortMock;
 import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
@@ -64,6 +67,8 @@ final class RouterFixture {
     final ForwardingPortMock forwarding = new ForwardingPortMock();
     final FakeRoutingStrategyType strategy = new FakeRoutingStrategyType();
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
+    final ExternalServiceActivationRepositoryPortMock activations = new ExternalServiceActivationRepositoryPortMock();
+    final LlmProfileRepositoryPortMock profiles = new LlmProfileRepositoryPortMock();
 
     RouterFixture() {
         installPlugins(List.of(strategy));
@@ -95,7 +100,7 @@ final class RouterFixture {
     }
 
     ServiceEndpoints endpoints() {
-        return new ServiceEndpoints(repository, serviceTypes, devices, secrets, runtime);
+        return new ServiceEndpoints(repository, serviceTypes, devices, secrets, runtime, activations);
     }
 
     EndpointServiceDirectory directory() {
@@ -115,7 +120,7 @@ final class RouterFixture {
     }
 
     RemoveRoutingStrategyPortImplementor removal() {
-        return new RemoveRoutingStrategyPortImplementor(settings);
+        return new RemoveRoutingStrategyPortImplementor(settings, profiles);
     }
 
     RoutingStrategyId fakeStrategy(String name) {
@@ -131,7 +136,8 @@ final class RouterFixture {
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
         new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
                 runtime, routerClients, new ServiceReadinessPortMock(),
-                new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(), new ImageUpdateSettingsRepositoryPortMock(), runtime))
+                new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(), new ImageUpdateSettingsRepositoryPortMock(), runtime),
+                activations)
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
                         Map.of("context", List.of("4096"), "token", List.of(token)), Optional.empty(), Optional.empty(),
                         Optional.of(urlName)));
@@ -141,6 +147,10 @@ final class RouterFixture {
     LlmServiceId externalService(String name) {
         return new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
                 .create(new LlmServiceTypeId("fake-external"), new LlmServiceName(name));
+    }
+
+    void deactivate(LlmServiceId id) {
+        new ExternalLlmServiceActivationPortImplementor(repository, serviceTypes, activations).deactivate(id);
     }
 
     void start(LlmServiceId id) {

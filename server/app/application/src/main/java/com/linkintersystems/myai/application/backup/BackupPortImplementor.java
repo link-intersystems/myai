@@ -6,6 +6,7 @@ import com.linkintersystems.myai.domain.backup.BackupUser;
 import com.linkintersystems.myai.domain.backup.UnreadableBackupException;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.user.UserName;
@@ -18,6 +19,7 @@ import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPort;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.user.UserRepositoryPort;
@@ -25,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 public final class BackupPortImplementor implements BackupPort {
 
@@ -35,9 +38,11 @@ public final class BackupPortImplementor implements BackupPort {
     private final BackupSettingsRepositoryPort settings;
     private final UserRepositoryPort users;
     private final PasswordChange passwordChange;
+    private final ExternalServiceActivationRepositoryPort activations;
 
     public BackupPortImplementor(LlmServiceRepositoryPort services, SecretStorePort secrets, RouterSettingsRepositoryPort routing,
-            BackupCodecPort codec, BackupSettingsRepositoryPort settings, UserRepositoryPort users, PasswordChange passwordChange) {
+            BackupCodecPort codec, BackupSettingsRepositoryPort settings, UserRepositoryPort users, PasswordChange passwordChange,
+            ExternalServiceActivationRepositoryPort activations) {
         this.services = Objects.requireNonNull(services, "services");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.routing = Objects.requireNonNull(routing, "routing");
@@ -45,6 +50,7 @@ public final class BackupPortImplementor implements BackupPort {
         this.settings = Objects.requireNonNull(settings, "settings");
         this.users = Objects.requireNonNull(users, "users");
         this.passwordChange = Objects.requireNonNull(passwordChange, "passwordChange");
+        this.activations = Objects.requireNonNull(activations, "activations");
     }
 
     @Override
@@ -62,7 +68,7 @@ public final class BackupPortImplementor implements BackupPort {
         requireEnabled();
         List<LlmService> all = services.findAll();
         return codec.encode(new Backup(all, includeSecrets ? secretsOf(all) : Map.of(), routing.load(),
-                users.findAll().stream().map(user -> BackupUser.of(user, includeSecrets)).toList()));
+                users.findAll().stream().map(user -> BackupUser.of(user, includeSecrets)).toList(), inactiveOf(all)));
     }
 
     @Override
@@ -79,6 +85,7 @@ public final class BackupPortImplementor implements BackupPort {
         backup.services().forEach(services::save);
         backup.secrets().forEach(secrets::replace);
         routing.save(restoredRouting);
+        activations.save(restoredActivations(backup));
         RestoredUsers.Result restoredUsers = new RestoredUsers(users, passwordChange, new UserName(acting.name()))
                 .restore(backup.users());
         return new BackupRestore(new Restored(backup.services().size() - replacedServices, replacedServices),
@@ -92,6 +99,20 @@ public final class BackupPortImplementor implements BackupPort {
         } catch (UnreadableBackupException e) {
             throw new BackupRejectedException("The file is no readable myai backup: " + e.getMessage(), e);
         }
+    }
+
+    private InactiveExternalServices inactiveOf(List<LlmService> all) {
+        InactiveExternalServices inactive = activations.load();
+        return new InactiveExternalServices(all.stream().map(LlmService::id).filter(id -> !inactive.isActive(id)).collect(Collectors.toSet()));
+    }
+
+    private InactiveExternalServices restoredActivations(Backup backup) {
+        InactiveExternalServices restored = activations.load();
+        for (LlmService service : backup.services()) {
+            restored = backup.inactiveExternalServices().isActive(service.id()) ? restored.activated(service.id())
+                    : restored.deactivated(service.id());
+        }
+        return restored;
     }
 
     private Map<LlmServiceId, Map<String, String>> secretsOf(List<LlmService> all) {

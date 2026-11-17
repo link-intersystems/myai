@@ -17,6 +17,14 @@ public record LlmServiceStatus(LlmServiceState state, boolean restartRequired, b
     }
 
     public boolean isManaged() {
-        return state != LlmServiceState.NOT_MANAGED;
+        return !isExternal();
+    }
+
+    public boolean isExternal() {
+        return state == LlmServiceState.NOT_MANAGED || state == LlmServiceState.DEACTIVATED;
+    }
+
+    public boolean isDeactivated() {
+        return state == LlmServiceState.DEACTIVATED;
     }
 }

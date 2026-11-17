@@ -26,7 +26,10 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     private static final String LOGIN_EXPIRES_HEADER = "X-Myai-Login-Expires";
     private static final List<String> PUBLIC_PATHS = List.of("/login", "/register", "/error");
     private static final List<String> PUBLIC_PREFIXES = List.of("/myai-assets/", RouterController.PREFIX + "/");
-    private static final List<String> ADMIN_PREFIXES = List.of("/users", ImageUpdatesController.PATH, SecretsController.PATH, ToolsController.PATH);
+    private static final List<String> ADMIN_PREFIXES = List.of("/users", ImageUpdatesController.PATH, SecretsController.PATH, ToolsController.PATH,
+            ProfilesController.WARNINGS_PATH);
+    private static final List<String> ADMIN_CHANGE_PREFIXES = List.of(ProfilesController.PATH);
+    private static final List<String> USER_CHANGE_PREFIXES = List.of(ProfileSwitchController.PATH);
     private static final Pattern ADMIN_PATHS = Pattern.compile("/services/[^/]+/files(/.*)?");
 
     private final AuthenticateUserPort authentication;
@@ -67,7 +70,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
             chain.doFilter(request, response);
         } else if (user.isEmpty()) {
             unauthenticated(request, response);
-        } else if (isAdminOnly(path) && !user.get().admin()) {
+        } else if ((isAdminOnly(path) || isAdminOnlyChange(request.getMethod(), path)) && !user.get().admin()) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Only an admin may do this");
         } else {
             chain.doFilter(request, response);
@@ -112,6 +115,14 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
 
     private boolean isStatic(String path) {
         return PUBLIC_PREFIXES.stream().anyMatch(path::startsWith) || path.equals(RouterController.PREFIX);
+    }
+
+    private boolean isAdminOnlyChange(String method, String path) {
+        return !method.equals("GET") && isBelowAny(ADMIN_CHANGE_PREFIXES, path) && !isBelowAny(USER_CHANGE_PREFIXES, path);
+    }
+
+    private boolean isBelowAny(List<String> prefixes, String path) {
+        return prefixes.stream().anyMatch(prefix -> path.equals(prefix) || path.startsWith(prefix + "/"));
     }
 
     private boolean isAdminOnly(String path) {

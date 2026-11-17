@@ -1,6 +1,6 @@
 # 03 External LLM service activation
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [../spec.md](../spec.md), "Active LLM service (external services)", "Design"
 
@@ -10,8 +10,8 @@ External LLM services get an active/inactive state. It covers the domain value o
 
 ## Acceptance criteria
 
-- [ ] Existing and new external services are active; a removed service drops out of the inactive set.
-- [ ] Any logged-in user can activate and deactivate an external service; managed services keep Start/Stop.
-- [ ] The router rejects a request routed to an inactive external service with "<name> is deactivated"; its models are not listed.
-- [ ] The state survives an app restart and the backup round trip.
-- [ ] Domain, application component and router tests; the `adapter/out/file` and `adapter/in/web` READMEs and `GLOSSARY.md` stay accurate.
+- [x] Existing and new external services are active; a removed service drops out of the inactive set.
+- [x] Any logged-in user can activate and deactivate an external service; managed services keep Start/Stop.
+- [x] The router rejects a request routed to an inactive external service with "<name> is deactivated"; its models are not listed.
+- [x] The state survives an app restart and the backup round trip.
+- [x] Domain, application component and router tests; the `adapter/out/file` and `adapter/in/web` READMEs and `GLOSSARY.md` stay accurate.

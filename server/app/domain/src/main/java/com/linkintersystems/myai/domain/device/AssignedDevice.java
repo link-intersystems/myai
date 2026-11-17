@@ -13,4 +13,8 @@ public record AssignedDevice(LlmDeviceId id, Optional<LlmDevice> device) {
     public boolean isMissing() {
         return device.isEmpty();
     }
+
+    public String label() {
+        return device.map(LlmDevice::label).orElse(id.value());
+    }
 }

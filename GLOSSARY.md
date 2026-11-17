@@ -76,7 +76,7 @@ The most time and data the myai app spends reading a directory or the end of a f
 The entries of a directory in container files as far as the read budget allowed; entries may be missing anywhere in it.
 
 **External LLM service**:
-An LLM service that runs elsewhere and that the myai app only sends requests to; it has an address and credentials, but no lifecycle and no device assignment.
+An LLM service that runs elsewhere and that the myai app only sends requests to; it has an address and credentials, but no lifecycle and no device assignment; instead it is active or deactivated (**Active LLM service**).
 _Avoid_: Remote server
 
 **Active LLM service**:

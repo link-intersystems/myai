@@ -3,6 +3,10 @@ package com.linkintersystems.myai.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.profile.LlmProfiles;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
@@ -11,6 +15,7 @@ import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +54,30 @@ class RemoveLlmServicePortImplementorComponentTest {
         fixture.remove().remove(id);
 
         assertThat(fixture.imageUpdateChecks.find(id)).isEmpty();
+    }
+
+    @Test
+    void dropsARemovedExternalServiceFromTheInactiveOnes() {
+        LlmServiceId id = fixture.createExternalService("Remote");
+        fixture.activation().deactivate(id);
+
+        fixture.remove().remove(id);
+
+        assertThat(fixture.activations.load().services()).isEmpty();
+    }
+
+    @Test
+    void removesTheServiceFromEveryLlmProfile() {
+        LlmServiceId id = fixture.createService("Ollama");
+        LlmServiceId other = fixture.createExternalService("Remote");
+        LlmProfile profile = new LlmProfile(new LlmProfileId("coding"), new LlmProfileName("Coding"), Set.of(id, other),
+                Optional.empty());
+        fixture.profiles.save(LlmProfiles.NONE.with(profile));
+
+        fixture.remove().remove(id);
+
+        assertThat(fixture.profiles.load().find(profile.id())).hasValueSatisfying(
+                stored -> assertThat(stored.services()).containsExactly(other));
     }
 
     @Test

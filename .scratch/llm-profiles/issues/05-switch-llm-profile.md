@@ -1,6 +1,6 @@
 # 05 Switch to an LLM profile
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 03, 04
 
 Spec: [../spec.md](../spec.md), "Switching", "Editing" (save and apply), "Persistence, restart and backup" (restart), "UI" (header dropdown, switch banner), "Design" (`LlmProfileSwitcher`); [prototype](../prototype/profile-ui-prototype.html) variant A
@@ -17,11 +17,11 @@ It runs the plan on a background thread and records the per-step outcomes. It al
 
 ## Acceptance criteria
 
-- [ ] The steps run in the spec's order. Services already in the right state are untouched, and a running *restart required* member keeps running.
-- [ ] A failed step is reported and the remaining steps run; the profile stays active (orange report). An empty profile deactivates the router.
-- [ ] "No active profile" changes nothing and starts no run.
-- [ ] A second switch during a run is rejected with `SwitchInProgressException`; the dropdown and Switch buttons are disabled for everyone while it runs.
-- [ ] Saving the active profile re-applies it.
-- [ ] The active profile survives an app restart without being re-applied. An interrupted switch is not resumed.
-- [ ] Turning the feature off clears the active profile without stopping anything.
-- [ ] Application component tests for every case above; a boot test where a non-admin switches between two profiles and a restart keeps the active one.
+- [x] The steps run in the spec's order. Services already in the right state are untouched, and a running *restart required* member keeps running.
+- [x] A failed step is reported and the remaining steps run; the profile stays active (orange report). An empty profile deactivates the router.
+- [x] "No active profile" changes nothing and starts no run.
+- [x] A second switch during a run is rejected with `SwitchInProgressException`; the dropdown and Switch buttons are disabled for everyone while it runs.
+- [x] Saving the active profile re-applies it.
+- [x] The active profile survives an app restart without being re-applied. An interrupted switch is not resumed.
+- [x] Turning the feature off clears the active profile without stopping anything.
+- [x] Application component tests for every case above; a boot test where a non-admin switches between two profiles and a restart keeps the active one.

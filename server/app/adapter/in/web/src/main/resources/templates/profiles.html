@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('LLM profiles')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main th:with="admin=${currentUser.admin()}, switching=${profileSwitching.running()}">
+    <h2>LLM profiles</h2>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <form method="post" th:if="${admin}" th:action="@{/profiles/feature}">
+        <label><input type="checkbox" name="enabled" value="true" th:checked="${profiles.enabled()}">
+            Use LLM profiles</label>
+        <span class="muted">switching them off keeps the profiles</span>
+        <button type="submit">Save</button>
+    </form>
+    <p class="muted" th:if="${!profiles.enabled() and !admin}">LLM profiles are switched off.</p>
+    <th:block th:if="${profiles.enabled()}">
+        <p class="muted">An LLM profile names a set of LLM services and at most one routing strategy. Switching to it makes exactly its
+            LLM services and its routing strategy active; everything else is stopped or deactivated.</p>
+        <table class="trailing-actions" th:unless="${profiles.profiles().isEmpty() and (form == null or !form.isNew())}">
+            <thead><tr><th>Name</th><th>LLM services</th><th>Routing strategy</th><th>State</th><th></th></tr></thead>
+            <tbody>
+            <th:block th:each="p : ${profiles.profiles()}">
+                <tr th:if="${form != null and form.edits(p.id().value())}">
+                    <td colspan="5"><th:block th:replace="~{:: profile-form}"></th:block></td>
+                </tr>
+                <tr th:unless="${form != null and form.edits(p.id().value())}">
+                    <td><span th:text="${p.name().value()}">name</span>
+                        <span class="warning" th:unless="${p.warnings().isEmpty()}" th:title="${p.warningText()}">⚠</span></td>
+                    <td>
+                        <span th:unless="${p.services().isEmpty()}" th:text="${p.serviceNames()}">services</span>
+                        <span class="muted" th:if="${p.services().isEmpty()}">none</span>
+                    </td>
+                    <td>
+                        <span th:if="${p.routingStrategy().isPresent()}" th:text="${p.routingStrategy().get().name().value()}">strategy</span>
+                        <span class="muted" th:unless="${p.routingStrategy().isPresent()}">none</span>
+                    </td>
+                    <td><strong th:if="${p.active()}">active</strong></td>
+                    <td class="actions">
+                        <form method="post" th:unless="${p.active()}" th:action="@{/profiles/switch}">
+                            <input type="hidden" name="profile" th:value="${p.id().value()}">
+                            <button type="submit" data-switch-control th:disabled="${switching}">Switch</button>
+                        </form>
+                        <form method="get" th:if="${admin}" th:action="@{/profiles}">
+                            <input type="hidden" name="edit" th:value="${p.id().value()}">
+                            <button type="submit">Edit</button>
+                        </form>
+                        <form method="post" th:if="${admin}" th:action="@{/profiles/{id}/delete(id=${p.id().value()})}"
+                              th:data-confirm="|Do you really want to remove the LLM profile ${p.name().value()}?|">
+                            <button type="submit" class="icon-button" title="Remove" aria-label="Remove"><svg th:replace="~{icons :: action-remove}"></svg></button>
+                        </form>
+                    </td>
+                </tr>
+            </th:block>
+            <tr th:if="${form != null and form.isNew()}">
+                <td colspan="5"><th:block th:replace="~{:: profile-form}"></th:block></td>
+            </tr>
+            </tbody>
+        </table>
+        <p class="muted" th:if="${profiles.profiles().isEmpty() and (form == null or !form.isNew())}">No LLM profiles yet.</p>
+        <form method="get" th:if="${admin and (form == null or !form.isNew())}" th:action="@{/profiles}">
+            <input type="hidden" name="edit" value="new">
+            <button type="submit">Add an LLM profile</button>
+        </form>
+    </th:block>
+
+    <th:block th:if="false">
+        <form th:fragment="profile-form" method="post" class="profile-form"
+              th:action="@{${form.action()}}"
+              th:data-warnings="@{/profiles/warnings}">
+            <p><label>Name <input name="name" required maxlength="64" th:value="${form.name()}"></label></p>
+            <fieldset>
+                <legend>LLM services</legend>
+                <label class="profile-service" th:each="s : ${profiles.services()}">
+                    <input type="checkbox" name="service" th:value="${s.id().value()}" th:checked="${form.includes(s.id().value())}">
+                    <span th:text="${s.name().value()}">service</span> <span class="muted" th:text="${s.placement()}">devices</span>
+                </label>
+                <p class="muted" th:if="${profiles.services().isEmpty()}">No LLM services yet.</p>
+            </fieldset>
+            <p><label>Routing strategy
+                <select name="strategy">
+                    <option value="" th:selected="${form.strategy().isEmpty()}">none (router rejects every request)</option>
+                    <option th:each="r : ${profiles.strategies()}" th:value="${r.id().value()}"
+                            th:selected="${form.strategy() == r.id().value()}" th:text="${r.name().value()}">strategy</option>
+                </select></label></p>
+            <ul class="warning profile-warnings"><li th:each="w : ${warnings}" th:text="${w}">warning</li></ul>
+            <p><button type="submit" th:text="${form.appliesOnSave(profiles)} ? 'Save and apply' : 'Save'">Save</button>
+                <a th:href="@{/profiles}">Cancel</a></p>
+        </form>
+    </th:block>
+    <script th:src="@{/myai-assets/profile-warnings.js}" defer></script>
+</main>
+</body>
+</html>

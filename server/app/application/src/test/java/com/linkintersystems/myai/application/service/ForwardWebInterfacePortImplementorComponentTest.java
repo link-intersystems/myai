@@ -25,7 +25,7 @@ class ForwardWebInterfacePortImplementorComponentTest {
     private final LlmServiceFixture fixture = new LlmServiceFixture();
     private final ForwardingPortMock forwarding = new ForwardingPortMock();
     private final ForwardWebInterfacePortImplementor webInterfaces = new ForwardWebInterfacePortImplementor(
-            new ServiceEndpoints(fixture.repository, fixture.types, fixture.devices, fixture.secrets, fixture.runtime), forwarding);
+            fixture.endpoints(), forwarding);
     private final LlmServiceId service = fixture.createService("Strata");
     private final ByteArrayOutputStream body = new ByteArrayOutputStream();
     private int status;

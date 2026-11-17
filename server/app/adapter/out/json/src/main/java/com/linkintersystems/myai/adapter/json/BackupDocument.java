@@ -10,6 +10,7 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -30,14 +31,15 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 record BackupDocument(String format, int version, List<Service> services, Map<String, Map<String, String>> secrets, Routing routing,
-        List<Account> users) {
+        List<Account> users, List<String> inactiveExternalServices) {
 
     private static final String FORMAT = "myai-backup";
     private static final int VERSION = 1;
 
     BackupDocument(Backup backup) {
         this(FORMAT, VERSION, backup.services().stream().map(Service::new).toList(), secretsOf(backup), new Routing(backup.routing()),
-                backup.users().stream().map(Account::new).toList());
+                backup.users().stream().map(Account::new).toList(),
+                backup.inactiveExternalServices().services().stream().map(LlmServiceId::value).sorted().toList());
     }
 
     Backup toDomain() {
@@ -49,7 +51,9 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
                 .forEach((id, values) -> restoredSecrets.put(new LlmServiceId(id), values));
         return new Backup(Objects.requireNonNullElse(services, List.<Service>of()).stream().map(Service::toDomain).toList(),
                 restoredSecrets, Objects.requireNonNullElse(routing, new Routing(null, List.of())).toDomain(),
-                Objects.requireNonNullElse(users, List.<Account>of()).stream().map(Account::toDomain).toList());
+                Objects.requireNonNullElse(users, List.<Account>of()).stream().map(Account::toDomain).toList(),
+                new InactiveExternalServices(Objects.requireNonNullElse(inactiveExternalServices, List.<String>of()).stream()
+                        .map(LlmServiceId::new).collect(Collectors.toSet())));
     }
 
     private static Map<String, Map<String, String>> secretsOf(Backup backup) {

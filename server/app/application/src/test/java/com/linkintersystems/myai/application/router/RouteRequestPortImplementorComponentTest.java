@@ -137,6 +137,24 @@ class RouteRequestPortImplementorComponentTest {
     }
 
     @Test
+    void rejectsARequestRoutedToADeactivatedExternalServiceAndListsNoModelsOfIt() throws IOException {
+        activate();
+        LlmServiceId remote = fixture.externalService("Remote");
+        fixture.deactivate(remote);
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(remote.value(), "qwen3"));
+
+        CapturedResponse rejected = route("POST", "/v1/messages", MESSAGE);
+
+        assertThat(rejected.status()).isEqualTo(503);
+        assertThat(rejected.body()).contains("Remote is deactivated");
+        assertThat(fixture.forwarding.forwarded()).isEmpty();
+        assertThat(fixture.strategy.lastContext().services()).extracting(target -> target.name() + " " + target.reachable())
+                .containsExactly("Remote false");
+        assertThat(fixture.strategy.lastContext().connectionTo(remote.value())).isEmpty();
+        assertThat(fixture.directory().modelsOf(remote.value())).isEmpty();
+    }
+
+    @Test
     void translatesBetweenTheApisWhenTheServiceDoesNotSpeakTheClientsOne() throws IOException {
         activate();
         LlmServiceId openAiOnly = fixture.externalService("Remote");

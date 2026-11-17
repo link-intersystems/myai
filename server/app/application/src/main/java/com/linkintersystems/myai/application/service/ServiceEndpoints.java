@@ -1,9 +1,11 @@
 package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.plugin.api.ExternalLlmServiceType;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import java.net.URI;
@@ -18,14 +20,16 @@ public final class ServiceEndpoints {
     private final ListLlmDevicesPort devices;
     private final SecretStorePort secrets;
     private final ContainerRuntimePort runtime;
+    private final ExternalServiceActivationRepositoryPort activations;
 
     public ServiceEndpoints(LlmServiceRepositoryPort repository, LlmServiceTypes types, ListLlmDevicesPort devices,
-            SecretStorePort secrets, ContainerRuntimePort runtime) {
+            SecretStorePort secrets, ContainerRuntimePort runtime, ExternalServiceActivationRepositoryPort activations) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.activations = Objects.requireNonNull(activations, "activations");
     }
 
     public ServiceEndpoint endpointOf(String serviceId) {
@@ -47,6 +51,9 @@ public final class ServiceEndpoints {
         if (type.isEmpty()) {
             return new ServiceEndpoint.Unreachable("No plugin provides the type of " + service.get().name());
         }
+        if (isDeactivated(service.get(), type.get())) {
+            return new ServiceEndpoint.Unreachable(service.get().name() + " is deactivated");
+        }
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service.get(), devices.devices());
         Optional<Target> target = targetOf.of(service.get(), type.get(), config);
         if (target.isEmpty()) {
@@ -57,6 +64,10 @@ public final class ServiceEndpoints {
                         target.get().on(address),
                         new ServiceCredentials().headersFor(type.get().type(), config), type.get().type().apis(config)))
                 .orElseGet(() -> new ServiceEndpoint.Unreachable(service.get().name() + " is not running"));
+    }
+
+    private boolean isDeactivated(LlmService service, ProvidedLlmServiceType type) {
+        return type.type() instanceof ExternalLlmServiceType && !activations.load().isActive(service.id());
     }
 
     public Optional<LlmService> serviceAt(String urlSegment) {

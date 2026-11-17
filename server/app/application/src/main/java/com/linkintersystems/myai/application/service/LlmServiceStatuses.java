@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.domain.device.LlmDevice;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
@@ -19,20 +20,22 @@ final class LlmServiceStatuses {
     private final RouterClients routerClients;
     private final ServiceReadinessPort readiness;
     private final ImageUpdates imageUpdates;
+    private final InactiveExternalServices inactive;
 
     LlmServiceStatuses(LlmServiceTypes types, LlmServiceConfigs configs, RouterClients routerClients,
-            ServiceReadinessPort readiness, ImageUpdates imageUpdates) {
+            ServiceReadinessPort readiness, ImageUpdates imageUpdates, InactiveExternalServices inactive) {
         this.types = Objects.requireNonNull(types, "types");
         this.configs = Objects.requireNonNull(configs, "configs");
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.readiness = Objects.requireNonNull(readiness, "readiness");
         this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
+        this.inactive = Objects.requireNonNull(inactive, "inactive");
     }
 
     LlmServiceStatus statusOf(LlmService service, Optional<ManagedContainer> container, List<LlmDevice> found) {
         Optional<ProvidedLlmServiceType> type = types.find(service.type());
         if (type.isPresent() && !(type.get().type() instanceof ManagedLlmServiceType)) {
-            return new LlmServiceStatus(LlmServiceState.NOT_MANAGED, false);
+            return new LlmServiceStatus(inactive.isActive(service.id()) ? LlmServiceState.NOT_MANAGED : LlmServiceState.DEACTIVATED, false);
         }
         boolean running = container.filter(ManagedContainer::isRunning).isPresent();
         return new LlmServiceStatus(running ? runningState(container.get()) : LlmServiceState.STOPPED,

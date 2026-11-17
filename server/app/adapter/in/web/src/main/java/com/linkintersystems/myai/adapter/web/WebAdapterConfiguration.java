@@ -7,6 +7,8 @@ import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
+import com.linkintersystems.myai.port.in.profile.LlmProfilesPort;
+import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
 import com.linkintersystems.myai.port.in.registry.ManageRegistryCredentialsPort;
 import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
@@ -21,6 +23,7 @@ import com.linkintersystems.myai.port.in.service.FollowLlmServiceLogsPort;
 import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
+import com.linkintersystems.myai.port.in.service.ExternalLlmServiceActivationPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
@@ -96,8 +99,14 @@ public class WebAdapterConfiguration {
 
     @Bean
     LlmServiceLifecycleController llmServiceLifecycleController(LlmServiceLifecyclePort lifecycle,
-            EditLlmServicePort edit) {
-        return new LlmServiceLifecycleController(lifecycle, edit);
+            EditLlmServicePort edit, SwitchLlmProfilePort switcher) {
+        return new LlmServiceLifecycleController(lifecycle, edit, switcher);
+    }
+
+    @Bean
+    ExternalLlmServiceActivationController externalLlmServiceActivationController(ExternalLlmServiceActivationPort activation,
+            SwitchLlmProfilePort switcher) {
+        return new ExternalLlmServiceActivationController(activation, switcher);
     }
 
     @Bean
@@ -112,8 +121,24 @@ public class WebAdapterConfiguration {
 
     @Bean
     RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
-            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation) {
-        return new RoutingPageController(strategies, creation, editing, removal, activation);
+            EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation,
+            SwitchLlmProfilePort switcher) {
+        return new RoutingPageController(strategies, creation, editing, removal, activation, switcher);
+    }
+
+    @Bean
+    ProfilesController profilesController(LlmProfilesPort profiles) {
+        return new ProfilesController(profiles);
+    }
+
+    @Bean
+    ProfileSwitchController profileSwitchController(SwitchLlmProfilePort switcher) {
+        return new ProfileSwitchController(switcher);
+    }
+
+    @Bean
+    LlmProfilesLinks llmProfilesLinks(LlmProfilesPort profiles, SwitchLlmProfilePort switcher) {
+        return new LlmProfilesLinks(profiles, switcher);
     }
 
     @Bean

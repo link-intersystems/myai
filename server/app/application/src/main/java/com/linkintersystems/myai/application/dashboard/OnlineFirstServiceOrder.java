@@ -8,7 +8,7 @@ import java.util.List;
 final class OnlineFirstServiceOrder implements Comparator<LlmServiceSummary> {
 
     private static final List<LlmServiceState> STATES = List.of(LlmServiceState.RUNNING, LlmServiceState.STARTING,
-            LlmServiceState.STOPPED, LlmServiceState.NOT_MANAGED);
+            LlmServiceState.STOPPED, LlmServiceState.NOT_MANAGED, LlmServiceState.DEACTIVATED);
 
     private final Comparator<LlmServiceSummary> order = Comparator
             .comparingInt((LlmServiceSummary service) -> STATES.indexOf(service.status().state()))

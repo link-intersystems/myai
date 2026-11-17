@@ -20,7 +20,6 @@ import com.linkintersystems.myai.application.service.ForwardWebInterfacePortImpl
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.application.service.WebInterfaceFramingPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
-import com.linkintersystems.myai.port.in.router.ActivateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.ListRoutingStrategiesPort;
@@ -30,8 +29,10 @@ import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
+import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPort;
 import com.linkintersystems.myai.port.out.router.ForwardingPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -55,8 +56,9 @@ public class RouterConfiguration {
 
     @Bean
     ServiceEndpoints serviceEndpoints(LlmServiceRepositoryPort repository, LlmServiceTypes types,
-            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime) {
-        return new ServiceEndpoints(repository, types, devices, secrets, runtime);
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
+            ExternalServiceActivationRepositoryPort activations) {
+        return new ServiceEndpoints(repository, types, devices, secrets, runtime, activations);
     }
 
     @Bean
@@ -108,12 +110,13 @@ public class RouterConfiguration {
     }
 
     @Bean
-    RemoveRoutingStrategyPort removeRoutingStrategyPort(RouterSettingsRepositoryPort settings) {
-        return new RemoveRoutingStrategyPortImplementor(settings);
+    RemoveRoutingStrategyPort removeRoutingStrategyPort(RouterSettingsRepositoryPort settings,
+            LlmProfileRepositoryPort profiles) {
+        return new RemoveRoutingStrategyPortImplementor(settings, profiles);
     }
 
     @Bean
-    ActivateRoutingStrategyPort activateRoutingStrategyPort(RoutingStrategyTypes strategies,
+    ActivateRoutingStrategyPortImplementor activateRoutingStrategyPort(RoutingStrategyTypes strategies,
             RouterSettingsRepositoryPort settings) {
         return new ActivateRoutingStrategyPortImplementor(strategies, settings);
     }

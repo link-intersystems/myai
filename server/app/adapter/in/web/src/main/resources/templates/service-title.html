@@ -19,10 +19,16 @@
 </th:block>
 <th:block th:fragment="actions(id, name, status, startable, from)">
     <form method="post" th:if="${status.isManaged() and !status.isRunning() and startable}" th:action="@{/services/{id}/start(id=${id})}">
-        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" class="icon-button" title="Start" aria-label="Start"><svg th:replace="~{icons :: action-start}"></svg></button>
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" data-switch-control th:disabled="${profileSwitching != null and profileSwitching.running()}" class="icon-button" title="Start" aria-label="Start"><svg th:replace="~{icons :: action-start}"></svg></button>
+    </form>
+    <form method="post" th:if="${status.isDeactivated()}" th:action="@{/services/{id}/activate(id=${id})}">
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" data-switch-control th:disabled="${profileSwitching != null and profileSwitching.running()}" class="icon-button" title="Activate" aria-label="Activate"><svg th:replace="~{icons :: action-activate}"></svg></button>
+    </form>
+    <form method="post" th:if="${status.isExternal() and !status.isDeactivated()}" th:action="@{/services/{id}/deactivate(id=${id})}">
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" data-switch-control th:disabled="${profileSwitching != null and profileSwitching.running()}" class="icon-button on" title="Active: deactivate" aria-label="Deactivate"><svg th:replace="~{icons :: action-deactivate}"></svg></button>
     </form>
     <form method="post" th:if="${status.isRunning()}" th:action="@{/services/{id}/stop(id=${id})}">
-        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" class="icon-button" title="Stop" aria-label="Stop"><svg th:replace="~{icons :: action-stop}"></svg></button>
+        <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" data-switch-control th:disabled="${profileSwitching != null and profileSwitching.running()}" class="icon-button" title="Stop" aria-label="Stop"><svg th:replace="~{icons :: action-stop}"></svg></button>
     </form>
     <form method="post" th:action="@{/services/{id}/delete(id=${id})}"
           th:data-confirm="|Do you really want to remove the LLM service ${name}?|">

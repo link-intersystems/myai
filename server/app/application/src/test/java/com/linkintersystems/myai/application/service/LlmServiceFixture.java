@@ -24,8 +24,10 @@ import com.linkintersystems.myai.port.out.image.ImageUpdateCheckRepositoryPortMo
 import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
+import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPortMock;
 import com.linkintersystems.myai.port.out.registry.ImageRegistryPortMock;
 import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceBindingSettingsPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
@@ -41,6 +43,7 @@ import java.util.Set;
 final class LlmServiceFixture {
 
     static final LlmServiceTypeId FAKE = new LlmServiceTypeId("fake");
+    static final LlmServiceTypeId FAKE_EXTERNAL = new LlmServiceTypeId("fake-external");
 
     final LlmServiceRepositoryPortMock repository = new LlmServiceRepositoryPortMock();
     final SecretStorePortMock secrets = new SecretStorePortMock();
@@ -51,6 +54,8 @@ final class LlmServiceFixture {
     final ImageRegistryPortMock registry = new ImageRegistryPortMock();
     final RegistryCredentialStorePortMock registryCredentials = new RegistryCredentialStorePortMock();
     final ImageUpdates imageUpdates = new ImageUpdates(imageUpdateChecks, imageUpdateSettings, runtime);
+    final ExternalServiceActivationRepositoryPortMock activations = new ExternalServiceActivationRepositoryPortMock();
+    final LlmProfileRepositoryPortMock profiles = new LlmProfileRepositoryPortMock();
     final LlmServiceBindingSettingsPortMock bindingSettings = new LlmServiceBindingSettingsPortMock();
     final RouterClients routerClients = new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router");
     final ServiceHttpPortMock http = new ServiceHttpPortMock();
@@ -92,16 +97,24 @@ final class LlmServiceFixture {
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients, readiness, imageUpdates);
+                runtime, routerClients, readiness, imageUpdates, activations);
     }
 
     ListLlmServicesPortImplementor list() {
         return new ListLlmServicesPortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                readiness, imageUpdates);
+                readiness, imageUpdates, activations);
     }
 
     RemoveLlmServicePortImplementor remove() {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks);
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks, activations, profiles);
+    }
+
+    ExternalLlmServiceActivationPortImplementor activation() {
+        return new ExternalLlmServiceActivationPortImplementor(repository, types, activations);
+    }
+
+    ServiceEndpoints endpoints() {
+        return new ServiceEndpoints(repository, types, devices, secrets, runtime, activations);
     }
 
     ImageUpdateCheckPortImplementor imageUpdateCheck(Clock clock) {
@@ -141,6 +154,10 @@ final class LlmServiceFixture {
 
     LlmServiceId createService(String name) {
         return create().create(FAKE, new LlmServiceName(name));
+    }
+
+    LlmServiceId createExternalService(String name) {
+        return create().create(FAKE_EXTERNAL, new LlmServiceName(name));
     }
 
     private LlmDevice device(String slot, LlmDeviceKind kind) {

@@ -10,6 +10,7 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -28,6 +29,7 @@ import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.backup.BackupCodecPortMock;
 import com.linkintersystems.myai.port.out.backup.BackupSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.user.InitialPasswordPortMock;
@@ -50,8 +52,9 @@ class BackupPortImplementorComponentTest {
     private final UserRepositoryPortMock users = new UserRepositoryPortMock();
     private final RememberedLoginRepositoryPortMock rememberedLogins = new RememberedLoginRepositoryPortMock();
     private final InitialPasswordPortMock initialPassword = new InitialPasswordPortMock();
+    private final ExternalServiceActivationRepositoryPortMock activations = new ExternalServiceActivationRepositoryPortMock();
     private final BackupPortImplementor backup = new BackupPortImplementor(services, secrets, routing, codec, settings, users,
-            new PasswordChange(rememberedLogins, initialPassword));
+            new PasswordChange(rememberedLogins, initialPassword), activations);
     private final AuthenticatedUser acting = new AuthenticatedUser("root", true);
 
     private final LlmService ollama = service("s1", "Ollama", Map.of("context", "4096"));
@@ -100,6 +103,23 @@ class BackupPortImplementorComponentTest {
         assertThat(services.findAll()).containsExactlyInAnyOrder(ollama, other);
         assertThat(secrets.secretsOf(ollama.id())).containsEntry("token", "s3cret");
         assertThat(routing.load().active()).contains(passthrough);
+    }
+
+    @Test
+    void exportsAndRestoresWhichExternalServicesAreInactive() {
+        LlmService remote = service("s2", "Remote", Map.of());
+        LlmService other = service("s3", "Other", Map.of());
+        services.save(remote);
+        services.save(other);
+        activations.save(InactiveExternalServices.NONE.deactivated(remote.id()));
+        String exported = backup.export(false);
+        activations.save(InactiveExternalServices.NONE.deactivated(other.id()));
+
+        backup.restore(exported, acting);
+
+        assertThat(codec.decode(exported).inactiveExternalServices().services()).containsExactly(remote.id());
+        assertThat(activations.load().isActive(remote.id())).isFalse();
+        assertThat(activations.load().isActive(other.id())).as("listed in the backup as active").isTrue();
     }
 
     @Test

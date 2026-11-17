@@ -10,16 +10,59 @@
     <script th:src="@{/myai-assets/login-timer.js}" defer></script>
     <script th:src="@{/myai-assets/confirm.js}"></script>
     <script th:src="@{/myai-assets/dialogs.js}" defer></script>
+    <script th:src="@{/myai-assets/profile-switch.js}" defer></script>
 </head>
 <body>
-<header th:fragment="header">
+<th:block th:fragment="header">
+<header>
     <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="myai" width="36" height="36"></a></h1>
-    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">LLM services</a><a th:href="@{/devices}">LLM devices</a><a th:href="@{/routing}">Routing</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
+    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">LLM services</a><a th:href="@{/devices}">LLM devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">LLM profiles</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
+    <form class="profile-select" method="post" th:action="@{/profiles/switch}"
+          th:if="${currentUser != null and profileSwitching != null and profileSwitching.choices().enabled()}"
+          th:with="choices=${profileSwitching.choices()}">
+        <label><span class="muted">LLM profile</span>
+            <select name="profile" data-switch-profile data-switch-control th:disabled="${profileSwitching.running()}">
+                <option value="" th:selected="${choices.noneActive()}">No active profile</option>
+                <option th:each="choice : ${choices.profiles()}" th:value="${choice.id().value()}" th:selected="${choice.active()}"
+                        th:text="${choice.name().value()}">profile</option>
+            </select></label>
+        <noscript><button type="submit">Switch</button></noscript>
+    </form>
     <form class="user" method="post" th:if="${currentUser}" th:action="@{/logout}">
         <a th:href="@{/account}" th:text="${currentUser.name()}">user</a>
         <span class="muted login-timer" th:if="${loginExpiresAt}" th:data-login-expires="${loginExpiresAt}" title="How long your login stays valid"></span>
         <button type="submit">Log out</button>
     </form>
 </header>
+<div th:replace="~{layout :: switch-banner}"></div>
+<div class="banner" th:if="${endedProfile}"><strong th:text="${endedProfile}">profile</strong> is no longer the active LLM profile.</div>
+</th:block>
+
+<div th:fragment="switch-banner" id="profile-switch-banner" th:if="${currentUser != null and profileSwitching != null}"
+     th:with="own=${profileSwitching.own().orElse(null)}, other=${profileSwitching.others().orElse(null)}"
+     th:data-poll="${(own != null and own.running()) or other != null} ? @{/profiles/switch}"
+     th:data-running="${(own != null and own.running()) or other != null}" th:data-other="${other != null}">
+    <div class="banner" th:if="${other != null}">Another user is switching to the LLM profile
+        <strong th:text="${other.profileName().value()}">profile</strong>. Starting and stopping is blocked until it finishes.</div>
+    <div th:if="${other == null and own != null}" class="banner" th:classappend="${own.running()} ? '' : (${own.failed()} ? 'partial' : 'done')">
+        <th:block th:if="${own.running()}">Switching to <strong th:text="${own.profileName().value()}">profile</strong>…</th:block>
+        <th:block th:if="${!own.running() and own.failed()}">Switched to <strong th:text="${own.profileName().value()}">profile</strong>,
+            but not every step succeeded.</th:block>
+        <th:block th:if="${!own.running() and !own.failed()}">Switched to <strong th:text="${own.profileName().value()}">profile</strong>.</th:block>
+        <form method="post" class="inline" th:unless="${own.running()}" th:action="@{/profiles/switch/dismiss}">
+            <button type="submit" class="link-button">Dismiss</button>
+        </form>
+        <ul class="switch-steps">
+            <li th:each="step : ${own.steps()}" th:class="|step ${#strings.toLowerCase(step.state().name())}|">
+                <span th:if="${step.state().name() == 'RUNNING'}" class="spinner"></span>
+                <span th:if="${step.state().name() == 'DONE'}">✓</span>
+                <span th:if="${step.state().name() == 'PENDING'}">·</span>
+                <span th:if="${step.state().name() == 'FAILED'}">✗</span>
+                <span th:text="${step.description()}">step</span><span th:if="${step.failure().isPresent()}"
+                    th:text="| — ${step.failure().get()}|"></span>
+            </li>
+        </ul>
+    </div>
+</div>
 </body>
 </html>

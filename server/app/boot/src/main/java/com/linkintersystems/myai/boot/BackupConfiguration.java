@@ -6,6 +6,7 @@ import com.linkintersystems.myai.application.backup.BackupPortImplementor;
 import com.linkintersystems.myai.application.user.PasswordChange;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPort;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.user.InitialPasswordPort;
@@ -20,9 +21,9 @@ public class BackupConfiguration {
     @Bean
     BackupPort backupPort(LlmServiceRepositoryPort services, SecretStorePort secrets, RouterSettingsRepositoryPort routing,
             UserRepositoryPort users, RememberedLoginRepositoryPort rememberedLogins, InitialPasswordPort initialPassword,
-            ServiceProperties properties) {
+            ServiceProperties properties, ExternalServiceActivationRepositoryPort activations) {
         return new BackupPortImplementor(services, secrets, routing, new JacksonBackupCodecPortImplementor(),
                 new JsonBackupSettingsRepositoryPortImplementor(properties.dataDir()), users,
-                new PasswordChange(rememberedLogins, initialPassword));
+                new PasswordChange(rememberedLogins, initialPassword), activations);
     }
 }

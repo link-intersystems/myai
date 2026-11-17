@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.profile.LlmProfiles;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
@@ -16,6 +20,7 @@ import com.linkintersystems.myai.port.in.router.RoutingStrategyView;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class RoutingStrategiesComponentTest {
@@ -79,6 +84,18 @@ class RoutingStrategiesComponentTest {
 
         assertThat(fixture.list().strategies().strategies()).isEmpty();
         assertThat(fixture.settings.load().activeStrategy()).isEmpty();
+    }
+
+    @Test
+    void removingAStrategyRemovesItFromEveryLlmProfile() {
+        RoutingStrategyId id = fixture.fakeStrategy("Fake");
+        LlmProfile profile = new LlmProfile(new LlmProfileId("coding"), new LlmProfileName("Coding"), Set.of(), Optional.of(id));
+        fixture.profiles.save(LlmProfiles.NONE.with(profile));
+
+        fixture.removal().remove(id);
+
+        assertThat(fixture.profiles.load().find(profile.id())).hasValueSatisfying(
+                stored -> assertThat(stored.routingStrategy()).isEmpty());
     }
 
     @Test

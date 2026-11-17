@@ -30,6 +30,7 @@ import com.linkintersystems.myai.port.in.service.WebInterfaceChoice;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.port.out.http.ServiceReadinessPort;
+import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -53,11 +54,12 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final RouterClients routerClients;
     private final ServiceReadinessPort readiness;
     private final ImageUpdates imageUpdates;
+    private final ExternalServiceActivationRepositoryPort activations;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
             ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness,
-            ImageUpdates imageUpdates) {
+            ImageUpdates imageUpdates, ExternalServiceActivationRepositoryPort activations) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
@@ -67,6 +69,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.readiness = Objects.requireNonNull(readiness, "readiness");
         this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
+        this.activations = Objects.requireNonNull(activations, "activations");
     }
 
     @Override
@@ -160,7 +163,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
 
     private LlmServiceEditor editor(LlmService service, ProvidedLlmServiceType type, List<LlmDevice> found, Html settings) {
         LlmServiceStatuses statuses = new LlmServiceStatuses(types, new LlmServiceConfigs(secrets), routerClients,
-                readiness, imageUpdates);
+                readiness, imageUpdates, activations.load());
         LlmService stored = repository.find(service.id()).orElse(service);
         return new LlmServiceEditor(service.id(), service.name(), type.type().displayName(),
                 deviceChoices(service.devices(), found), settings.value(),

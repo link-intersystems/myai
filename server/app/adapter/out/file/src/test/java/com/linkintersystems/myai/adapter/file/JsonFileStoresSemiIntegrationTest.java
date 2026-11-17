@@ -12,6 +12,10 @@ import com.linkintersystems.myai.domain.image.ImageUpdateCheck;
 import com.linkintersystems.myai.domain.image.ImageUpdateFailure;
 import com.linkintersystems.myai.domain.image.ImageUpdateSettings;
 import com.linkintersystems.myai.domain.image.RegistryTag;
+import com.linkintersystems.myai.domain.profile.LlmProfile;
+import com.linkintersystems.myai.domain.profile.LlmProfileId;
+import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.profile.LlmProfiles;
 import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.domain.registry.RegistryCredentials;
 import com.linkintersystems.myai.domain.registry.RegistryHost;
@@ -20,6 +24,7 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
+import com.linkintersystems.myai.domain.service.InactiveExternalServices;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
@@ -96,6 +101,30 @@ class JsonFileStoresSemiIntegrationTest {
 
         assertThat(new JsonLlmServiceRunStatePortImplementor(data).running()).containsExactly(id);
         assertThat(new JsonLlmServiceRunStatePortImplementor(data.resolve("empty")).running()).isEmpty();
+    }
+
+    @Test
+    void remembersWhichExternalServicesAreInactive() {
+        new JsonExternalServiceActivationRepositoryPortImplementor(data).save(InactiveExternalServices.NONE.deactivated(id));
+
+        assertThat(new JsonExternalServiceActivationRepositoryPortImplementor(data).load().isActive(id)).isFalse();
+        assertThat(new JsonExternalServiceActivationRepositoryPortImplementor(data.resolve("empty")).load())
+                .isEqualTo(InactiveExternalServices.NONE);
+    }
+
+    @Test
+    void storesAndReloadsTheLlmProfilesWithTheActiveOneAndTheFeatureSwitch() {
+        LlmProfile coding = new LlmProfile(new LlmProfileId("coding"), new LlmProfileName("Coding"), Set.of(id),
+                Optional.of(new RoutingStrategyId("payload")));
+        LlmProfile empty = new LlmProfile(new LlmProfileId("off"), new LlmProfileName("Everything off"), Set.of(), Optional.empty());
+        LlmProfiles profiles = LlmProfiles.NONE.with(coding).with(empty).activated(coding.id());
+
+        new JsonLlmProfileRepositoryPortImplementor(data).save(profiles);
+
+        assertThat(new JsonLlmProfileRepositoryPortImplementor(data).load()).isEqualTo(profiles);
+        new JsonLlmProfileRepositoryPortImplementor(data).save(profiles.switchedOff());
+        assertThat(new JsonLlmProfileRepositoryPortImplementor(data).load().enabled()).isFalse();
+        assertThat(new JsonLlmProfileRepositoryPortImplementor(data.resolve("empty")).load()).isEqualTo(LlmProfiles.NONE);
     }
 
     @Test

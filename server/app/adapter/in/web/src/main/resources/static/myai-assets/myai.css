@@ -77,6 +77,7 @@ legend { padding: 6px 10px; font-weight: 600; }
 .badge.offline::after { border: 2px solid var(--offline); }
 .badge.external { color: var(--muted); }
 .badge.external .icon { width: 16px; height: 16px; stroke: currentColor; }
+.badge.external.deactivated .icon { stroke-dasharray: 3 2; opacity: .6; }
 @keyframes status-pulse { 50% { transform: scale(.6); opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .badge.starting::after { animation: none; } }
 .badge.updateable { display: inline-flex; padding: 0; background: none; color: var(--info); }
@@ -289,3 +290,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 16
 details > summary { cursor: pointer; }
 button.info:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .console th, .console tbody tr:hover { background: none; }
+.profile-form .profile-service { display: block; }
+.profile-warnings { margin: 4px 0; padding-left: 18px; }
+.profile-warnings:empty { display: none; }
+header form.profile-select { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+header form.profile-select label { display: flex; gap: 8px; align-items: center; }
+header form.profile-select + form.user { margin-left: 0; }
+.banner { padding: 8px 16px; background: var(--info-bg); color: var(--info); border-bottom: 1px solid var(--line); }
+.banner.done { background: var(--online-bg); color: var(--online); }
+.banner.partial { background: var(--starting-bg); color: var(--starting); }
+.banner form.inline { display: inline; }
+.banner button.link-button { padding: 0; border: none; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
+.switch-steps { margin: 4px 0 0; padding-left: 18px; list-style: none; }

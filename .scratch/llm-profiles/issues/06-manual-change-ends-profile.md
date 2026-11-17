@@ -1,6 +1,6 @@
 # 06 Manual changes end the active LLM profile
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 05
 
 Spec: [../spec.md](../spec.md), "Switching" (manual actions rejected during a run), "Ending the active LLM profile", "Design" (`ActiveLlmProfileGuard`)
@@ -11,7 +11,7 @@ Spec: [../spec.md](../spec.md), "Switching" (manual actions rejected during a ru
 
 ## Acceptance criteria
 
-- [ ] A manual start, stop, restart, activation or deactivation (service or routing strategy) while a profile is active leaves no active LLM profile and shows the notice.
-- [ ] A crash, the app's suspend/resume, a plugin panel action, and editing a member's settings do not end it.
-- [ ] During a switch, every manual action above is rejected by the application (not only by disabled buttons).
-- [ ] Application component tests for each trigger and non-trigger; a boot test for the notice.
+- [x] A manual start, stop, restart, activation or deactivation (service or routing strategy) while a profile is active leaves no active LLM profile and shows the notice.
+- [x] A crash, the app's suspend/resume, a plugin panel action, and editing a member's settings do not end it.
+- [x] During a switch, every manual action above is rejected by the application (not only by disabled buttons).
+- [x] Application component tests for each trigger and non-trigger; a boot test for the notice.
