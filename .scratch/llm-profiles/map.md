@@ -23,6 +23,8 @@ A ready-to-hand-off spec at `.scratch/llm-profiles/spec.md` for LLM profiles in 
 
 ## Decisions so far
 
+- [LLM profile UI](issues/01-profile-ui-prototype.md): header dropdown switcher + "LLM profiles" table page, progress/report banner under the header (prototype variant A)
+
 ## Not yet specified
 
 ## Out of scope
