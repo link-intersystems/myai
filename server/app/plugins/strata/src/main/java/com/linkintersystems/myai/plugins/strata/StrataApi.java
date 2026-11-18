@@ -41,6 +41,18 @@ final class StrataApi {
         return Optional.of(telemetryOf(body));
     }
 
+    Optional<ExpertCache> expertCache() {
+        HttpResult result = connection.get("/metrics");
+        if (!result.isSuccess()) {
+            return Optional.empty();
+        }
+        JsonNode engine = read(result.body()).path("engine");
+        if (!engine.path("expert_slots").isNumber()) {
+            return Optional.empty();
+        }
+        return Optional.of(new ExpertCache(engine.path("expert_slots").asLong(), engine.path("experts").asLong()));
+    }
+
     private Telemetry telemetryOf(JsonNode body) {
         List<TelemetryDevice> devices = new ArrayList<>();
         for (JsonNode device : body.path("devices")) {

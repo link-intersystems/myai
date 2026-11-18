@@ -71,6 +71,19 @@ class StrataPluginSemiIntegrationTest {
         }
     }
 
+    @Test
+    void showsTheExpertsInVramInTheServiceMessages() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            String service = add(myai);
+            save(myai, service, Map.of("service-devices", List.of(GPU0), "api-key", List.of("k3y")));
+            myai.post(service + "/start", Map.of());
+            http.respond("GET", "http://c1:8080/v1/telemetry", 200, "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen\",\"context\":65536}}");
+            http.respond("GET", "http://c1:8080/metrics", 200, "{\"engine\":{\"expert_slots\":3872,\"experts\":24576}}");
+
+            assertThat(myai.get("/").body()).contains("Service messages").contains("Experts in VRAM 3872 / 24576");
+        }
+    }
+
     private String add(RunningMyai myai) throws Exception {
         HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("strata"), "name", List.of("Strata")));
         String location = created.headers().firstValue("Location").orElseThrow();

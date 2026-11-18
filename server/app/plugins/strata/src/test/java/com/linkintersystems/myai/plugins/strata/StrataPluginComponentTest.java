@@ -196,6 +196,27 @@ class StrataPluginComponentTest {
         assertThat(((ServicePanel) strata).renderSummary(config(settings, GPU0), service, page)).map(Html::value).contains("summary");
         assertThat(page.variables().get("telemetry")).isInstanceOfSatisfying(Telemetry.class,
                 telemetry -> assertThat(telemetry.state()).isEqualTo("ready"));
+        assertThat(page.variables().get("expertCache")).isNull();
+    }
+
+    @Test
+    void summarizesTheExpertsInVram() {
+        service.respond("GET /metrics", "{\"engine\":{\"expert_slots\":3872,\"experts\":24576}}");
+
+        ((ServicePanel) strata).renderSummary(config(settings, GPU0), service, page);
+
+        assertThat(page.variables().get("expertCache")).isInstanceOfSatisfying(ExpertCache.class,
+                experts -> assertThat(experts.text()).isEqualTo("Experts in VRAM 3872 / 24576"));
+    }
+
+    @Test
+    void summarizesTheExpertsInVramWithoutAKnownTotal() {
+        service.respond("GET /metrics", "{\"engine\":{\"expert_slots\":3872}}");
+
+        ((ServicePanel) strata).renderSummary(config(settings, GPU0), service, page);
+
+        assertThat(page.variables().get("expertCache")).isInstanceOfSatisfying(ExpertCache.class,
+                experts -> assertThat(experts.text()).isEqualTo("Experts in VRAM 3872"));
     }
 
     @Test

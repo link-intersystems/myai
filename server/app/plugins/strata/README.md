@@ -11,3 +11,4 @@ Bundled plugin `strata` with the managed LLM service type `strata` on Strata's p
 - Data: a host path or a volume per service at `/data`; shm 2 GB, memlock unlimited, 2 minutes to stop.
 - Web interface `web` ("Web UI", not exported by default; chosen on the service page): Strata's `/` at `/services/<id>/web/`, with the top bar at `?embed=true`, with the API key added by the core.
 - Panel: `/v1/telemetry` (state, model, context, slots, speed, RAM, totals, per-GPU VRAM, load, temperature, power).
+- Service messages on the dashboard: the same state, model, context, slots, speed, RAM and totals, plus the experts in VRAM from `/metrics` (`engine.expert_slots` of `engine.experts`).

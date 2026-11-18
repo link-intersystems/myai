@@ -136,7 +136,9 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
 
     @Override
     public Optional<Html> renderSummary(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
-        return Optional.of(context.render("summary", telemetryVariables(config, connection)));
+        Map<String, Object> variables = telemetryVariables(config, connection);
+        variables.put("expertCache", new StrataApi(connection).expertCache().orElse(null));
+        return Optional.of(context.render("summary", variables));
     }
 
     private Map<String, Object> telemetryVariables(LlmServiceConfig config, ServiceConnection connection) {
