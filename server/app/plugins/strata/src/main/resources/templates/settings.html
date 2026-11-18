@@ -9,6 +9,26 @@
     <p><label>Context <input name="context" inputmode="numeric" pattern="\d+" th:value="${context}"></label>
         <span><button type="button" class="suggest" data-suggest="context" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button> tokens</span></p>
     <p><label>Parallel requests beside the first <input name="parallel" type="number" min="0" max="7" th:value="${parallel}"></label></p>
+    <p><label>KV format
+        <select name="kv">
+            <option th:each="f : ${kvFormats}" th:value="${f}" th:text="${f}" th:selected="${f == kv}"></option>
+        </select></label> <span class="muted">q4_0 needs half the memory of int8</span></p>
+    <div class="form-section collapsible">
+        <div class="section-title"><label><input type="checkbox" th:checked="${!errors.isEmpty()}"> Engine tuning</label></div>
+        <p class="muted">Empty: Strata's default.</p>
+        <p><label><span>Prompt cache<small class="field-source">STRATA_SET: prompt-cache</small></span> <input name="prompt-cache" inputmode="numeric" pattern="\d+" th:value="${promptCache}"></label>
+            <span class="muted">checkpoints kept in RAM, about 118 MB each; 0 turns it off</span></p>
+        <p><label><span>Prompt cache every<small class="field-source">STRATA_SET: prompt-cache-every</small></span> <input name="prompt-cache-every" inputmode="numeric" pattern="[1-9]\d*" th:value="${promptCacheEvery}"></label>
+            <span class="muted">prompt tokens between checkpoints; Strata's docs give 16K as the default</span></p>
+        <p><label><span>Prefill<small class="field-source">STRATA_SET: prefill</small></span> <input name="prefill" th:value="${prefill}" placeholder="auto"></label>
+            <span class="muted">prompt tokens per chunk: auto, auto:16384 or 4096</span></p>
+        <p><label><span>Prefill pipe<small class="field-source">STRATA_SET: prefill-pipe</small></span> <input name="prefill-pipe" inputmode="numeric" pattern="\d+" th:value="${prefillPipe}" placeholder="0"></label>
+            <span class="muted">layer split only: chunk cost ratio in tokens; 1 evens chunks out, a wrong value slows prompts</span></p>
+        <p><label><span>Expert cache<small class="field-source">STRATA_SET: expert-cache</small></span> <input name="expert-cache" th:value="${expertCache}" placeholder="auto"></label>
+            <span class="muted">experts kept in VRAM: auto or a number; 0 costs speed</span></p>
+        <p><label><span>Layer split<small class="field-source">STRATA_SET: layer-split</small></span> <input name="layer-split" th:value="${layerSplit}" placeholder="auto"></label>
+            <span class="muted">several GPUs: auto, or the first layer of each GPU after the first, e.g. 24</span></p>
+    </div>
     <fieldset class="rows">
         <legend>GPU roles</legend>
         <p class="muted" th:if="${gpuRoles.isEmpty()}">Assign at least one GPU above, save, then choose the roles.</p>

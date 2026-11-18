@@ -149,6 +149,23 @@ class OllamaPluginComponentTest {
     }
 
     @Test
+    void createsVariantsWithAnotherPromptBatchSize() {
+        ollama.respond("POST /api/create", "{\"status\":\"success\"}");
+
+        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "qwen3:8b-batch", "batch-size", "1024")).success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 1);
+
+        assertThat(ollama.requests()).containsExactly(
+                "POST /api/create {\"model\":\"qwen3:8b-batch\",\"from\":\"qwen3:8b\",\"stream\":true,\"parameters\":{\"num_batch\":1024}}");
+    }
+
+    @Test
+    void refusesAnInvalidPromptBatchSize() {
+        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "batch-size", "0")).success()).isFalse();
+        assertThat(ollama.requests()).isEmpty();
+    }
+
+    @Test
     void sendsAKeepAliveInSecondsAsANumber() {
         ollama.respond("POST /api/generate", "{\"done\":true}");
 

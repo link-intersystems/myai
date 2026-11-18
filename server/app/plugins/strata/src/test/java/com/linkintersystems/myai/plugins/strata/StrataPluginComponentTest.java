@@ -67,6 +67,52 @@ class StrataPluginComponentTest {
     }
 
     @Test
+    void leavesEngineTuningToStrataByDefault() {
+        assertThat(strata.containerSpec(config(settings, GPU0, GPU1)).environment()).containsEntry("KV", "int8")
+                .doesNotContainKey("STRATA_SET");
+    }
+
+    @Test
+    void usesAnotherPresetForOtherTuningSoClearedValuesDoNotLinger() {
+        String untuned = strata.containerSpec(config(settings, GPU0)).environment().get("PRESET");
+        String tuned = strata.containerSpec(config(settings.with("prefill", "4096"), GPU0)).environment().get("PRESET");
+
+        assertThat(untuned).matches("myai-[0-9a-f]{8}").isNotEqualTo(tuned);
+        assertThat(strata.containerSpec(config(settings.with("prefill", ""), GPU0)).environment().get("PRESET")).isEqualTo(untuned);
+    }
+
+    @Test
+    void passesSavedEngineTuningToStrata() {
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(Map.of("kv", "q4_0",
+                "prompt-cache", "6", "prompt-cache-every", "8192", "prefill", "auto:16384", "prefill-pipe", "1",
+                "expert-cache", "auto", "layer-split", "24")), page);
+
+        assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
+                strata.containerSpec(config(saved.settings(), GPU0, GPU1)).environment()).containsEntry("KV", "q4_0")
+                .containsEntry("STRATA_SET",
+                        "prompt-cache=6 prompt-cache-every=8192 prefill=auto:16384 prefill-pipe=1 expert-cache=auto layer-split=24"));
+    }
+
+    @Test
+    void dropsALayerSplitThatNoLongerFitsTheAssignedGpus() {
+        Settings split = settings.with("layer-split", "24");
+
+        assertThat(strata.containerSpec(config(split, GPU0)).environment()).doesNotContainKey("STRATA_SET");
+    }
+
+    @Test
+    void refusesInvalidEngineTuning() {
+        assertThat(errors(config(settings, GPU0), Map.of("prefill", "fast")))
+                .isEqualTo(List.of("Prefill must be empty, auto, auto:<tokens> or a number of tokens"));
+        assertThat(errors(config(settings, GPU0), Map.of("prompt-cache-every", "0")))
+                .isEqualTo(List.of("Prompt cache every must be empty or a positive number of tokens"));
+        assertThat(errors(config(settings, GPU0), Map.of("kv", "q2")))
+                .isEqualTo(List.of("Unknown KV format"));
+        assertThat(errors(config(settings, GPU0, GPU1), Map.of("layer-split", "24,36")))
+                .isEqualTo(List.of("Layer split needs one rising first layer for each GPU after the first"));
+    }
+
+    @Test
     void keepsItsDataInTheConfiguredHostPath() {
         ContainerSpec spec = strata.containerSpec(config(settings.with("data-path", "/ai/strata"), GPU0));
 

@@ -53,7 +53,7 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
         byte[] key = new byte[24];
         new SecureRandom().nextBytes(key);
         return new Settings(Map.of(StrataSettings.IMAGE, DEFAULT_IMAGE, StrataSettings.MODEL, "qwen/IQ3_S",
-                StrataSettings.CONTEXT, "65536", StrataSettings.PARALLEL, "0"),
+                StrataSettings.CONTEXT, "65536", StrataSettings.PARALLEL, "0", StrataSettings.KV, StrataSettings.DEFAULT_KV),
                 Map.of(StrataSettings.API_KEY, new Secret(HexFormat.of().formatHex(key))));
     }
 
@@ -88,9 +88,15 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
                 .environment("CONTEXT", settings.value(StrataSettings.CONTEXT))
                 .environment("PARALLEL", String.valueOf(settings.requestsAtOnce()))
                 .environment("GPU_ROLES", settings.gpuRoles(config.devices()))
+                .environment("KV", settings.kv())
+                .environment("PRESET", settings.preset(config.devices()))
                 .shmSizeBytes(SHM_SIZE)
                 .unlimitedMemlock()
                 .stopTimeout(Duration.ofMinutes(2));
+        String engineSettings = settings.engineSettings(config.devices());
+        if (!engineSettings.isEmpty()) {
+            spec.environment("STRATA_SET", engineSettings);
+        }
         settings.apiKey().ifPresent(key -> spec.environment("API_KEY", key.reveal()));
         settings.dataPath().ifPresentOrElse(
                 path -> spec.hostMount(new HostMount(path, "/data", false)),
@@ -159,6 +165,14 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
                 "roles", StrataSettings.ROLES,
                 "errors", errors));
         variables.put("contextLengths", StrataSettings.CONTEXT_LENGTHS);
+        variables.put("kv", settings.kv());
+        variables.put("kvFormats", StrataSettings.KV_FORMATS);
+        variables.put("promptCache", settings.value(StrataSettings.PROMPT_CACHE.key()));
+        variables.put("promptCacheEvery", settings.value(StrataSettings.PROMPT_CACHE_EVERY.key()));
+        variables.put("prefill", settings.value(StrataSettings.PREFILL.key()));
+        variables.put("prefillPipe", settings.value(StrataSettings.PREFILL_PIPE.key()));
+        variables.put("expertCache", settings.value(StrataSettings.EXPERT_CACHE.key()));
+        variables.put("layerSplit", settings.value(StrataSettings.LAYER_SPLIT.key()));
         return context.render("settings", variables);
     }
 

@@ -33,6 +33,7 @@
                         <p><label>Name <input name="name" required size="24" th:placeholder="|${m.name()}-128k|"></label></p>
                         <p><label>Context length <input name="context-length" inputmode="numeric" pattern="\d+" placeholder="same" style="width: 7em"></label>
                             <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button></p>
+                        <p><label>Prompt batch size <input name="batch-size" inputmode="numeric" pattern="\d+" placeholder="same" style="width: 7em"></label></p>
                         <p th:unless="${quantizations.isEmpty()}"><label>Quantization
                             <select name="quantize" title="Only from F16/F32 models">
                                 <option value="">same quantization</option>

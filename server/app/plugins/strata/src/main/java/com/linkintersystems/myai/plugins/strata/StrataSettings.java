@@ -5,8 +5,12 @@ import com.linkintersystems.myai.plugin.api.LlmDevice;
 import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.Settings;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -25,7 +29,25 @@ final class StrataSettings {
     static final String DATA_PATH = "data-path";
     static final String ROLE_PREFIX = "role-";
     static final List<String> ROLES = List.of("main", "helper");
+    static final String KV = "kv";
+    static final String DEFAULT_KV = "int8";
+    static final List<String> KV_FORMATS = List.of(DEFAULT_KV, "q4_0", "k8v4", "fp16");
+    static final EngineOption PROMPT_CACHE = new EngineOption("prompt-cache", Pattern.compile("\\d{1,2}"),
+            "Prompt cache must be empty or 0 to 99 checkpoints");
+    static final EngineOption PROMPT_CACHE_EVERY = new EngineOption("prompt-cache-every", Pattern.compile("[1-9]\\d{0,6}"),
+            "Prompt cache every must be empty or a positive number of tokens");
+    static final EngineOption PREFILL = new EngineOption("prefill", Pattern.compile("auto(:[1-9]\\d{0,5})?|[1-9]\\d{0,5}"),
+            "Prefill must be empty, auto, auto:<tokens> or a number of tokens");
+    static final EngineOption PREFILL_PIPE = new EngineOption("prefill-pipe", Pattern.compile("\\d{1,6}"),
+            "Prefill pipe must be empty or a number");
+    static final EngineOption EXPERT_CACHE = new EngineOption("expert-cache", Pattern.compile("auto|\\d{1,6}"),
+            "Expert cache must be empty, auto or a number");
+    static final EngineOption LAYER_SPLIT = new EngineOption("layer-split", LayerSplit.FORMAT,
+            "Layer split must be empty, auto or first layers separated by commas");
 
+    private static final int PRESET_HASH_BYTES = 4;
+    private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, PREFILL, PREFILL_PIPE,
+            EXPERT_CACHE, LAYER_SPLIT);
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
 
     private final Settings settings;
@@ -66,6 +88,35 @@ final class StrataSettings {
         return String.join(",", roles(assigned).stream().map(role -> role.card() + "=" + role.role()).toList());
     }
 
+    String kv() {
+        return settings.get(KV).filter(KV_FORMATS::contains).orElse(DEFAULT_KV);
+    }
+
+    String engineSettings(List<LlmDevice> assigned) {
+        int gpus = roles(assigned).size();
+        return String.join(" ", ENGINE_OPTIONS.stream()
+                .filter(option -> !engineValue(option, gpus).isEmpty())
+                .map(option -> option.assignment(engineValue(option, gpus)))
+                .toList());
+    }
+
+    String preset(List<LlmDevice> assigned) {
+        return "myai-" + HexFormat.of().formatHex(sha256(engineSettings(assigned)), 0, PRESET_HASH_BYTES);
+    }
+
+    private byte[] sha256(String text) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
+    }
+
+    private String engineValue(EngineOption option, int gpus) {
+        boolean unusableSplit = option.equals(LAYER_SPLIT) && !new LayerSplit(value(LAYER_SPLIT.key())).appliesTo(gpus);
+        return unusableSplit ? "" : value(option.key());
+    }
+
     Validated parse(FormData form, List<LlmDevice> assigned) {
         List<String> errors = new ArrayList<>();
         Settings parsed = settings
@@ -73,8 +124,12 @@ final class StrataSettings {
                 .with(MODEL, checked(form, MODEL, key -> new StrataCatalog().find(key).isPresent(), "Choose a model of the catalog", errors))
                 .with(CONTEXT, checked(form, CONTEXT, text -> isBetween(text, 4096, 1_048_576), "Context must be 4096 to 1048576 tokens", errors))
                 .with(PARALLEL, checked(form, PARALLEL, text -> isBetween(text, 0, 7), "Parallel requests beside the first must be 0 to 7", errors))
+                .with(KV, checked(form, KV, text -> text.isEmpty() || KV_FORMATS.contains(text), "Unknown KV format", errors))
                 .with(DATA_PATH, checked(form, DATA_PATH, text -> text.isEmpty() || (text.startsWith("/") && !text.contains("..")),
                         "Data path must be empty or an absolute host path", errors));
+        for (EngineOption option : ENGINE_OPTIONS) {
+            parsed = parsed.with(option.key(), checked(form, option.key(), option::accepts, option.error(), errors));
+        }
         for (GpuRole role : new StrataSettings(parsed).roles(assigned)) {
             if (form.first(role.field()).isPresent()) {
                 parsed = parsed.with(role.field(), checked(form, role.field(), ROLES::contains, "Unknown GPU role", errors));
@@ -85,6 +140,10 @@ final class StrataSettings {
             errors.add("Strata needs at least one assigned GPU");
         } else if (roles.stream().noneMatch(role -> role.role().equals("main"))) {
             errors.add("One GPU must have the role main");
+        }
+        String layerSplit = new StrataSettings(parsed).value(LAYER_SPLIT.key());
+        if (LAYER_SPLIT.accepts(layerSplit) && !new LayerSplit(layerSplit).fits(roles.size())) {
+            errors.add("Layer split needs one rising first layer for each GPU after the first");
         }
         String apiKey = form.first(API_KEY).orElse("").strip();
         return new Validated(apiKey.isEmpty() ? parsed : parsed.withSecret(API_KEY, new Secret(apiKey)), errors);

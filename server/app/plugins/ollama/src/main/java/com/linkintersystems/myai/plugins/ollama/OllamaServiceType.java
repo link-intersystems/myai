@@ -157,6 +157,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     private ActionResult variant(LlmServiceConfig config, OllamaApi api, String from, FormData form) {
         String name = form.first("name").orElse("").strip();
         Optional<String> contextLength = form.first("context-length").map(String::strip).filter(text -> !text.isEmpty());
+        Optional<String> batchSize = form.first("batch-size").map(String::strip).filter(text -> !text.isEmpty());
         Optional<String> quantization = form.first("quantize").map(String::strip).filter(text -> !text.isEmpty());
         if (!MODEL_NAME.matcher(name).matches()) {
             return new ActionResult(false, "A variant needs a model name");
@@ -164,15 +165,19 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         if (contextLength.isPresent() && !contextLength.get().matches("\\d{3,7}")) {
             return new ActionResult(false, "The context length must be a number");
         }
+        if (batchSize.isPresent() && !batchSize.get().matches("[1-9]\\d{0,4}")) {
+            return new ActionResult(false, "The prompt batch size must be 1 to 99999");
+        }
         if (quantization.isPresent() && (!new OllamaSettings(config.settings()).quantizedVariants()
                 || !OllamaSettings.QUANTIZATIONS.contains(quantization.get()))) {
             return new ActionResult(false, "Unknown quantization " + quantization.get());
         }
-        if (contextLength.isEmpty() && quantization.isEmpty()) {
-            return new ActionResult(false, "A variant needs another context length or quantization");
+        VariantChanges changes = new VariantChanges(contextLength.map(Integer::parseInt), batchSize.map(Integer::parseInt), quantization);
+        if (changes.isEmpty()) {
+            return new ActionResult(false, "A variant needs another context length, prompt batch size or quantization");
         }
-        return background(config, "create " + name, status -> api.createVariant(name, from,
-                contextLength.map(Integer::parseInt), quantization, status), "Creating " + name + " from " + from);
+        return background(config, "create " + name, status -> api.createVariant(name, from, changes, status),
+                "Creating " + name + " from " + from);
     }
 
     private ActionResult result(HttpResult result, String success) {

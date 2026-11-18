@@ -53,11 +53,14 @@ final class OllamaApi {
         return connection.post("/api/generate", body(json.createObjectNode().put("model", model).put("keep_alive", 0)));
     }
 
-    HttpResult createVariant(String model, String from, Optional<Integer> contextLength, Optional<String> quantization,
-            Consumer<JobProgress> status) {
+    HttpResult createVariant(String model, String from, VariantChanges changes, Consumer<JobProgress> status) {
         ObjectNode request = json.createObjectNode().put("model", model).put("from", from).put("stream", true);
-        quantization.ifPresent(type -> request.put("quantize", type));
-        contextLength.ifPresent(length -> request.putObject("parameters").put("num_ctx", length));
+        changes.quantization().ifPresent(type -> request.put("quantize", type));
+        if (changes.changesParameters()) {
+            ObjectNode parameters = request.putObject("parameters");
+            changes.contextLength().ifPresent(length -> parameters.put("num_ctx", length));
+            changes.batchSize().ifPresent(size -> parameters.put("num_batch", size));
+        }
         return streamed("/api/create", request, status);
     }
 
