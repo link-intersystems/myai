@@ -75,6 +75,26 @@ class DashboardSemiIntegrationTest {
     }
 
     @Test
+    void showsTheDeviceTelemetryOnlyForRunningServices() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of("Ollama GPU")));
+            String location = created.headers().firstValue("Location").orElseThrow();
+            String service = location.substring(location.indexOf("/services/"));
+            myai.post(service, Map.of("service-name", List.of("Ollama GPU"), "service-devices", List.of("0000:03:00.0"),
+                    "image", List.of("ollama/ollama:rocm"), "context-length", List.of("8192"), "parallel", List.of("1"),
+                    "max-loaded-models", List.of("1"), "keep-alive", List.of("5m"), "kv-cache-type", List.of("f16")));
+
+            assertThat(myai.get("/").body()).contains(">GPU 0: AMD Radeon AI PRO R9700</span>")
+                    .doesNotContain("mini-histogram").doesNotContain("30.0 / 32.0 GB");
+
+            myai.post(service + "/start", Map.of());
+
+            assertThat(myai.get("/").body()).contains(">GPU 0: AMD Radeon AI PRO R9700</span>")
+                    .contains("class=\"mini-histogram load\"").contains("30.0 / 32.0 GB");
+        }
+    }
+
+    @Test
     void loadsTheScriptThatSwitchesTheLlmProfileFromTheHeader() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, http)) {
             String page = myai.get("/").body();

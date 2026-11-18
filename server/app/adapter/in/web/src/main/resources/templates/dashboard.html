@@ -39,7 +39,7 @@
                 <div class="service-devices" th:unless="${c.devices().isEmpty()}">
                     <div class="service-device" th:each="d : ${c.devices()}">
                         <span class="name" th:title="|${d.label()}: ${d.name()} (${d.id()})|" th:text="|${d.label()}: ${d.name()}|">GPU 0: device</span>
-                        <div th:replace="~{telemetry-histograms :: small(${d})}"></div>
+                        <div th:replace="~{telemetry-histograms :: small(${d}, ${c.service().status().isRunning()})}"></div>
                     </div>
                 </div>
                 <details class="plugin-console" th:if="${c.summary().isPresent()}" th:data-console="${sid}" open>

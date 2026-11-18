@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
-<div th:fragment="small(d)" class="mini-histograms">
+<div th:fragment="small(d, running)" class="mini-histograms" th:if="${running}">
     <div class="mini-reading" th:title="|Load ${d.load()}, histogram of the last 5 minutes|">
         <svg th:replace="~{icons :: load}"></svg>
         <div class="mini-histogram load">
