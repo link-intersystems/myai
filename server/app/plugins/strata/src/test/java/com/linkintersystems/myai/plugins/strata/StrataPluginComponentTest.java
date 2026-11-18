@@ -85,12 +85,13 @@ class StrataPluginComponentTest {
     void passesSavedEngineTuningToStrata() {
         SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(Map.of("kv", "q4_0",
                 "prompt-cache", "6", "prompt-cache-every", "8192", "prefill", "auto:16384", "prefill-pipe", "1",
-                "expert-cache", "auto", "layer-split", "24")), page);
+                "expert-cache", "auto", "layer-split", "24", "spec", "4", "spec-min-p", "0.5")), page);
 
         assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
                 strata.containerSpec(config(saved.settings(), GPU0, GPU1)).environment()).containsEntry("KV", "q4_0")
                 .containsEntry("STRATA_SET",
-                        "prompt-cache=6 prompt-cache-every=8192 prefill=auto:16384 prefill-pipe=1 expert-cache=auto layer-split=24"));
+                        "prompt-cache=6 prompt-cache-every=8192 prefill=auto:16384 prefill-pipe=1 expert-cache=auto layer-split=24"
+                                + " spec=4 spec-min-p=0.5"));
     }
 
     @Test
@@ -106,6 +107,10 @@ class StrataPluginComponentTest {
                 .isEqualTo(List.of("Prefill must be empty, auto, auto:<tokens> or a number of tokens"));
         assertThat(errors(config(settings, GPU0), Map.of("prompt-cache-every", "0")))
                 .isEqualTo(List.of("Prompt cache every must be empty or a positive number of tokens"));
+        assertThat(errors(config(settings, GPU0), Map.of("spec", "0")))
+                .isEqualTo(List.of("Spec must be empty or 1 to 99 tokens"));
+        assertThat(errors(config(settings, GPU0), Map.of("spec-min-p", "1.5")))
+                .isEqualTo(List.of("Spec min p must be empty or a number from 0 to 1"));
         assertThat(errors(config(settings, GPU0), Map.of("kv", "q2")))
                 .isEqualTo(List.of("Unknown KV format"));
         assertThat(errors(config(settings, GPU0, GPU1), Map.of("layer-split", "24,36")))

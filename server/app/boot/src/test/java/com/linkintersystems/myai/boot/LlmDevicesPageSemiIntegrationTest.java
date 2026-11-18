@@ -75,6 +75,31 @@ class LlmDevicesPageSemiIntegrationTest {
     }
 
     @Test
+    void marksTheOnlineAssignedServicesAndListsThemFirst() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            String offline = service(myai, "aaa offline");
+            String online = service(myai, "zzz online");
+            myai.post(online + "/start", Map.of());
+
+            String page = myai.get("/devices").body();
+
+            assertThat(page).contains("<a href=\"" + online + "\">zzz online</a><span><span class=\"badge online\" title=\"Online: the service answers requests\"")
+                    .contains("<a href=\"" + offline + "\">aaa offline</a><span><span class=\"badge offline\" title=\"Offline: the service is stopped\"");
+            assertThat(page.indexOf("zzz online")).isLessThan(page.indexOf("aaa offline"));
+        }
+    }
+
+    private String service(RunningMyai myai, String name) throws Exception {
+        String service = myai.post("/services", Map.of("type", List.of("ollama-rocm"), "name", List.of(name)))
+                .headers().firstValue("Location").orElseThrow();
+        String path = service.substring(service.indexOf("/services/"));
+        myai.post(path, Map.of("service-name", List.of(name), "service-devices", List.of("0000:03:00.0"),
+                "image", List.of("ollama/ollama:rocm"), "context-length", List.of("8192"), "parallel", List.of("1"),
+                "max-loaded-models", List.of("1"), "keep-alive", List.of("5m"), "kv-cache-type", List.of("f16")));
+        return path;
+    }
+
+    @Test
     void offersHelpForAGpuWithoutAnIdentifiedName() throws Exception {
         Files.delete(root.resolve("sys/bus/pci/devices/0000:03:00.0/product_name"));
         try (RunningMyai myai = new RunningMyai(root, containers, http)) {

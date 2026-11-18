@@ -1,11 +1,11 @@
-package com.linkintersystems.myai.application.dashboard;
+package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
 import com.linkintersystems.myai.port.in.service.LlmServiceSummary;
 import java.util.Comparator;
 import java.util.List;
 
-final class OnlineFirstServiceOrder implements Comparator<LlmServiceSummary> {
+public final class OnlineFirstServiceOrder implements Comparator<LlmServiceSummary> {
 
     private static final List<LlmServiceState> STATES = List.of(LlmServiceState.RUNNING, LlmServiceState.STARTING,
             LlmServiceState.STOPPED, LlmServiceState.NOT_MANAGED, LlmServiceState.DEACTIVATED);

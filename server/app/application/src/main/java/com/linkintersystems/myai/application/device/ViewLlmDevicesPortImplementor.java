@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.device;
 
+import com.linkintersystems.myai.application.service.OnlineFirstServiceOrder;
 import com.linkintersystems.myai.domain.device.DeviceHistories;
 import com.linkintersystems.myai.domain.device.DeviceMetrics;
 import com.linkintersystems.myai.domain.device.LlmDevice;
@@ -44,6 +45,7 @@ public final class ViewLlmDevicesPortImplementor implements ViewLlmDevicesPort {
     }
 
     private List<LlmServiceSummary> servicesAssignedTo(LlmDevice device, List<LlmServiceSummary> allServices) {
-        return allServices.stream().filter(service -> service.devices().includes(device.id())).toList();
+        return allServices.stream().filter(service -> service.devices().includes(device.id()))
+                .sorted(new OnlineFirstServiceOrder()).toList();
     }
 }

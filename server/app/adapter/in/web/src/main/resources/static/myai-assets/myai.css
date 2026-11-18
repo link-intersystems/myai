@@ -95,6 +95,10 @@ legend { padding: 6px 10px; font-weight: 600; }
 [data-hidden-histograms~="temperature"] [data-histogram="temperature"],
 [data-hidden-histograms~="power"] [data-histogram="power"] { display: none; }
 .assigned-services { margin: 8px 0 0; font-size: 13px; }
+.assigned-services .badge { width: 14px; height: 14px; }
+.assigned-services .badge.online::after, .assigned-services .badge.starting::after, .assigned-services .badge.offline::after { width: 8px; height: 8px; }
+.assigned-services .badge.online::after { box-shadow: 0 0 0 2px var(--online-bg); }
+.assigned-services .badge.external .icon { width: 12px; height: 12px; }
 .cards.devices { align-items: start; }
 .card.device summary { cursor: pointer; list-style: none; }
 .card.device summary::-webkit-details-marker { display: none; }

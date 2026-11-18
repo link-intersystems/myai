@@ -1,4 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
-public record AssignedServiceView(String id, String name) {
+import com.linkintersystems.myai.port.in.service.LlmServiceStatus;
+
+public record AssignedServiceView(String id, String name, LlmServiceStatus status) {
 }

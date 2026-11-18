@@ -34,8 +34,10 @@ class ViewLlmDevicesComponentTest {
     private final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
     private final DeviceMetricsPortMock metrics = new DeviceMetricsPortMock();
     private final DeviceHistories histories = new DeviceHistories(Duration.ofMinutes(5));
-    private final LlmServiceSummary onGpu = summary("ollama", Set.of(gpu.id()));
-    private final LlmServiceSummary onBoth = summary("strata", Set.of(gpu.id(), LlmDeviceId.CPU));
+    private final LlmServiceSummary onGpu = summary("ollama", Set.of(gpu.id()), LlmServiceState.RUNNING);
+    private final LlmServiceSummary onBoth = summary("strata", Set.of(gpu.id(), LlmDeviceId.CPU), LlmServiceState.RUNNING);
+    private final LlmServiceSummary stoppedFirstByName = summary("aaa", Set.of(gpu.id()), LlmServiceState.STOPPED);
+    private final LlmServiceSummary starting = summary("zeta", Set.of(gpu.id()), LlmServiceState.STARTING);
     private final ViewLlmDevicesPortImplementor devices = new ViewLlmDevicesPortImplementor(new ListLlmDevicesPortImplementor(discovery),
             metrics, histories, () -> List.of(onGpu, onBoth));
 
@@ -69,8 +71,17 @@ class ViewLlmDevicesComponentTest {
         assertThat(cards.getLast().assignedServices()).containsExactly(onBoth);
     }
 
-    private LlmServiceSummary summary(String id, Set<LlmDeviceId> assigned) {
+    @Test
+    void listsTheOnlineServicesOfEachDeviceBeforeTheOfflineOnes() {
+        discovery.put(gpu);
+        ViewLlmDevicesPortImplementor mixed = new ViewLlmDevicesPortImplementor(new ListLlmDevicesPortImplementor(discovery),
+                metrics, histories, () -> List.of(stoppedFirstByName, starting, onGpu, onBoth));
+
+        assertThat(mixed.deviceCards().getFirst().assignedServices()).containsExactly(onGpu, onBoth, starting, stoppedFirstByName);
+    }
+
+    private LlmServiceSummary summary(String id, Set<LlmDeviceId> assigned, LlmServiceState state) {
         return new LlmServiceSummary(new LlmServiceId(id), new LlmServiceName(id), new LlmServiceTypeId("t"), Optional.of("Type"),
-                new DeviceAssignment(assigned), false, new LlmServiceStatus(LlmServiceState.RUNNING, false), List.of(), id);
+                new DeviceAssignment(assigned), false, new LlmServiceStatus(state, false), List.of(), id);
     }
 }

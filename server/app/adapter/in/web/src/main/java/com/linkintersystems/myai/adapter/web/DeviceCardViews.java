@@ -31,7 +31,8 @@ final class DeviceCardViews {
                 bars.compress(card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList()),
                 bars.compress(card.history().stream().map(this::temperatureHeight).toList()),
                 bars.compress(powerBars(card)),
-                card.assignedServices().stream().map(service -> new AssignedServiceView(service.id().value(), service.name().value())).toList());
+                card.assignedServices().stream()
+                        .map(service -> new AssignedServiceView(service.id().value(), service.name().value(), service.status())).toList());
     }
 
     private String kind(DeviceCard card) {

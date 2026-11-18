@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.dashboard;
 
+import com.linkintersystems.myai.application.service.OnlineFirstServiceOrder;
 import com.linkintersystems.myai.port.in.dashboard.DashboardView;
 import com.linkintersystems.myai.port.in.dashboard.ServiceCard;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;

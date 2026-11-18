@@ -63,7 +63,7 @@
                 </div>
                 <p class="assigned-services" th:if="${d.assignedServices().isEmpty()}"><span class="muted">No LLM service is assigned to this device.</span></p>
                 <p class="assigned-services" th:unless="${d.assignedServices().isEmpty()}">LLM services:
-                    <th:block th:each="service, state : ${d.assignedServices()}"><a th:href="@{/services/{id}(id=${service.id()})}" th:text="${service.name()}">service</a><th:block th:unless="${state.last}">, </th:block></th:block>
+                    <th:block th:each="service, state : ${d.assignedServices()}"><a th:href="@{/services/{id}(id=${service.id()})}" th:text="${service.name()}">service</a><span th:replace="~{service-state :: badge(${service.status()})}"></span><th:block th:unless="${state.last}">, </th:block></th:block>
                 </p>
             </details>
         </div>

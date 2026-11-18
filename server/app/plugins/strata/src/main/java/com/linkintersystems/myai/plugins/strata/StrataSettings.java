@@ -44,10 +44,14 @@ final class StrataSettings {
             "Expert cache must be empty, auto or a number");
     static final EngineOption LAYER_SPLIT = new EngineOption("layer-split", LayerSplit.FORMAT,
             "Layer split must be empty, auto or first layers separated by commas");
+    static final EngineOption SPEC = new EngineOption("spec", Pattern.compile("[1-9]\\d?"),
+            "Spec must be empty or 1 to 99 tokens");
+    static final EngineOption SPEC_MIN_P = new EngineOption("spec-min-p", Pattern.compile("0(\\.\\d{1,6})?|1(\\.0{1,6})?"),
+            "Spec min p must be empty or a number from 0 to 1");
 
     private static final int PRESET_HASH_BYTES = 4;
     private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, PREFILL, PREFILL_PIPE,
-            EXPERT_CACHE, LAYER_SPLIT);
+            EXPERT_CACHE, LAYER_SPLIT, SPEC, SPEC_MIN_P);
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
 
     private final Settings settings;
