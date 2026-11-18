@@ -19,6 +19,8 @@ http {
 
     server {
         listen 80;
+        listen [::]:80;
+
         server_name ${NGINX_SERVER_NAME};
 
         return 301 https://$host$request_uri;
@@ -26,6 +28,8 @@ http {
 
     server {
         listen 443 ssl;
+        listen [::]:443 ssl;
+
         server_name ${NGINX_SERVER_NAME};
 
         ssl_certificate     /etc/nginx/ssl/myai.crt;
