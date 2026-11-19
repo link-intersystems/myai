@@ -9,5 +9,6 @@
         </p>
         <p class="muted" th:text="|RAM ${#numbers.formatDecimal(telemetry.ramUsed() / 1073741824.0, 1, 1)} / ${#numbers.formatDecimal(telemetry.ramTotal() / 1073741824.0, 1, 1)} GB · ${telemetry.requests()} requests · ${telemetry.outputTokens()} output tokens|"></p>
         <p class="muted" th:if="${expertCache != null}" th:text="${expertCache.text()}"></p>
+        <p class="muted" th:each="request : ${telemetry.activeRequests()}" th:text="${request.text()}"></p>
     </th:block>
 </div>

@@ -200,6 +200,21 @@ class StrataPluginComponentTest {
     }
 
     @Test
+    void summarizesTheActiveRequestsWithTheirContextFill() {
+        service.respond("GET /v1/telemetry", "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen\",\"context\":65536},"
+                + "\"work\":{\"slots\":[{\"slot\":0,\"state\":\"decoding\",\"held_tokens\":16384},{\"slot\":1,\"state\":\"idle\",\"held_tokens\":0}],"
+                + "\"requests\":[{\"id\":\"3f2a9c1e77\",\"state\":\"decoding\",\"slot\":0,\"prompt_tokens\":16000},"
+                + "{\"id\":\"b71\",\"state\":\"queued\",\"slot\":null,\"prompt_tokens\":1200}]}}");
+
+        ((ServicePanel) strata).renderSummary(config(settings, GPU0), service, page);
+
+        assertThat(page.variables().get("telemetry")).isInstanceOfSatisfying(Telemetry.class,
+                telemetry -> assertThat(telemetry.activeRequests()).extracting(ActiveRequest::text).containsExactly(
+                        "Request 3f2a9c1e decoding · context 16384 / 65536 (25 %)",
+                        "Request b71 queued · prompt 1200 tokens"));
+    }
+
+    @Test
     void summarizesTheExpertsInVram() {
         service.respond("GET /metrics", "{\"engine\":{\"expert_slots\":3872,\"experts\":24576}}");
 

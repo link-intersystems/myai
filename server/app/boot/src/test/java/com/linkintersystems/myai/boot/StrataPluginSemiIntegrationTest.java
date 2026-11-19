@@ -84,6 +84,21 @@ class StrataPluginSemiIntegrationTest {
         }
     }
 
+    @Test
+    void showsTheActiveRequestsWithTheirContextFillInTheServiceMessages() throws Exception {
+        try (RunningMyai myai = new RunningMyai(root, containers, http)) {
+            String service = add(myai);
+            save(myai, service, Map.of("service-devices", List.of(GPU0), "api-key", List.of("k3y")));
+            myai.post(service + "/start", Map.of());
+            http.respond("GET", "http://c1:8080/v1/telemetry", 200, "{\"instance\":{\"state\":\"ready\"},\"model\":{\"id\":\"qwen\",\"context\":65536},"
+                    + "\"work\":{\"slots\":[{\"slot\":0,\"state\":\"decoding\",\"held_tokens\":16384}],"
+                    + "\"requests\":[{\"id\":\"3f2a9c1e\",\"state\":\"decoding\",\"slot\":0,\"prompt_tokens\":16000}]}}");
+            http.respond("GET", "http://c1:8080/metrics", 200, "{\"engine\":{}}");
+
+            assertThat(myai.get("/").body()).contains("Service messages").contains("Request 3f2a9c1e decoding · context 16384 / 65536 (25 %)");
+        }
+    }
+
     private String add(RunningMyai myai) throws Exception {
         HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("strata"), "name", List.of("Strata")));
         String location = created.headers().firstValue("Location").orElseThrow();
