@@ -168,8 +168,12 @@ The route used when no other route applies: the request cannot be classified, or
 _Avoid_: Fallback route
 
 **Router configuration**:
-The routing strategies with their settings and which one, if any, is active, taken together.
+The routing strategies with their settings, which one, if any, is active, and the router API mode, taken together.
 _Avoid_: Router settings
+
+**Router API mode**:
+The API, OpenAI or Anthropic, whose format the router answers in when the request itself does not say which API it uses, such as a request for the model list; OpenAI unless an admin chooses Anthropic.
+_Avoid_: Model list format, API flavor setting
 
 **Revision**:
 The number that identifies one saved state of the router configuration; it goes up by one with every save.
