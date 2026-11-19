@@ -1,16 +1,16 @@
 # 01 Router API mode setting
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [../spec.md](../spec.md), "The setting"
 
 ## What
 
-`RouterSettings` gets the Router API mode (OpenAI or Anthropic, default OpenAI) beside `activeStrategy` and `strategies`. `JsonRouterSettingsRepositoryPortImplementor` stores it; a stored file without it reads as OpenAI. `BackupDocument` / `RestoredRouting` export and import it. Admins set it on `/routing` (`routing.html` + controller) beside the routing strategies; other users see it read-only. No router behaviour changes yet.
+Each `RoutingStrategyConfig` gets a Router API mode (OpenAI or Anthropic, default OpenAI). `JsonRouterSettingsRepositoryPortImplementor` stores it per strategy; a stored strategy without it reads as OpenAI. `BackupDocument` exports and imports it with each strategy. It is set beside the name on `/routing/<id>` (`routing-strategy.html`, `RoutingStrategyChanges`/`RoutingStrategyEditor`); a form without the field keeps the mode. No router behaviour changes yet.
 
 ## Acceptance criteria
 
-- [ ] A new and an existing router configuration have mode OpenAI.
-- [ ] An admin can switch the mode on `/routing`; a non-admin cannot (sees it read-only, a forged POST is rejected).
-- [ ] The mode survives an app restart and the backup round trip.
-- [ ] Domain, file adapter and boot (`RunningMyai`) tests; the `adapter/out/file` and `adapter/in/web` READMEs and `server/app/README.md` stay accurate.
+- [x] A new and an existing routing strategy have mode OpenAI.
+- [x] Whoever may edit a strategy sets its mode on `/routing/<id>`; each strategy keeps its own mode; a form without the field keeps it.
+- [x] The mode survives an app restart and the backup round trip.
+- [x] Domain, application component, file adapter, JSON adapter and boot (`RunningMyai`) tests; `server/app/README.md` and `GLOSSARY.md` stay accurate.

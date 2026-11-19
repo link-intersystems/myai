@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
@@ -19,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -35,6 +37,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public final class RoutingPageController {
 
     static final String NAME_FIELD = "strategy-name";
+    static final String API_MODE_FIELD = "strategy-api-mode";
 
     private final ListRoutingStrategiesPort strategies;
     private final CreateRoutingStrategyPort creation;
@@ -134,13 +137,16 @@ public final class RoutingPageController {
         model.addAttribute("strategy", editor);
         model.addAttribute("error", error);
         model.addAttribute("nameField", NAME_FIELD);
+        model.addAttribute("apiModeField", API_MODE_FIELD);
         return "routing-strategy";
     }
 
     private RoutingStrategyChanges changes(MultiValueMap<String, String> form) {
         RoutingStrategyName name = new RoutingStrategyName(String.valueOf(form.getFirst(NAME_FIELD)));
+        Optional<RouterApiMode> apiMode = Optional.ofNullable(form.getFirst(API_MODE_FIELD)).map(RouterApiMode::valueOf);
         Map<String, List<String>> pluginFields = new LinkedHashMap<>(form);
         pluginFields.remove(NAME_FIELD);
-        return new RoutingStrategyChanges(name, pluginFields);
+        pluginFields.remove(API_MODE_FIELD);
+        return new RoutingStrategyChanges(name, apiMode, pluginFields);
     }
 }

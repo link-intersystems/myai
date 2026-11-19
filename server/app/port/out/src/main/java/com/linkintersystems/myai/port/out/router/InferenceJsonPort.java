@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.port.out.router;
 
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +13,7 @@ public interface InferenceJsonPort {
 
     byte[] withModel(byte[] body, String model);
 
-    byte[] modelList(List<String> models);
+    byte[] modelList(ApiFlavor api, List<String> models);
 
     byte[] error(RequestKind kind, int status, String message);
 }

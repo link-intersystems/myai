@@ -8,6 +8,7 @@ import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
 import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -115,15 +116,19 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
         }
     }
 
-    record Strategy(String id, String name, String type, Map<String, String> settings) {
+    record Strategy(String id, String name, String type, Map<String, String> settings, String apiMode) {
 
         Strategy(RoutingStrategyConfig strategy) {
-            this(strategy.id().value(), strategy.name().value(), strategy.type().value(), strategy.settings());
+            this(strategy.id().value(), strategy.name().value(), strategy.type().value(), strategy.settings(), strategy.apiMode().name());
         }
 
         RoutingStrategyConfig toDomain() {
             return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name), new RoutingStrategyTypeId(type),
-                    Objects.requireNonNullElse(settings, Map.of()));
+                    Objects.requireNonNullElse(settings, Map.of()), restoredApiMode());
+        }
+
+        private RouterApiMode restoredApiMode() {
+            return apiMode == null ? RouterApiMode.OPENAI : RouterApiMode.valueOf(apiMode);
         }
     }
 

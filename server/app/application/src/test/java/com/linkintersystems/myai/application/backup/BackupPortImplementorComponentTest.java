@@ -10,6 +10,7 @@ import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
 import com.linkintersystems.myai.domain.profile.LlmProfileName;
 import com.linkintersystems.myai.domain.profile.LlmProfiles;
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
@@ -67,7 +68,8 @@ class BackupPortImplementorComponentTest {
     private final AuthenticatedUser acting = new AuthenticatedUser("root", true);
 
     private final LlmService ollama = service("s1", "Ollama", Map.of("context", "4096"));
-    private final RoutingStrategyConfig passthrough = strategy("r1", "Passthrough", Map.of("service", "s1"));
+    private final RoutingStrategyConfig passthrough = strategy("r1", "Passthrough", Map.of("service", "s1"))
+            .answeringIn(RouterApiMode.ANTHROPIC);
 
     @Test
     void exportsServicesAndRoutingWithoutSecretsUnlessAsked() {

@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.router;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.port.in.router.RoutingStrategyChanges;
@@ -11,6 +12,7 @@ import com.linkintersystems.myai.port.in.router.RoutingStrategyNotFoundException
 import com.linkintersystems.myai.port.in.router.StrategyEditOutcome;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class EditRoutingStrategyPortImplementorComponentTest {
@@ -27,6 +29,7 @@ class EditRoutingStrategyPortImplementorComponentTest {
         assertThat(editing.editor(fake).name()).isEqualTo(new RoutingStrategyName("Fake"));
         assertThat(editing.editor(fake).typeDisplayName()).isEqualTo("Fake routing");
         assertThat(editing.editor(fake).active()).isFalse();
+        assertThat(editing.editor(fake).apiMode()).isEqualTo(RouterApiMode.OPENAI);
     }
 
     @Test
@@ -38,6 +41,17 @@ class EditRoutingStrategyPortImplementorComponentTest {
             assertThat(strategy.settings()).isEqualTo(Map.of("level", "7"));
         });
         assertThat(editing.editor(fake).settingsHtml()).startsWith("level=7");
+    }
+
+    @Test
+    void savesTheRouterApiModeOfEachStrategy() {
+        RoutingStrategyId other = fixture.fakeStrategy("Other");
+
+        editing.submit(fake, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.of(RouterApiMode.ANTHROPIC),
+                Map.of("level", List.of("1"))));
+
+        assertThat(editing.editor(fake).apiMode()).isEqualTo(RouterApiMode.ANTHROPIC);
+        assertThat(editing.editor(other).apiMode()).isEqualTo(RouterApiMode.OPENAI);
     }
 
     @Test
@@ -54,7 +68,7 @@ class EditRoutingStrategyPortImplementorComponentTest {
     void showsRejectionsAndPreviewsWithoutSaving() {
         assertThat(editing.submit(fake, changes("Fake", "high"))).isInstanceOfSatisfying(StrategyEditOutcome.Shown.class,
                 shown -> assertThat(shown.editor().settingsHtml()).isEqualTo("level must be a number"));
-        assertThat(editing.submit(fake, new RoutingStrategyChanges(new RoutingStrategyName("Fake"),
+        assertThat(editing.submit(fake, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.empty(),
                 Map.of("level", List.of("9"), "test", List.of("on")))))
                 .isInstanceOfSatisfying(StrategyEditOutcome.Shown.class,
                         shown -> assertThat(shown.editor().settingsHtml()).isEqualTo("tested 9"));
@@ -77,6 +91,6 @@ class EditRoutingStrategyPortImplementorComponentTest {
     }
 
     private RoutingStrategyChanges changes(String name, String level) {
-        return new RoutingStrategyChanges(new RoutingStrategyName(name), Map.of("level", List.of(level)));
+        return new RoutingStrategyChanges(new RoutingStrategyName(name), Optional.empty(), Map.of("level", List.of(level)));
     }
 }

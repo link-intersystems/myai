@@ -3,6 +3,8 @@ package com.linkintersystems.myai.application.router;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.service.ServiceEndpoint;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
+import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
@@ -64,7 +66,7 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
                     forward(request, kind, routeTo.service(), json.withModel(request.body(), routeTo.model()), response);
             case RoutingDecision.ForwardUnchanged unchanged ->
                     forward(request, kind, unchanged.service(), replacedModel(request.body(), unchanged), response);
-            case RoutingDecision.ListModels list -> write(response, 200, json.modelList(list.models()));
+            case RoutingDecision.ListModels list -> write(response, 200, json.modelList(answeringApi(), list.models()));
             case RoutingDecision.Reject reject -> error(response, kind, reject.status(), reject.reason());
         }
     }
@@ -72,6 +74,11 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private Optional<RoutingStrategy> activeStrategy() {
         return settings.load().active().flatMap(active -> strategies.find(active.type())
                 .map(type -> type.type().create(new Settings(active.settings(), Map.of()), directory)));
+    }
+
+    private ApiFlavor answeringApi() {
+        RouterApiMode mode = settings.load().active().map(RoutingStrategyConfig::apiMode).orElse(RouterApiMode.OPENAI);
+        return new ApiFlavors().of(mode);
     }
 
     private String unavailableReason() {

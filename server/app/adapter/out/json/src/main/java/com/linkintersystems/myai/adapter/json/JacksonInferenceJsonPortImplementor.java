@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPort;
 import java.io.IOException;
@@ -17,6 +18,7 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
     private static final int LATEST_USER_TEXT_LIMIT = 2000;
     private static final int RECENT_TEXT_LIMIT = 12000;
     private static final int RECENT_MESSAGES = 4;
+    private static final String UNKNOWN_CREATION = "1970-01-01T00:00:00Z";
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -39,11 +41,26 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
     }
 
     @Override
-    public byte[] modelList(List<String> models) {
+    public byte[] modelList(ApiFlavor api, List<String> models) {
+        return bytes(api == ApiFlavor.ANTHROPIC ? anthropicModelList(models) : openAiModelList(models));
+    }
+
+    private ObjectNode openAiModelList(List<String> models) {
         ObjectNode list = json.createObjectNode().put("object", "list");
         ArrayNode data = list.putArray("data");
         models.forEach(model -> data.addObject().put("id", model).put("object", "model").put("owned_by", "myai"));
-        return bytes(list);
+        return list;
+    }
+
+    private ObjectNode anthropicModelList(List<String> models) {
+        ObjectNode list = json.createObjectNode();
+        ArrayNode data = list.putArray("data");
+        models.forEach(model -> data.addObject().put("type", "model").put("id", model).put("display_name", model)
+                .put("created_at", UNKNOWN_CREATION));
+        list.put("has_more", false);
+        list.put("first_id", models.isEmpty() ? null : models.getFirst());
+        list.put("last_id", models.isEmpty() ? null : models.getLast());
+        return list;
     }
 
     @Override

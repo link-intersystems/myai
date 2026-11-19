@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.router;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
@@ -58,7 +59,7 @@ class RouteRequestPortImplementorComponentTest {
     void decidesWithTheSettingsOfTheActiveOfSeveralStrategiesOfOneType() throws IOException {
         RoutingStrategyId careful = fixture.fakeStrategy("Careful");
         RoutingStrategyId fast = fixture.fakeStrategy("Fast");
-        fixture.editing().submit(fast, new RoutingStrategyChanges(new RoutingStrategyName("Fast"), Map.of("level", List.of("9"))));
+        fixture.editing().submit(fast, new RoutingStrategyChanges(new RoutingStrategyName("Fast"), Optional.empty(), Map.of("level", List.of("9"))));
         fixture.activation().activate(fast);
 
         route("POST", "/v1/messages", MESSAGE);
@@ -200,10 +201,22 @@ class RouteRequestPortImplementorComponentTest {
                 ? new RoutingDecision.ListModels(List.of("fast", "coding"))
                 : new RoutingDecision.Reject(400, "unknown model"));
 
-        assertThat(route("GET", "/v1/models", "").body()).isEqualTo("models fast,coding");
+        assertThat(route("GET", "/v1/models", "").body()).isEqualTo("OPENAI models fast,coding");
         CapturedResponse rejected = route("POST", "/v1/messages", MESSAGE);
         assertThat(rejected.status()).isEqualTo(400);
         assertThat(rejected.body()).contains("unknown model");
+    }
+
+    @Test
+    void answersModelListsInTheRouterApiModeOfTheActiveStrategy() throws IOException {
+        RoutingStrategyId strategy = fixture.fakeStrategy("Fake");
+        fixture.activation().activate(strategy);
+        fixture.strategy.decide(request -> new RoutingDecision.ListModels(List.of("fast")));
+
+        fixture.editing().submit(strategy, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.of(RouterApiMode.ANTHROPIC),
+                Map.of("level", List.of("1"))));
+
+        assertThat(route("GET", "/v1/models", "").body()).isEqualTo("ANTHROPIC models fast");
     }
 
     @Test

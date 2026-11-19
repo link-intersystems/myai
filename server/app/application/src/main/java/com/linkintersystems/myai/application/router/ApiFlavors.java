@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.router;
 
+import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import java.util.Optional;
@@ -12,6 +13,13 @@ final class ApiFlavors {
             case MESSAGES -> Optional.of(ApiFlavor.ANTHROPIC);
             case CHAT_COMPLETIONS -> Optional.of(ApiFlavor.OPENAI);
             case MODELS, OTHER -> Optional.empty();
+        };
+    }
+
+    ApiFlavor of(RouterApiMode mode) {
+        return switch (mode) {
+            case ANTHROPIC -> ApiFlavor.ANTHROPIC;
+            case OPENAI -> ApiFlavor.OPENAI;
         };
     }
 

@@ -2,6 +2,7 @@ package com.linkintersystems.myai.adapter.json;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -49,8 +50,19 @@ class JacksonInferenceJsonPortImplementorTest {
     }
 
     @Test
+    void writesAnthropicModelListsAsOnePage() {
+        assertThat(text(json.modelList(ApiFlavor.ANTHROPIC, List.of("fast", "coding")))).isEqualTo("{\"data\":["
+                + "{\"type\":\"model\",\"id\":\"fast\",\"display_name\":\"fast\",\"created_at\":\"1970-01-01T00:00:00Z\"},"
+                + "{\"type\":\"model\",\"id\":\"coding\",\"display_name\":\"coding\",\"created_at\":\"1970-01-01T00:00:00Z\"}],"
+                + "\"has_more\":false,\"first_id\":\"fast\",\"last_id\":\"coding\"}");
+        assertThat(text(json.modelList(ApiFlavor.ANTHROPIC, List.of())))
+                .isEqualTo("{\"data\":[],\"has_more\":false,\"first_id\":null,\"last_id\":null}");
+    }
+
+    @Test
     void writesModelListsAndErrorsInTheClientsApi() {
-        assertThat(text(json.modelList(List.of("fast")))).isEqualTo("{\"object\":\"list\",\"data\":[{\"id\":\"fast\",\"object\":\"model\",\"owned_by\":\"myai\"}]}");
+        assertThat(text(json.modelList(ApiFlavor.OPENAI, List.of("fast"))))
+                .isEqualTo("{\"object\":\"list\",\"data\":[{\"id\":\"fast\",\"object\":\"model\",\"owned_by\":\"myai\"}]}");
         assertThat(text(json.error(RequestKind.MESSAGES, 503, "down")))
                 .isEqualTo("{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"down\"}}");
         assertThat(text(json.error(RequestKind.CHAT_COMPLETIONS, 400, "bad")))

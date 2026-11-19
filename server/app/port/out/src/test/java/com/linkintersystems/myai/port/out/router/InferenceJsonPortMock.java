@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.port.out.router;
 
+import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -34,8 +35,8 @@ public class InferenceJsonPortMock implements InferenceJsonPort {
     }
 
     @Override
-    public byte[] modelList(List<String> models) {
-        return ("models " + String.join(",", models)).getBytes(StandardCharsets.UTF_8);
+    public byte[] modelList(ApiFlavor api, List<String> models) {
+        return (api + " models " + String.join(",", models)).getBytes(StandardCharsets.UTF_8);
     }
 
     @Override

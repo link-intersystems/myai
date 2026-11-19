@@ -40,6 +40,14 @@ class RouterSettingsTest {
     }
 
     @Test
+    void aStrategyAnswersInOpenAiUntilAnotherApiModeIsChosenAndKeepsItWhenConfigured() {
+        RoutingStrategyConfig anthropic = first.answeringIn(RouterApiMode.ANTHROPIC);
+
+        assertThat(first.apiMode()).isEqualTo(RouterApiMode.OPENAI);
+        assertThat(anthropic.configured(new RoutingStrategyName("Changed"), Map.of()).apiMode()).isEqualTo(RouterApiMode.ANTHROPIC);
+    }
+
+    @Test
     void rejectsAnActiveStrategyThatDoesNotExistAndDuplicateIds() {
         assertThatIllegalArgumentException().isThrownBy(() -> RouterSettings.NONE.activated(first.id()));
         assertThatIllegalArgumentException().isThrownBy(() -> new RouterSettings(Optional.empty(), List.of(first, first)));

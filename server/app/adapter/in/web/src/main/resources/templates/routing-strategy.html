@@ -10,7 +10,13 @@
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <p class="saved" th:if="${param.saved}">Saved.</p>
     <form method="post" th:action="@{/routing/{id}(id=${strategy.id().value()})}">
-        <p><label>Name <input th:name="${nameField}" th:value="${strategy.name().value()}" required maxlength="64"></label></p>
+        <p><label>Name <input th:name="${nameField}" th:value="${strategy.name().value()}" required maxlength="64"></label>
+            <label>Router API mode
+                <select th:name="${apiModeField}" title="The format of the model list and of the router's errors on requests that are neither messages nor chat completions">
+                    <option value="OPENAI" th:selected="${strategy.apiMode().name() == 'OPENAI'}">OpenAI</option>
+                    <option value="ANTHROPIC" th:selected="${strategy.apiMode().name() == 'ANTHROPIC'}">Anthropic</option>
+                </select>
+            </label></p>
         <div th:utext="${strategy.settingsHtml()}"></div>
         <button type="submit">Save</button>
     </form>
