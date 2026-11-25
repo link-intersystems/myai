@@ -13,26 +13,35 @@
             <input type="hidden" name="enabled" th:value="${!enabled}">
             <button type="submit" th:text="${enabled} ? 'Switch off' : 'Switch on'">Switch on</button>
         </form>
-        <form method="get" th:action="@{/audit}" class="inline">
-            <label>Delete audit sessions last active more than <input name="days" type="number" min="0" th:value="${days}"> days ago</label>
-            <button type="submit">Count</button>
-        </form>
-        <form method="post" th:action="@{/audit/deletion}"
-              th:data-confirm="|Delete ${deletion.sessions()} audit sessions last active before ${deletion.cutoff()}? This cannot be undone.|">
-            <input type="hidden" name="days" th:value="${days}">
-            <span class="muted" th:text="|${deletion.sessions()} audit sessions last active before ${deletion.cutoff()}|">count</span>
-            <button type="submit" th:disabled="${deletion.sessions() == 0}">Delete</button>
-        </form>
     </section>
     <section id="audit-sessions">
         <h3>Audit sessions</h3>
         <p class="muted" th:unless="${currentUser.admin()}">Your own conversations through the router.</p>
-        <form method="get" th:action="@{/audit}" class="inline">
+        <form method="get" th:action="@{/audit}" class="audit-filters">
             <label th:if="${currentUser.admin()}">User <input name="user" th:value="${user}"></label>
             <label>Agent <input name="agent" th:value="${agent}" placeholder="claude-code"></label>
             <label>Active since <input name="since" type="date" th:value="${since}"></label>
+            <label>Last active more than <input name="days" type="number" min="0" th:value="${days}"> days ago</label>
             <button type="submit">Filter</button>
         </form>
+        <div class="table-actions" th:if="${currentUser.admin() and !sessions.isEmpty()}">
+            <span class="muted" th:text="|${sessions.size()} audit sessions${filtered}|">3 audit sessions</span>
+            <form method="get" th:action="@{/audit/export}" class="inline">
+                <input type="hidden" name="user" th:value="${user}">
+                <input type="hidden" name="agent" th:value="${agent}">
+                <input type="hidden" name="since" th:value="${since}">
+                <input type="hidden" name="days" th:value="${days}">
+                <button type="submit">Export</button>
+            </form>
+            <form method="post" th:action="@{/audit/deletion}" class="inline"
+                  th:data-confirm="|Delete these ${sessions.size()} audit sessions${filtered}? This cannot be undone.|">
+                <input type="hidden" name="user" th:value="${user}">
+                <input type="hidden" name="agent" th:value="${agent}">
+                <input type="hidden" name="since" th:value="${since}">
+                <input type="hidden" name="days" th:value="${days}">
+                <button type="submit">Delete</button>
+            </form>
+        </div>
         <p class="muted" th:if="${sessions.isEmpty()}">No audit sessions.</p>
         <table th:unless="${sessions.isEmpty()}">
             <thead><tr><th>Agent</th><th>User</th><th>Started</th><th>Last activity</th><th>Requests</th><th>Models</th></tr></thead>

@@ -10,10 +10,11 @@ import com.linkintersystems.myai.port.in.audit.PartView;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.router.RouterCaller;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +27,7 @@ class AuditLogPagesComponentTest {
 
     private final AuditFixture fixture = new AuditFixture();
     private final ListAuditSessionsPortImplementor list = new ListAuditSessionsPortImplementor(fixture.repository,
-            fixture.agents, ZoneOffset.UTC);
+            fixture.agents, fixture.clock());
     private final ViewAuditSessionPortImplementor view = new ViewAuditSessionPortImplementor(fixture.repository,
             fixture.agents);
     private final AdministerAuditLogPortImplementor admin = new AdministerAuditLogPortImplementor(fixture.settings,
@@ -51,12 +52,10 @@ class AuditLogPagesComponentTest {
 
     @Test
     void filtersByUserAgentAndDay() {
-        assertThat(list.sessions(ADMIN, new AuditSessionFilter(Optional.of("alice"), Optional.empty(), Optional.empty())))
+        assertThat(list.sessions(ADMIN, filter(Optional.of("alice"), Optional.empty(), Optional.empty(), Optional.empty())))
                 .hasSize(1);
-        assertThat(list.sessions(ADMIN, new AuditSessionFilter(Optional.empty(), Optional.of("fallback-agent"),
-                Optional.empty()))).extracting(AuditSessionSummary::caller).containsExactly("anonymous");
-        assertThat(list.sessions(ADMIN, new AuditSessionFilter(Optional.empty(), Optional.empty(),
-                Optional.of(LocalDate.parse("2026-12-01"))))).extracting(AuditSessionSummary::caller).containsExactly("anonymous");
+        assertThat(list.sessions(ADMIN, filter(Optional.empty(), Optional.of("fallback-agent"), Optional.empty(), Optional.empty()))).extracting(AuditSessionSummary::caller).containsExactly("anonymous");
+        assertThat(list.sessions(ADMIN, filter(Optional.empty(), Optional.empty(), Optional.of(LocalDate.parse("2026-12-01")), Optional.empty()))).extracting(AuditSessionSummary::caller).containsExactly("anonymous");
     }
 
     @Test
@@ -90,15 +89,38 @@ class AuditLogPagesComponentTest {
     }
 
     @Test
-    void deletesSessionsLastActiveBeforeTheCutoffAndRecordsIt() {
-        assertThat(admin.deletionOlderThan(5).sessions()).isEqualTo(1);
+    void filtersBySessionsLastActiveMoreThanSomeDaysAgo() {
+        assertThat(list.sessions(ADMIN, filter(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(5))))
+                .extracting(AuditSessionSummary::caller).containsExactly("alice");
+        assertThat(list.sessions(ADMIN, filter(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(11))))
+                .isEmpty();
+    }
 
-        assertThat(admin.deleteOlderThan(5, ADMIN).sessions()).isEqualTo(1);
+    @Test
+    void deletesExactlyTheFilteredSessionsAndRecordsIt() {
+        assertThat(admin.delete(filter(Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(5)), ADMIN))
+                .isEqualTo(1);
 
         assertThat(list.sessions(ADMIN, AuditSessionFilter.NONE)).extracting(AuditSessionSummary::caller)
                 .containsExactly("anonymous");
-        assertThat(admin.adminEntries()).extracting(entry -> entry.action()).singleElement()
-                .satisfies(action -> assertThat(action).startsWith("deleted 1 audit sessions last active before"));
-        assertThat(admin.deletionOlderThan(0).sessions()).isZero();
+        assertThat(admin.adminEntries()).extracting(entry -> entry.action())
+                .containsExactly("deleted 1 audit sessions last active more than 5 days ago");
+    }
+
+    @Test
+    void exportsTheFilteredSessionsAndRecordsIt() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+        admin.export(filter(Optional.of("alice"), Optional.empty(), Optional.empty(), Optional.empty()), ADMIN, out);
+
+        assertThat(out.toString(StandardCharsets.UTF_8)).startsWith("line-agent-").doesNotContain("fallback-agent");
+        assertThat(admin.adminEntries()).extracting(entry -> entry.action())
+                .containsExactly("exported 1 audit sessions of user alice");
+        assertThatThrownBy(() -> admin.export(AuditSessionFilter.NONE, ALICE, out)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private AuditSessionFilter filter(Optional<String> user, Optional<String> agent, Optional<LocalDate> since,
+            Optional<Integer> inactiveDays) {
+        return new AuditSessionFilter(user, agent, since, inactiveDays);
     }
 }

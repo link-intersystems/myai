@@ -61,8 +61,8 @@ Agents resend the whole conversation with every request, so only the latest requ
 ### Administration
 
 - Off by default; an admin switches it on and off on `/audit`.
-- An admin deletes all audit sessions whose last activity is older than N days, after a confirmation naming the cutoff date and the number of audit sessions removed. Single entries cannot be deleted. There is no automatic retention.
-- Switching the audit log on or off and each deletion are recorded as admin entries (who, when; for a deletion the cutoff and the count), shown on `/audit`.
+- The audit sessions table filters by user, agent, active since and last active more than N days ago. Above it an admin exports (ZIP of the stored files) or deletes exactly the filtered audit sessions, deleting after a confirmation naming the filter and the count. Single requests cannot be deleted. There is no automatic retention.
+- Switching the audit log on or off and each export and deletion are recorded as admin entries (who, when; for an export or deletion the filter and the count), shown on `/audit`.
 - Backups leave the audit log out unless an admin turns on "include audit log" on the backup settings page.
 - Viewing is not recorded.
 

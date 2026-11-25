@@ -2,15 +2,16 @@ package com.linkintersystems.myai.application.audit;
 
 import com.linkintersystems.myai.domain.audit.AuditAdminEntry;
 import com.linkintersystems.myai.domain.audit.AuditSession;
+import com.linkintersystems.myai.domain.audit.AuditSessionId;
 import com.linkintersystems.myai.port.in.audit.AdministerAuditLogPort;
-import com.linkintersystems.myai.port.in.audit.AuditDeletion;
+import com.linkintersystems.myai.port.in.audit.AuditSessionFilter;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import com.linkintersystems.myai.port.out.audit.AuditAdminLogPort;
 import com.linkintersystems.myai.port.out.audit.AuditRepositoryPort;
 import com.linkintersystems.myai.port.out.audit.AuditSettingsPort;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -42,26 +43,25 @@ public final class AdministerAuditLogPortImplementor implements AdministerAuditL
             return;
         }
         settings.save(enabled);
-        adminLog.append(new AuditAdminEntry(clock.instant(), admin.name(),
-                enabled ? "switched the audit log on" : "switched the audit log off"));
+        record(admin, enabled ? "switched the audit log on" : "switched the audit log off");
     }
 
     @Override
-    public AuditDeletion deletionOlderThan(int days) {
-        Instant cutoff = cutoff(days);
-        int sessions = (int) repository.sessions().stream().map(AuditSession::lastActivity)
-                .filter(lastActivity -> lastActivity.isBefore(cutoff)).count();
-        return new AuditDeletion(cutoff, sessions);
-    }
-
-    @Override
-    public synchronized AuditDeletion deleteOlderThan(int days, AuthenticatedUser admin) {
+    public synchronized int delete(AuditSessionFilter filter, AuthenticatedUser admin) {
         requireAdmin(admin);
-        Instant cutoff = cutoff(days);
-        int deleted = repository.deleteLastActiveBefore(cutoff);
-        adminLog.append(new AuditAdminEntry(clock.instant(), admin.name(),
-                "deleted " + deleted + " audit sessions last active before " + cutoff));
-        return new AuditDeletion(cutoff, deleted);
+        List<AuditSessionId> selected = selected(filter, admin);
+        repository.delete(selected);
+        record(admin, "deleted " + selected.size() + " audit sessions" + filter.description());
+        return selected.size();
+    }
+
+    @Override
+    public void export(AuditSessionFilter filter, AuthenticatedUser admin, OutputStream out) throws IOException {
+        requireAdmin(admin);
+        Objects.requireNonNull(out, "out");
+        List<AuditSessionId> selected = selected(filter, admin);
+        repository.export(selected, out);
+        record(admin, "exported " + selected.size() + " audit sessions" + filter.description());
     }
 
     @Override
@@ -69,11 +69,12 @@ public final class AdministerAuditLogPortImplementor implements AdministerAuditL
         return adminLog.entries().stream().sorted(Comparator.comparing(AuditAdminEntry::at).reversed()).toList();
     }
 
-    private Instant cutoff(int days) {
-        if (days < 0) {
-            throw new IllegalArgumentException("The number of days must not be negative: " + days);
-        }
-        return clock.instant().minus(Duration.ofDays(days));
+    private List<AuditSessionId> selected(AuditSessionFilter filter, AuthenticatedUser admin) {
+        return new AuditSessionSelection(repository, clock).select(admin, filter).stream().map(AuditSession::id).toList();
+    }
+
+    private void record(AuthenticatedUser admin, String action) {
+        adminLog.append(new AuditAdminEntry(clock.instant(), admin.name(), action));
     }
 
     private void requireAdmin(AuthenticatedUser admin) {

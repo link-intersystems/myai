@@ -81,6 +81,28 @@ class AuditSemiIntegrationTest {
         }
     }
 
+    @Test
+    void exportsAndDeletesTheFilteredAuditSessions() throws Exception {
+        try (RunningMyai myai = routing()) {
+            myai.post("/audit/enabled", Map.of("enabled", List.of("true")));
+            claudeCode(myai);
+            AuditSessionSummary session = awaitSession(myai);
+            assertThat(myai.get("/audit?days=1").body()).contains("No audit sessions.");
+            assertThat(myai.get("/audit?agent=claude-code").body()).contains("1 audit sessions of agent claude-code")
+                    .contains("Export").contains("Delete");
+
+            HttpResponse<String> export = myai.get("/audit/export?agent=claude-code");
+
+            assertThat(export.statusCode()).isEqualTo(200);
+            assertThat(export.headers().firstValue("Content-Type")).hasValue("application/zip");
+            assertThat(export.body()).contains(session.id() + "/session.json");
+            assertThat(myai.post("/audit/deletion", Map.of("agent", List.of("claude-code"))).statusCode()).isEqualTo(302);
+            assertThat(myai.get("/audit").body()).contains("No audit sessions.")
+                    .contains("exported 1 audit sessions of agent claude-code")
+                    .contains("deleted 1 audit sessions of agent claude-code");
+        }
+    }
+
     private RunningMyai routing() throws Exception {
         RunningMyai myai = new RunningMyai(root, new ContainerRuntimePortMock(), new ServiceHttpPortMock(), forwarding);
         HttpResponse<String> created = myai.post("/services", Map.of("type", List.of("greeting"), "name", List.of("Hello")));

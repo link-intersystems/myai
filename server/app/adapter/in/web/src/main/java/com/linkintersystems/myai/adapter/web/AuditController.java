@@ -1,14 +1,13 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.audit.AdministerAuditLogPort;
-import com.linkintersystems.myai.port.in.audit.AuditDeletion;
-import com.linkintersystems.myai.port.in.audit.AuditSessionFilter;
 import com.linkintersystems.myai.port.in.audit.ListAuditSessionsPort;
 import com.linkintersystems.myai.port.in.audit.ViewAuditSessionPort;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -20,13 +19,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 public final class AuditController {
 
     static final String PATH = "/audit";
-    private static final String REDIRECT = "redirect:" + PATH;
-    private static final int DEFAULT_DELETION_DAYS = 180;
+    static final String EXPORT_PATH = PATH + "/export";
 
     private final ListAuditSessionsPort sessions;
     private final ViewAuditSessionPort session;
@@ -40,19 +39,15 @@ public final class AuditController {
 
     @GetMapping(PATH)
     public String page(@RequestParam Optional<String> user, @RequestParam Optional<String> agent,
-            @RequestParam Optional<String> since, @RequestParam Optional<Integer> days, HttpServletRequest request,
+            @RequestParam Optional<String> since, @RequestParam Optional<String> days, HttpServletRequest request,
             Model model) {
         AuthenticatedUser viewer = new SessionUser(request).current();
-        AuditSessionFilter filter = new AuditSessionFilter(nonBlank(user), nonBlank(agent), nonBlank(since).flatMap(this::day));
-        model.addAttribute("sessions", sessions.sessions(viewer, filter));
-        model.addAttribute("user", user.orElse(""));
-        model.addAttribute("agent", agent.orElse(""));
-        model.addAttribute("since", since.orElse(""));
+        AuditFilterParameters parameters = new AuditFilterParameters(user, agent, since, days);
+        model.addAttribute("sessions", sessions.sessions(viewer, parameters.filter()));
+        model.addAllAttributes(parameters.values());
+        model.addAttribute("filtered", parameters.filter().description());
         model.addAttribute("enabled", administration.enabled());
         if (viewer.admin()) {
-            int deletionDays = days.filter(value -> value >= 0).orElse(DEFAULT_DELETION_DAYS);
-            model.addAttribute("days", deletionDays);
-            model.addAttribute("deletion", administration.deletionOlderThan(deletionDays));
             model.addAttribute("adminEntries", administration.adminEntries());
         }
         return "audit";
@@ -69,30 +64,36 @@ public final class AuditController {
     public String enable(@RequestParam boolean enabled, HttpServletRequest request, RedirectAttributes redirect) {
         administration.enable(enabled, new SessionUser(request).current());
         redirect.addFlashAttribute("notice", enabled ? "The audit log is on." : "The audit log is off.");
-        return REDIRECT;
+        return "redirect:" + PATH;
     }
 
     @PostMapping(PATH + "/deletion")
-    public String delete(@RequestParam int days, HttpServletRequest request, RedirectAttributes redirect) {
-        if (days < 0) {
-            redirect.addFlashAttribute("error", "The number of days must not be negative.");
-            return REDIRECT;
-        }
-        AuditDeletion deletion = administration.deleteOlderThan(days, new SessionUser(request).current());
-        redirect.addFlashAttribute("notice", "Deleted " + deletion.sessions() + " audit sessions last active before "
-                + deletion.cutoff() + ".");
-        return REDIRECT;
+    public String delete(@RequestParam Optional<String> user, @RequestParam Optional<String> agent,
+            @RequestParam Optional<String> since, @RequestParam Optional<String> days, HttpServletRequest request,
+            RedirectAttributes redirect) {
+        AuditFilterParameters parameters = new AuditFilterParameters(user, agent, since, days);
+        int deleted = administration.delete(parameters.filter(), new SessionUser(request).current());
+        redirect.addFlashAttribute("notice", "Deleted " + deleted + " audit sessions.");
+        return "redirect:" + withFilter(PATH, parameters);
     }
 
-    private Optional<String> nonBlank(Optional<String> value) {
-        return value.map(String::strip).filter(text -> !text.isEmpty());
+    @GetMapping(EXPORT_PATH)
+    public void export(@RequestParam Optional<String> user, @RequestParam Optional<String> agent,
+            @RequestParam Optional<String> since, @RequestParam Optional<String> days, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        AuditFilterParameters parameters = new AuditFilterParameters(user, agent, since, days);
+        response.setContentType("application/zip");
+        response.setHeader("Content-Disposition", "attachment; filename=\"audit-log-" + LocalDate.now() + ".zip\"");
+        administration.export(parameters.filter(), new SessionUser(request).current(), response.getOutputStream());
     }
 
-    private Optional<LocalDate> day(String value) {
-        try {
-            return Optional.of(LocalDate.parse(value));
-        } catch (DateTimeParseException e) {
-            return Optional.empty();
-        }
+    private String withFilter(String path, AuditFilterParameters parameters) {
+        UriComponentsBuilder uri = UriComponentsBuilder.fromPath(path);
+        parameters.values().forEach((name, value) -> {
+            if (!value.isBlank()) {
+                uri.queryParam(name, value);
+            }
+        });
+        return uri.encode().toUriString();
     }
 }

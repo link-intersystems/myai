@@ -6,15 +6,18 @@ import com.linkintersystems.myai.domain.audit.AuditSessionId;
 import com.linkintersystems.myai.domain.audit.RecordedExchange;
 import com.linkintersystems.myai.port.out.audit.AuditRepositoryPort;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class JsonAuditRepositoryPortImplementor implements AuditRepositoryPort {
 
@@ -70,11 +73,33 @@ public final class JsonAuditRepositoryPortImplementor implements AuditRepository
     }
 
     @Override
-    public int deleteLastActiveBefore(Instant cutoff) {
-        Objects.requireNonNull(cutoff, "cutoff");
-        List<AuditSession> old = sessions().stream().filter(session -> session.lastActivity().isBefore(cutoff)).toList();
-        old.forEach(session -> delete(directoryOf(session.id())));
-        return old.size();
+    public void delete(Collection<AuditSessionId> ids) {
+        Objects.requireNonNull(ids, "ids").forEach(id -> delete(directoryOf(id)));
+    }
+
+    @Override
+    public void export(Collection<AuditSessionId> ids, OutputStream out) throws IOException {
+        Objects.requireNonNull(ids, "ids");
+        Objects.requireNonNull(out, "out");
+        ZipOutputStream zip = new ZipOutputStream(out);
+        for (AuditSessionId id : ids) {
+            addSession(zip, id);
+        }
+        zip.finish();
+    }
+
+    private void addSession(ZipOutputStream zip, AuditSessionId id) throws IOException {
+        Path directory = directoryOf(id);
+        if (!Files.isDirectory(directory)) {
+            return;
+        }
+        try (Stream<Path> files = Files.list(directory)) {
+            for (Path file : files.filter(Files::isRegularFile).filter(file -> file.toString().endsWith(".json")).sorted().toList()) {
+                zip.putNextEntry(new ZipEntry(id.value() + "/" + file.getFileName()));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
     }
 
     private Path sessionsDirectory() {
@@ -96,6 +121,9 @@ public final class JsonAuditRepositoryPortImplementor implements AuditRepository
     }
 
     private void delete(Path directory) {
+        if (!Files.exists(directory)) {
+            return;
+        }
         try (Stream<Path> files = Files.walk(directory)) {
             for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(file);

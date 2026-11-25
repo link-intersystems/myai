@@ -325,3 +325,5 @@ header form.profile-select + form.user { margin-left: 0; }
 .audit-role { font-size: 12px; color: var(--muted); text-transform: uppercase; }
 .audit-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .audit-tool_error > summary { color: var(--warn); }
+.table-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.audit-filters { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin: 8px 0 16px; }

@@ -16,7 +16,6 @@ import com.linkintersystems.myai.port.out.audit.AuditAdminLogPort;
 import com.linkintersystems.myai.port.out.audit.AuditRepositoryPort;
 import com.linkintersystems.myai.port.out.audit.AuditSettingsPort;
 import java.time.Clock;
-import java.time.ZoneId;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.springframework.context.annotation.Bean;
@@ -58,7 +57,7 @@ public class AuditConfiguration {
 
     @Bean
     ListAuditSessionsPort listAuditSessionsPort(AuditRepositoryPort repository, AgentSupports agents) {
-        return new ListAuditSessionsPortImplementor(repository, agents, ZoneId.systemDefault());
+        return new ListAuditSessionsPortImplementor(repository, agents, Clock.systemDefaultZone());
     }
 
     @Bean
@@ -69,6 +68,6 @@ public class AuditConfiguration {
     @Bean
     AdministerAuditLogPort administerAuditLogPort(AuditSettingsPort settings, AuditRepositoryPort repository,
             AuditAdminLogPort adminLog) {
-        return new AdministerAuditLogPortImplementor(settings, repository, adminLog, Clock.systemUTC());
+        return new AdministerAuditLogPortImplementor(settings, repository, adminLog, Clock.systemDefaultZone());
     }
 }

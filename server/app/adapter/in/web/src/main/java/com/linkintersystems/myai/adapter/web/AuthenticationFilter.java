@@ -27,7 +27,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter implements 
     private static final List<String> PUBLIC_PATHS = List.of("/login", "/register", "/error");
     private static final List<String> PUBLIC_PREFIXES = List.of("/myai-assets/", RouterController.PREFIX + "/");
     private static final List<String> ADMIN_PREFIXES = List.of("/users", ImageUpdatesController.PATH, SecretsController.PATH, ToolsController.PATH,
-            ProfilesController.WARNINGS_PATH);
+            ProfilesController.WARNINGS_PATH, AuditController.EXPORT_PATH);
     private static final List<String> ADMIN_CHANGE_PREFIXES = List.of(ProfilesController.PATH, AuditController.PATH);
     private static final List<String> USER_CHANGE_PREFIXES = List.of(ProfileSwitchController.PATH);
     private static final Pattern ADMIN_PATHS = Pattern.compile("/services/[^/]+/files(/.*)?");

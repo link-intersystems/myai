@@ -3,8 +3,11 @@ package com.linkintersystems.myai.port.out.audit;
 import com.linkintersystems.myai.domain.audit.AuditSession;
 import com.linkintersystems.myai.domain.audit.AuditSessionId;
 import com.linkintersystems.myai.domain.audit.RecordedExchange;
-import java.time.Instant;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,13 +44,18 @@ public class AuditRepositoryPortMock implements AuditRepositoryPort {
     }
 
     @Override
-    public int deleteLastActiveBefore(Instant cutoff) {
-        List<AuditSession> old = sessions.values().stream().filter(session -> session.lastActivity().isBefore(cutoff)).toList();
-        old.forEach(session -> {
-            sessions.remove(session.id());
-            exchanges.keySet().removeIf(key -> key.startsWith(session.id() + "/"));
+    public void delete(Collection<AuditSessionId> ids) {
+        ids.forEach(id -> {
+            sessions.remove(id);
+            exchanges.keySet().removeIf(key -> key.startsWith(id + "/"));
         });
-        return old.size();
+    }
+
+    @Override
+    public void export(Collection<AuditSessionId> ids, OutputStream out) throws IOException {
+        for (AuditSessionId id : ids) {
+            out.write((id + "\n").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     public int size() {

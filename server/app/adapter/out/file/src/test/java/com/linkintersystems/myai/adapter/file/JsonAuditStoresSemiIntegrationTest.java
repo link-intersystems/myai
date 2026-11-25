@@ -10,6 +10,8 @@ import com.linkintersystems.myai.domain.audit.AuditThread;
 import com.linkintersystems.myai.domain.audit.AuditedRequest;
 import com.linkintersystems.myai.domain.audit.RecordedExchange;
 import com.linkintersystems.myai.domain.audit.RequestOutcome;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,8 +19,12 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,17 +58,30 @@ class JsonAuditStoresSemiIntegrationTest {
     }
 
     @Test
-    void deletesSessionsLastActiveBeforeTheCutoff() {
+    void deletesAndExportsTheGivenSessions() throws IOException {
         JsonAuditRepositoryPortImplementor repository = new JsonAuditRepositoryPortImplementor(data);
         repository.save(session("old-1", START));
         repository.saveLatestExchange(new AuditSessionId("old-1"), 1, new RecordedExchange("/v1/messages", Map.of(),
                 new byte[0], 200, Map.of(), new byte[0]));
         repository.save(session("new-1", START.plus(Duration.ofDays(2))));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-        assertThat(repository.deleteLastActiveBefore(START.plus(Duration.ofDays(1)))).isEqualTo(1);
+        repository.export(List.of(new AuditSessionId("old-1")), out);
+        repository.delete(List.of(new AuditSessionId("old-1"), new AuditSessionId("gone-1")));
 
+        assertThat(entriesOf(out.toByteArray())).containsExactly("old-1/session.json", "old-1/thread-1.json");
         assertThat(repository.sessions()).extracting(stored -> stored.id().value()).containsExactly("new-1");
         assertThat(data.resolve("audit/sessions/old-1")).doesNotExist();
+    }
+
+    private List<String> entriesOf(byte[] zip) throws IOException {
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        return names;
     }
 
     @Test
