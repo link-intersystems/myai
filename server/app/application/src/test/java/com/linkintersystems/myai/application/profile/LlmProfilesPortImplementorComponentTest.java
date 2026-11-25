@@ -31,8 +31,9 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.domain.service.LlmServiceUrlName;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import com.linkintersystems.myai.port.in.profile.LlmProfileDraft;
 import com.linkintersystems.myai.port.in.profile.LlmProfileNameTakenException;
@@ -251,17 +252,12 @@ class LlmProfilesPortImplementorComponentTest {
 
     private void installFakePlugin() {
         List<LlmServiceType> fakes = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
-        plugins.register(List.of(new LoadedPlugin(new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
-                new PluginApiVersion("1.0")), new MyaiPlugin() {
-                    @Override
-                    public List<LlmServiceType> llmServiceTypes() {
-                        return fakes;
-                    }
+        plugins.register(List.of(
+                new LoadedPlugin(fakeDescriptor("fake"), (LlmServicePlugin) () -> fakes, new PluginResourcesMock()),
+                new LoadedPlugin(fakeDescriptor("fake-routing"), (RoutingPlugin) () -> new FakeRoutingStrategyTypes().all(), new PluginResourcesMock())));
+    }
 
-                    @Override
-                    public List<RoutingStrategyType> routingStrategyTypes() {
-                        return new FakeRoutingStrategyTypes().all();
-                    }
-                }, new PluginResourcesMock())));
+    private PluginDescriptor fakeDescriptor(String id) {
+        return new PluginDescriptor(new PluginId(id), new PluginVersion("1.0"), new PluginApiVersion("1.0"));
     }
 }

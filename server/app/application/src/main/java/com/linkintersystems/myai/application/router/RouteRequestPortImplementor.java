@@ -12,6 +12,7 @@ import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.port.in.router.RouteRequestPort;
+import com.linkintersystems.myai.port.in.router.RoutedTo;
 import com.linkintersystems.myai.port.in.router.RouterRequest;
 import com.linkintersystems.myai.port.in.router.RouterResponse;
 import com.linkintersystems.myai.port.out.router.ApiTranslationPort;
@@ -62,10 +63,15 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
         }
         RoutingDecision decision = strategy.get().decide(inferenceRequest(kind, request));
         switch (decision) {
-            case RoutingDecision.RouteTo routeTo ->
-                    forward(request, kind, routeTo.service(), json.withModel(request.body(), routeTo.model()), response);
-            case RoutingDecision.ForwardUnchanged unchanged ->
-                    forward(request, kind, unchanged.service(), replacedModel(request.body(), unchanged), response);
+            case RoutingDecision.RouteTo routeTo -> {
+                response.routed(routedTo(routeTo.service(), Optional.of(routeTo.model())));
+                forward(request, kind, routeTo.service(), json.withModel(request.body(), routeTo.model()), response);
+            }
+            case RoutingDecision.ForwardUnchanged unchanged -> {
+                byte[] body = replacedModel(request.body(), unchanged);
+                response.routed(routedTo(unchanged.service(), body.length > 0 ? json.model(body) : Optional.empty()));
+                forward(request, kind, unchanged.service(), body, response);
+            }
             case RoutingDecision.ListModels list -> write(response, 200, json.modelList(answeringApi(), list.models()));
             case RoutingDecision.Reject reject -> error(response, kind, reject.status(), reject.reason());
         }
@@ -74,6 +80,11 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private Optional<RoutingStrategy> activeStrategy() {
         return settings.load().active().flatMap(active -> strategies.find(active.type())
                 .map(type -> type.type().create(new Settings(active.settings(), Map.of()), directory)));
+    }
+
+    private RoutedTo routedTo(String service, Optional<String> model) {
+        String strategy = settings.load().active().map(active -> active.name().value()).orElse("");
+        return new RoutedTo(strategy, service, model);
     }
 
     private ApiFlavor answeringApi() {

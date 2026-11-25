@@ -26,7 +26,7 @@ public final class RouterController {
     @RequestMapping(PREFIX + "/**")
     public void route(HttpServletRequest request, HttpServletResponse response) throws IOException {
         router.route(new RouterRequest(request.getMethod(), pathOf(request), headersOf(request),
-                request.getInputStream().readAllBytes()), (status, headers) -> {
+                request.getInputStream().readAllBytes(), new RouterCallerAttribute(request).get()), (status, headers) -> {
                     response.setStatus(status);
                     headers.forEach(response::setHeader);
                     return response.getOutputStream();

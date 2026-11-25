@@ -5,7 +5,7 @@ The versioned plugin API that LLM service type and routing strategy type plugins
 A plugin is a JAR with:
 
 - manifest attributes `Myai-Plugin-Id`, `Myai-Plugin-Version` and `Myai-Plugin-Api-Version` (`PluginManifest`); the app loads it if the API version has the same major and at most the minor of `MyaiPlugin.API_VERSION`;
-- exactly one `MyaiPlugin` registered in `META-INF/services/com.linkintersystems.myai.plugin.api.MyaiPlugin`;
+- exactly one `MyaiPlugin` registered in `META-INF/services/com.linkintersystems.myai.plugin.api.MyaiPlugin`, implementing exactly one plugin kind (API 1.11): `LlmServicePlugin` (`llmServiceTypes()`), `RoutingPlugin` (`routingStrategyTypes()`) or `AgentPlugin` (`agentSupports()`); `MyaiPlugin` is sealed to these, and the app rejects a plugin that implements more than one;
 - Thymeleaf templates under `templates/` (rendered via `PageContext.render(name, variables)`) and assets under `static/` (served at `/plugins/{id}/…`).
 
 An `LlmServiceType` has `defaultSettings()` and a `SettingsPage<LlmServiceConfig>`: `render` returns the type's settings fragment, `submit` gets the posted `FormData` and returns `Saved(settings)` or `Invalid(page)`. `Settings` holds plain values and `Secret`s; the core stores secrets separately. While rendering and submitting, stored secrets are `Secret.REDACTED` (`reveal()` throws), so a page can only show whether one is set; returning a redacted secret in `Saved` keeps the stored value, a new `Secret` replaces it, leaving it out deletes it.
@@ -37,3 +37,5 @@ A routing strategy type that implements `ReferencedServices` (API 1.10) tells th
 `LlmServiceType.apis()` names the APIs a service speaks (`ANTHROPIC`, `OPENAI`); the router translates a request when the chosen service does not speak the client's.
 
 An `LlmDevice` carries its GPU number (`gpuNumber()`, API 1.5; empty for the CPU and for a missing GPU), the number the user knows the GPU by everywhere in myai; `label()` names it ("GPU 0", "CPU"). Show it whenever a page names a GPU, before any number of the plugin's own (such as Strata's card index).
+
+An `AgentSupport` (from an `AgentPlugin`, API 1.11) lets the audit log recognize one agent's router requests (ADR 0005): `recognizes(AgentRequest)` (path, headers looked up case-insensitively, body), `sessionIds()` (`SessionIdProvider`, the agent's session ID; `SessionIdProvider.NONE` when it sends none, then the core groups by caller and a 30-minute idle gap), optionally `threadIds()` (`ThreadIdProvider`; without one the core finds the thread by message prefix) and `conversations()` (`ConversationExtractor`: `AgentExchange` = request plus response body, empty while recording, to a `Conversation` of `Message`s with `Part`s `Text`, `ToolCall`, `ToolResult`, `Unknown`, plus metadata shown beside it). The first recognizing agent support wins; those answering `fallback()` with `true` are tried last. Shared parsers: `plugins/agent-support`.

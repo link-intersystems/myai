@@ -98,7 +98,7 @@ public final class LoadPluginsPortImplementor implements LoadPluginsPort {
     private void loadInto(List<LoadedPlugin> loaded, PluginArchive archive, List<RejectedPlugin> rejected) {
         try {
             LoadedPlugin plugin = classLoading.load(archive);
-            Optional<String> problem = new PluginWebInterfaceNames(plugin.plugin()).problem();
+            Optional<String> problem = problemOf(plugin);
             if (problem.isPresent()) {
                 rejected.add(rejection(archive, problem.get()));
                 return;
@@ -107,6 +107,11 @@ public final class LoadPluginsPortImplementor implements LoadPluginsPort {
         } catch (PluginLoadingException e) {
             rejected.add(rejection(archive, e.getMessage()));
         }
+    }
+
+    private Optional<String> problemOf(LoadedPlugin plugin) {
+        return new PluginKinds(plugin.plugin()).problem()
+                .or(() -> new PluginWebInterfaceNames(plugin).problem());
     }
 
     private RejectedPlugin rejection(PluginArchive archive, String reason) {

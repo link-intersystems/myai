@@ -7,6 +7,10 @@ import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
 import com.linkintersystems.myai.domain.plugin.PluginVersion;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
+import com.linkintersystems.myai.plugin.api.LlmServiceType;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
+import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import com.linkintersystems.myai.port.in.plugin.PluginLoadReport;
 import com.linkintersystems.myai.port.out.plugin.BundledPluginsPortMock;
 import com.linkintersystems.myai.port.out.plugin.PluginArchive;
@@ -149,6 +153,20 @@ class LoadPluginsPortImplementorComponentTest {
                 .containsExactlyInAnyOrder("plugins/garbage.jar", "plugins/ollama-copy.jar", "plugins/broken-1.0.jar");
     }
 
+    @Test
+    void rejectsPluginsThatImplementMoreThanOnePluginKind() {
+        directory.initialize();
+        PluginArchive mixed = archive("plugins", "mixed", "1.0");
+        directory.put(mixed);
+        classLoading.provide(mixed, new LlmServiceAndRoutingPlugin());
+
+        PluginLoadReport report = loader.loadPlugins();
+
+        assertThat(report.loaded()).isEmpty();
+        assertThat(report.rejected()).singleElement()
+                .satisfies(rejected -> assertThat(rejected.reason()).contains("exactly one").contains("LlmServicePlugin, RoutingPlugin"));
+    }
+
     private PluginArchive archive(String directory, String id, String version) {
         return archive(directory, id, version, id + "-" + version);
     }
@@ -164,5 +182,18 @@ class LoadPluginsPortImplementorComponentTest {
 
     private List<String> ids(PluginLoadReport report) {
         return report.loaded().stream().map(descriptor -> descriptor.id().value()).toList();
+    }
+
+    private static final class LlmServiceAndRoutingPlugin implements LlmServicePlugin, RoutingPlugin {
+
+        @Override
+        public List<LlmServiceType> llmServiceTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<RoutingStrategyType> routingStrategyTypes() {
+            return List.of();
+        }
     }
 }

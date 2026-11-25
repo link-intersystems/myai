@@ -26,6 +26,7 @@
         </fieldset>
         <button type="submit" th:text="${hasApiToken} ? 'Replace token' : 'Create token'">Create token</button>
     </form>
+    <p><a th:href="@{/audit}">Your conversations in the audit log</a></p>
 </main>
 </body>
 </html>

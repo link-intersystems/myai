@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.boot;
 
 import com.linkintersystems.myai.boot.testplugin.GreetingPlugin;
+import com.linkintersystems.myai.boot.testplugin.GreetingRoutingPlugin;
 import com.linkintersystems.myai.boot.testplugin.GreetingRoutingStrategyType;
 import com.linkintersystems.myai.boot.testplugin.GreetingServiceType;
 import com.linkintersystems.myai.plugin.api.MyaiPlugin;
@@ -21,8 +22,10 @@ final class TestPluginJar {
 
     private static final List<String> RESOURCES = List.of("templates/greeting.html", "templates/settings.html",
             "static/greeting.css");
-    private static final List<Class<?>> CLASSES = List.of(GreetingPlugin.class, GreetingServiceType.class,
-            GreetingRoutingStrategyType.class);
+    private static final List<PluginJar> JARS = List.of(
+            new PluginJar("greeting", GreetingPlugin.class, List.of(GreetingPlugin.class, GreetingServiceType.class)),
+            new PluginJar("greeting-routing", GreetingRoutingPlugin.class,
+                    List.of(GreetingRoutingPlugin.class, GreetingRoutingStrategyType.class)));
 
     private final String apiVersion;
 
@@ -30,27 +33,31 @@ final class TestPluginJar {
         this.apiVersion = Objects.requireNonNull(apiVersion, "apiVersion");
     }
 
-    Path writeTo(Path directory) throws IOException {
+    void writeTo(Path directory) throws IOException {
         Files.createDirectories(directory);
-        Path jar = directory.resolve("greeting.jar");
-        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest())) {
-            for (Class<?> type : CLASSES) {
+        for (PluginJar jar : JARS) {
+            write(jar, directory.resolve(jar.id() + ".jar"));
+        }
+    }
+
+    private void write(PluginJar jar, Path file) throws IOException {
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(file), manifest(jar.id()))) {
+            for (Class<?> type : jar.classes()) {
                 add(out, classFileName(type), resource("/" + classFileName(type)));
             }
             add(out, "META-INF/services/" + MyaiPlugin.class.getName(),
-                    GreetingPlugin.class.getName().getBytes(StandardCharsets.UTF_8));
+                    jar.plugin().getName().getBytes(StandardCharsets.UTF_8));
             for (String resource : RESOURCES) {
                 add(out, resource, resource("/testplugin/" + resource));
             }
         }
-        return jar;
     }
 
-    private Manifest manifest() {
+    private Manifest manifest(String id) {
         Manifest manifest = new Manifest();
         Attributes attributes = manifest.getMainAttributes();
         attributes.put(Attributes.Name.MANIFEST_VERSION, "1.0");
-        attributes.putValue(PluginManifest.ID, "greeting");
+        attributes.putValue(PluginManifest.ID, id);
         attributes.putValue(PluginManifest.VERSION, "1.0");
         attributes.putValue(PluginManifest.API_VERSION, apiVersion);
         return manifest;
@@ -70,5 +77,8 @@ final class TestPluginJar {
         out.putNextEntry(new JarEntry(name));
         out.write(content);
         out.closeEntry();
+    }
+
+    private record PluginJar(String id, Class<?> plugin, List<Class<?>> classes) {
     }
 }

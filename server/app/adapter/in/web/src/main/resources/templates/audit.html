@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Audit log')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <h2>Audit log</h2>
+    <p class="saved" th:if="${notice}" th:text="${notice}"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <section id="audit-settings" th:if="${currentUser.admin()}">
+        <form method="post" th:action="@{/audit/enabled}">
+            <p th:text="${enabled} ? 'The audit log is on: every inference request through the router is recorded with its exact request and response.' : 'The audit log is off: nothing is recorded.'">state</p>
+            <input type="hidden" name="enabled" th:value="${!enabled}">
+            <button type="submit" th:text="${enabled} ? 'Switch off' : 'Switch on'">Switch on</button>
+        </form>
+        <form method="get" th:action="@{/audit}" class="inline">
+            <label>Delete audit sessions last active more than <input name="days" type="number" min="0" th:value="${days}"> days ago</label>
+            <button type="submit">Count</button>
+        </form>
+        <form method="post" th:action="@{/audit/deletion}"
+              th:data-confirm="|Delete ${deletion.sessions()} audit sessions last active before ${deletion.cutoff()}? This cannot be undone.|">
+            <input type="hidden" name="days" th:value="${days}">
+            <span class="muted" th:text="|${deletion.sessions()} audit sessions last active before ${deletion.cutoff()}|">count</span>
+            <button type="submit" th:disabled="${deletion.sessions() == 0}">Delete</button>
+        </form>
+    </section>
+    <section id="audit-sessions">
+        <h3>Audit sessions</h3>
+        <p class="muted" th:unless="${currentUser.admin()}">Your own conversations through the router.</p>
+        <form method="get" th:action="@{/audit}" class="inline">
+            <label th:if="${currentUser.admin()}">User <input name="user" th:value="${user}"></label>
+            <label>Agent <input name="agent" th:value="${agent}" placeholder="claude-code"></label>
+            <label>Active since <input name="since" type="date" th:value="${since}"></label>
+            <button type="submit">Filter</button>
+        </form>
+        <p class="muted" th:if="${sessions.isEmpty()}">No audit sessions.</p>
+        <table th:unless="${sessions.isEmpty()}">
+            <thead><tr><th>Agent</th><th>User</th><th>Started</th><th>Last activity</th><th>Requests</th><th>Models</th></tr></thead>
+            <tbody>
+            <tr th:each="s : ${sessions}">
+                <td><a th:href="@{/audit/sessions/{id}(id=${s.id()})}" th:text="${s.agent()}">Claude Code</a></td>
+                <td th:text="${s.caller()}">alice</td>
+                <td th:text="${s.started()}">started</td>
+                <td th:text="${s.lastActivity()}">last</td>
+                <td th:text="${s.requests()}">3</td>
+                <td th:text="${#strings.listJoin(s.models(), ', ')}">qwen</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+    <section id="audit-admin-entries" th:if="${currentUser.admin() and !adminEntries.isEmpty()}">
+        <h3>Admin entries</h3>
+        <table>
+            <thead><tr><th>When</th><th>Admin</th><th>Action</th></tr></thead>
+            <tbody>
+            <tr th:each="e : ${adminEntries}">
+                <td th:text="${e.at()}">at</td><td th:text="${e.admin()}">admin</td><td th:text="${e.action()}">action</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+</main>
+</body>
+</html>

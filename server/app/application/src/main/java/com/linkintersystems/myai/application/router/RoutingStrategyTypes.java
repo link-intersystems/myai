@@ -4,6 +4,7 @@ import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
 import com.linkintersystems.myai.plugin.api.Settings;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,8 @@ public final class RoutingStrategyTypes {
 
     List<ProvidedRoutingStrategyType> all() {
         return plugins.all().stream()
-                .flatMap(plugin -> plugin.plugin().routingStrategyTypes().stream()
+                .flatMap(plugin -> plugin.as(RoutingPlugin.class).stream()
+                        .flatMap(kind -> kind.routingStrategyTypes().stream())
                         .map(type -> new ProvidedRoutingStrategyType(plugin, type)))
                 .toList();
     }

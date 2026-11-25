@@ -5,6 +5,8 @@ import com.linkintersystems.myai.adapter.file.JsonWebInterfaceSettingsPortImplem
 import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
 import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
 import com.linkintersystems.myai.adapter.translation.JacksonApiTranslationPortImplementor;
+import com.linkintersystems.myai.application.audit.AuditRecorder;
+import com.linkintersystems.myai.application.audit.AuditingRouteRequestPort;
 import com.linkintersystems.myai.application.plugin.PluginRegistry;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.router.ActivateRoutingStrategyPortImplementor;
@@ -15,8 +17,8 @@ import com.linkintersystems.myai.application.router.RemoveRoutingStrategyPortImp
 import com.linkintersystems.myai.application.router.RouteRequestPortImplementor;
 import com.linkintersystems.myai.application.router.RoutingStrategyTypes;
 import com.linkintersystems.myai.application.service.EndpointServiceDirectory;
-import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.ForwardWebInterfacePortImplementor;
+import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.application.service.WebInterfaceFramingPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
@@ -85,10 +87,11 @@ public class RouterConfiguration {
 
     @Bean
     RouteRequestPort routeRequestPort(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
-            ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding) {
-        return new RouteRequestPortImplementor(settings, strategies, endpoints, directory,
+            ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding, AuditRecorder auditRecorder) {
+        RouteRequestPort router = new RouteRequestPortImplementor(settings, strategies, endpoints, directory,
                 new JacksonInferenceJsonPortImplementor(), new JacksonApiTranslationPortImplementor(Clock.systemUTC()),
                 forwarding);
+        return new AuditingRouteRequestPort(router, auditRecorder, Clock.systemUTC());
     }
 
     @Bean

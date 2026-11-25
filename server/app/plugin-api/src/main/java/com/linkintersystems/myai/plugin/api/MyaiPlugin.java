@@ -2,17 +2,9 @@ package com.linkintersystems.myai.plugin.api;
 
 import java.util.List;
 
-public interface MyaiPlugin {
+public sealed interface MyaiPlugin permits LlmServicePlugin, RoutingPlugin, AgentPlugin {
 
-    String API_VERSION = "1.10";
-
-    default List<LlmServiceType> llmServiceTypes() {
-        return List.of();
-    }
-
-    default List<RoutingStrategyType> routingStrategyTypes() {
-        return List.of();
-    }
+    String API_VERSION = "1.11";
 
     default List<String> assets() {
         return List.of();

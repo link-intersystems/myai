@@ -318,3 +318,10 @@ header form.profile-select + form.user { margin-left: 0; }
 .banner form.inline { display: inline; }
 .banner button.link-button { padding: 0; border: none; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
 .switch-steps { margin: 4px 0 0; padding-left: 18px; list-style: none; }
+.audit-thread { margin-bottom: 32px; }
+.audit-message { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.audit-message.role-user { border-left: 3px solid var(--accent); }
+.audit-message.role-system { background: var(--bg); }
+.audit-role { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+.audit-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.audit-tool_error > summary { color: var(--warn); }

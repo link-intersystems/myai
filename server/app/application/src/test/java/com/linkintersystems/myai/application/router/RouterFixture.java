@@ -23,8 +23,9 @@ import com.linkintersystems.myai.domain.routing.RoutingStrategyTypeId;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import com.linkintersystems.myai.port.in.service.ConflictResolution;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
@@ -37,13 +38,13 @@ import com.linkintersystems.myai.port.out.image.ImageUpdateSettingsRepositoryPor
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import com.linkintersystems.myai.port.out.profile.LlmProfileRepositoryPortMock;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
 import com.linkintersystems.myai.port.out.router.ApiTranslationPortMock;
 import com.linkintersystems.myai.port.out.router.ForwardingPortMock;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPortMock;
 import com.linkintersystems.myai.port.out.router.RouterSettingsRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepositoryPortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPortMock;
-import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePortMock;
 import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePortMock;
 import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
@@ -76,18 +77,13 @@ final class RouterFixture {
 
     void installPlugins(List<RoutingStrategyType> strategies) {
         List<LlmServiceType> types = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
-        plugins.register(List.of(new LoadedPlugin(new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
-                new PluginApiVersion("1.0")), new MyaiPlugin() {
-                    @Override
-                    public List<LlmServiceType> llmServiceTypes() {
-                        return types;
-                    }
+        plugins.register(List.of(
+                new LoadedPlugin(fakeDescriptor("fake"), (LlmServicePlugin) () -> types, new PluginResourcesMock()),
+                new LoadedPlugin(fakeDescriptor("fake-routing"), (RoutingPlugin) () -> strategies, new PluginResourcesMock())));
+    }
 
-                    @Override
-                    public List<RoutingStrategyType> routingStrategyTypes() {
-                        return strategies;
-                    }
-                }, new PluginResourcesMock())));
+    private PluginDescriptor fakeDescriptor(String id) {
+        return new PluginDescriptor(new PluginId(id), new PluginVersion("1.0"), new PluginApiVersion("1.0"));
     }
 
     RouteRequestPortImplementor router() {

@@ -1,5 +1,8 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.port.in.audit.AdministerAuditLogPort;
+import com.linkintersystems.myai.port.in.audit.ListAuditSessionsPort;
+import com.linkintersystems.myai.port.in.audit.ViewAuditSessionPort;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
@@ -70,6 +73,12 @@ public class WebAdapterConfiguration {
     @Bean
     ImageVersionsController imageVersionsController(BrowseImageVersionsPort versions) {
         return new ImageVersionsController(versions);
+    }
+
+    @Bean
+    AuditController auditController(ListAuditSessionsPort sessions, ViewAuditSessionPort session,
+            AdministerAuditLogPort administration) {
+        return new AuditController(sessions, session, administration);
     }
 
     @Bean

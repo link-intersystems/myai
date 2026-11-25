@@ -10,6 +10,7 @@ import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
+import com.linkintersystems.myai.port.in.router.RouterCaller;
 import com.linkintersystems.myai.port.in.router.RouterRequest;
 import com.linkintersystems.myai.port.in.router.RoutingStrategyChanges;
 import com.linkintersystems.myai.port.out.router.ForwardedRequest;
@@ -275,7 +276,7 @@ class RouteRequestPortImplementorComponentTest {
 
     private CapturedResponse route(String method, String path, String body, Map<String, String> headers) throws IOException {
         CapturedResponse response = new CapturedResponse();
-        router.route(new RouterRequest(method, path, headers, body.getBytes(StandardCharsets.UTF_8)), response);
+        router.route(new RouterRequest(method, path, headers, body.getBytes(StandardCharsets.UTF_8), RouterCaller.ANONYMOUS), response);
         return response;
     }
 }

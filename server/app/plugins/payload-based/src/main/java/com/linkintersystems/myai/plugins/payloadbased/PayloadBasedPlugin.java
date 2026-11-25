@@ -1,10 +1,10 @@
 package com.linkintersystems.myai.plugins.payloadbased;
 
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import java.util.List;
 
-public final class PayloadBasedPlugin implements MyaiPlugin {
+public final class PayloadBasedPlugin implements RoutingPlugin {
 
     @Override
     public List<RoutingStrategyType> routingStrategyTypes() {

@@ -28,6 +28,10 @@ val bundledPlugins by configurations.creating {
 }
 
 dependencies {
+    bundledPlugins(project(":myai-plugins-agent-claude-code"))
+    bundledPlugins(project(":myai-plugins-agent-codex"))
+    bundledPlugins(project(":myai-plugins-agent-generic"))
+    bundledPlugins(project(":myai-plugins-agent-opencode"))
     bundledPlugins(project(":myai-plugins-generic"))
     bundledPlugins(project(":myai-plugins-model-based"))
     bundledPlugins(project(":myai-plugins-ollama"))

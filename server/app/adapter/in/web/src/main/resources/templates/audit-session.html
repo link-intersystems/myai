@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Audit session')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <p><a th:href="@{/audit}">Audit log</a></p>
+    <h2 th:text="|${audit.summary().agent()} · ${audit.summary().caller()}|">Claude Code · alice</h2>
+    <p class="muted">
+        <span th:text="|Started ${audit.summary().started()}, last activity ${audit.summary().lastActivity()}, ${audit.summary().requests()} requests|">times</span>
+        <span th:if="${audit.clientSessionId().isPresent()}" th:text="|, session ${audit.clientSessionId().get()}|">session</span>
+    </p>
+    <section class="audit-thread" th:each="thread : ${audit.threads()}" th:id="|thread-${thread.number()}|">
+        <h3 th:text="|Thread ${thread.number()}|">Thread 1</h3>
+        <p class="muted" th:if="${thread.clientThreadId().isPresent()}" th:text="${thread.clientThreadId().get()}">thread id</p>
+        <p class="muted" th:if="${thread.messages().isEmpty()}">The agent support cannot read this conversation; the exact bodies are below.</p>
+        <div class="audit-message" th:each="message : ${thread.messages()}" th:classappend="|role-${message.role()}|">
+            <div class="audit-role" th:text="${message.role()}">user</div>
+            <th:block th:each="part : ${message.parts()}">
+                <div class="audit-text" th:unless="${part.folded()}" th:text="${part.content()}">text</div>
+                <details th:if="${part.folded()}" th:classappend="|audit-${#strings.toLowerCase(part.kind().name())}|">
+                    <summary th:text="|${#strings.replace(#strings.toLowerCase(part.kind().name()), '_', ' ')} ${part.title()}|">tool call</summary>
+                    <pre class="file-content" th:text="${part.content()}">content</pre>
+                </details>
+            </th:block>
+        </div>
+        <details>
+            <summary th:text="|Requests (${thread.requests().size()})|">Requests</summary>
+            <table>
+                <thead><tr><th>When</th><th>Status</th><th>Outcome</th><th>Duration</th><th>Path</th><th>Routing strategy</th><th>LLM service</th><th>Model</th></tr></thead>
+                <tbody>
+                <tr th:each="r : ${thread.requests()}">
+                    <td th:text="${r.at()}">at</td><td th:text="${r.status()}">200</td><td th:text="${r.outcome()}">completed</td>
+                    <td th:text="|${r.durationMillis()} ms|">ms</td><td th:text="${r.path()}">path</td><td th:text="${r.strategy()}">strategy</td>
+                    <td th:text="${r.service()}">service</td><td th:text="${r.model()}">model</td>
+                </tr>
+                </tbody>
+            </table>
+        </details>
+        <details th:unless="${thread.metadata().isEmpty()}">
+            <summary>Metadata</summary>
+            <table><tbody><tr th:each="m : ${thread.metadata()}"><th th:text="${m.key}">key</th><td th:text="${m.value}">value</td></tr></tbody></table>
+        </details>
+        <th:block th:if="${thread.latest().isPresent()}" th:with="x=${thread.latest().get()}">
+            <details>
+                <summary th:text="|Latest request: ${x.path()}|">Latest request</summary>
+                <table><tbody><tr th:each="h : ${x.requestHeaders()}"><th th:text="${h.key}">header</th><td th:text="${h.value}">value</td></tr></tbody></table>
+                <pre class="file-content" th:text="${x.requestBody()}">body</pre>
+            </details>
+            <details>
+                <summary th:text="|Latest response: ${x.status()}|">Latest response</summary>
+                <table><tbody><tr th:each="h : ${x.responseHeaders()}"><th th:text="${h.key}">header</th><td th:text="${h.value}">value</td></tr></tbody></table>
+                <pre class="file-content" th:text="${x.responseBody()}">body</pre>
+            </details>
+        </th:block>
+    </section>
+</main>
+</body>
+</html>

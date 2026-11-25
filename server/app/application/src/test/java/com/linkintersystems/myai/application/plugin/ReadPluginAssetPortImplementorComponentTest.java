@@ -7,7 +7,7 @@ import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
 import com.linkintersystems.myai.domain.plugin.PluginResourcePath;
 import com.linkintersystems.myai.domain.plugin.PluginVersion;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.plugin.PluginResourcesMock;
 import java.util.List;
@@ -24,8 +24,7 @@ class ReadPluginAssetPortImplementorComponentTest {
     void registerPlugin() {
         PluginDescriptor descriptor = new PluginDescriptor(new PluginId("strata"), new PluginVersion("1.0"),
                 new PluginApiVersion("1.0"));
-        registry.register(List.of(new LoadedPlugin(descriptor, new MyaiPlugin() {
-        }, resources)));
+        registry.register(List.of(new LoadedPlugin(descriptor, (LlmServicePlugin) List::of, resources)));
         resources.put("static/roles.js", "roles();");
         resources.put("templates/settings.html", "<form></form>");
     }

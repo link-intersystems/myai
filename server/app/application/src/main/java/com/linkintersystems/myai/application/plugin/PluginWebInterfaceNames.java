@@ -1,10 +1,11 @@
 package com.linkintersystems.myai.application.plugin;
 
 import com.linkintersystems.myai.domain.service.WebInterfaceName;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
 import com.linkintersystems.myai.plugin.api.WebInterfaces;
+import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,14 +13,16 @@ import java.util.Set;
 
 final class PluginWebInterfaceNames {
 
-    private final MyaiPlugin plugin;
+    private final LoadedPlugin plugin;
 
-    PluginWebInterfaceNames(MyaiPlugin plugin) {
+    PluginWebInterfaceNames(LoadedPlugin plugin) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
     }
 
     Optional<String> problem() {
-        return plugin.llmServiceTypes().stream().flatMap(type -> problemOf(type).stream()).findFirst();
+        return plugin.as(LlmServicePlugin.class).stream()
+                .flatMap(kind -> kind.llmServiceTypes().stream())
+                .flatMap(type -> problemOf(type).stream()).findFirst();
     }
 
     private Optional<String> problemOf(LlmServiceType type) {

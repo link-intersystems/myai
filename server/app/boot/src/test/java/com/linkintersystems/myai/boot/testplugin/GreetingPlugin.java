@@ -1,20 +1,14 @@
 package com.linkintersystems.myai.boot.testplugin;
 
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
-import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import java.util.List;
 
-public final class GreetingPlugin implements MyaiPlugin {
+public final class GreetingPlugin implements LlmServicePlugin {
 
     @Override
     public List<LlmServiceType> llmServiceTypes() {
         return List.of(new GreetingServiceType());
-    }
-
-    @Override
-    public List<RoutingStrategyType> routingStrategyTypes() {
-        return List.of(new GreetingRoutingStrategyType());
     }
 
     @Override

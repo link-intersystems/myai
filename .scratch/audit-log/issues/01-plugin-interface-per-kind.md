@@ -1,6 +1,6 @@
 # 01 One plugin interface per plugin kind
 
-Status: ready-for-agent
+Status: resolved
 
 Spec: [../spec.md](../spec.md), "Step 1"
 
@@ -10,6 +10,10 @@ Split `MyaiPlugin` (`plugin-api`) into the base `MyaiPlugin` (keeps `assets()`, 
 
 ## Acceptance criteria
 
-- [ ] Every bundled plugin implements exactly one of `LlmServicePlugin`, `RoutingPlugin`; behaviour is unchanged (all existing tests pass).
-- [ ] A plugin class implementing neither or both is rejected when loaded, with a message naming the plugin.
-- [ ] Plugin loader, application component and boot (`RunningMyai`) tests; `plugin-api/README.md`, `server/app/README.md` and ADR 0002 references stay accurate.
+- [x] Every bundled plugin implements exactly one of `LlmServicePlugin`, `RoutingPlugin`; behaviour is unchanged (all existing tests pass).
+- [x] A plugin class implementing neither or both is rejected when loaded, with a message naming the plugin.
+- [x] Plugin loader, application component and boot (`RunningMyai`) tests; `plugin-api/README.md`, `server/app/README.md` and ADR 0002 references stay accurate.
+
+## Comments
+
+- `MyaiPlugin` is sealed (`permits LlmServicePlugin, RoutingPlugin`); the kind check (`PluginKinds`, in `LoadPluginsPortImplementor`) reads the permitted subclasses, so a new kind is added only to `permits`. `LoadedPlugin.as(kind)` gives a plugin as one kind. The boot test plugin is split into `greeting` and `greeting-routing` JARs. The ADR 0002 text needed no change.

@@ -1,11 +1,11 @@
 package com.linkintersystems.myai.plugins.ollama;
 
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import java.util.Arrays;
 import java.util.List;
 
-public final class OllamaPlugin implements MyaiPlugin {
+public final class OllamaPlugin implements LlmServicePlugin {
 
     private final OllamaJobs jobs = new OllamaJobs();
 

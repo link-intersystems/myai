@@ -9,11 +9,11 @@ import com.linkintersystems.myai.application.service.ExternalLlmServiceActivatio
 import com.linkintersystems.myai.application.service.FakeExternalLlmServiceType;
 import com.linkintersystems.myai.application.service.FakeLlmServiceType;
 import com.linkintersystems.myai.application.service.ImageUpdates;
-import com.linkintersystems.myai.application.service.LlmServiceSuspensionPortImplementor;
-import com.linkintersystems.myai.application.service.ServicePanelPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
+import com.linkintersystems.myai.application.service.LlmServiceSuspensionPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RouterClients;
+import com.linkintersystems.myai.application.service.ServicePanelPortImplementor;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDevice;
 import com.linkintersystems.myai.domain.device.LlmDeviceId;
@@ -34,10 +34,11 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
+import com.linkintersystems.myai.plugin.api.RoutingPlugin;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
 import com.linkintersystems.myai.plugin.api.RoutingStrategyType;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -192,18 +193,13 @@ final class LlmProfileSwitchFixture {
     private void installFakePlugin() {
         List<LlmServiceType> serviceTypes = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
         List<RoutingStrategyType> routingTypes = List.of(new MinimalRoutingStrategyType());
-        plugins.register(List.of(new LoadedPlugin(new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
-                new PluginApiVersion("1.0")), new MyaiPlugin() {
-                    @Override
-                    public List<LlmServiceType> llmServiceTypes() {
-                        return serviceTypes;
-                    }
+        plugins.register(List.of(
+                new LoadedPlugin(fakeDescriptor("fake"), (LlmServicePlugin) () -> serviceTypes, new PluginResourcesMock()),
+                new LoadedPlugin(fakeDescriptor("fake-routing"), (RoutingPlugin) () -> routingTypes, new PluginResourcesMock())));
+    }
 
-                    @Override
-                    public List<RoutingStrategyType> routingStrategyTypes() {
-                        return routingTypes;
-                    }
-                }, new PluginResourcesMock())));
+    private PluginDescriptor fakeDescriptor(String id) {
+        return new PluginDescriptor(new PluginId(id), new PluginVersion("1.0"), new PluginApiVersion("1.0"));
     }
 
     private static final class MinimalRoutingStrategyType implements RoutingStrategyType {

@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.port.in.router.RouterCaller;
 import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
 import com.linkintersystems.myai.port.in.user.AuthenticateUserPort;
 import com.linkintersystems.myai.port.in.user.RouterAccessPort;
@@ -37,14 +38,21 @@ public final class ApiTokenFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<String> token = new ApiTokenHeader(request).token();
-        if (access.anonymousAllowed() || token.flatMap(authentication::byApiToken).isPresent()
-                || token.filter(services::accepts).isPresent()) {
+        Optional<RouterCaller> caller = callerOf(new ApiTokenHeader(request).token());
+        if (caller.isPresent()) {
+            new RouterCallerAttribute(request).set(caller.get());
             chain.doFilter(request, response);
             return;
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json");
         response.getOutputStream().write(UNAUTHORIZED.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Optional<RouterCaller> callerOf(Optional<String> token) {
+        Optional<RouterCaller> authenticated = token.flatMap(authentication::byApiToken)
+                .map(user -> new RouterCaller(RouterCaller.Kind.USER, user.name()))
+                .or(() -> token.filter(services::accepts).map(service -> RouterCaller.SERVICE));
+        return authenticated.or(() -> access.anonymousAllowed() ? Optional.of(RouterCaller.ANONYMOUS) : Optional.empty());
     }
 }

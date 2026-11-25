@@ -16,7 +16,7 @@
 <th:block th:fragment="header">
 <header>
     <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="myai" width="36" height="36"></a></h1>
-    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">LLM services</a><a th:href="@{/devices}">LLM devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">LLM profiles</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
+    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">LLM services</a><a th:href="@{/devices}">LLM devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">LLM profiles</a><a th:if="${currentUser.admin()}" th:href="@{/audit}">Audit log</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
     <form class="profile-select" method="post" th:action="@{/profiles/switch}"
           th:if="${currentUser != null and profileSwitching != null and profileSwitching.choices().enabled()}"
           th:with="choices=${profileSwitching.choices()}">

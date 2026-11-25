@@ -1,0 +1,3 @@
+# myai-plugins-agent-support
+
+Library (not a plugin) bundled into the agent support plugins: `ApiFormatConversations` reads a request and its response (plain JSON or the SSE stream) in the API formats Anthropic messages (`/v1/messages`), OpenAI chat completions (`/v1/chat/completions`) and OpenAI Responses (`/v1/responses`) into a `Conversation`, with model and token usage as metadata (`model`, `input tokens`, `output tokens`); `HeaderSessionIds` and `HeaderThreadIds` take the audit session and thread from request headers (first present header wins, case-insensitive). Other paths give an empty conversation, unreadable bodies no messages.

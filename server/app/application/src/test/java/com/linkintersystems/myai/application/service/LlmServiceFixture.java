@@ -13,8 +13,8 @@ import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.plugin.api.LlmServicePlugin;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
-import com.linkintersystems.myai.plugin.api.MyaiPlugin;
 import com.linkintersystems.myai.port.in.service.LlmServiceChanges;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
@@ -79,12 +79,7 @@ final class LlmServiceFixture {
         List<LlmServiceType> fakes = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
         PluginDescriptor descriptor = new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
                 new PluginApiVersion("1.0"));
-        plugins.register(List.of(new LoadedPlugin(descriptor, new MyaiPlugin() {
-            @Override
-            public List<LlmServiceType> llmServiceTypes() {
-                return fakes;
-            }
-        }, new PluginResourcesMock())));
+        plugins.register(List.of(new LoadedPlugin(descriptor, (LlmServicePlugin) () -> fakes, new PluginResourcesMock())));
     }
 
     void removeFakePlugin() {

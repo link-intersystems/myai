@@ -95,7 +95,7 @@ class RouterSemiIntegrationTest {
         try (RunningMyai myai = running()) {
             myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());
         }
-        Files.delete(root.resolve("plugins/greeting-1.0.jar"));
+        Files.delete(root.resolve("plugins/greeting-routing-1.0.jar"));
 
         try (RunningMyai myai = running()) {
             assertThat(send(myai, "POST", "/router/v1/chat/completions", MESSAGE).statusCode()).isEqualTo(503);
