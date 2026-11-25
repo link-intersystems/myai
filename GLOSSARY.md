@@ -192,3 +192,25 @@ _Avoid_: Current profile, selected profile
 **No active LLM profile**:
 The state in which no LLM profile is active and the user starts and stops LLM services and activates routing strategies by hand. Switching to it changes nothing that is running.
 _Avoid_: Manual profile, default profile
+
+### Audit log
+
+**Audit log**:
+The record of every conversation that agents have through the router, with the exact requests and responses, kept on the myai server for admins and, for their own conversations, for each user.
+_Avoid_: Request log, chat history
+
+**Agent**:
+A client program that talks to models through the router on a user's behalf, such as Claude Code, OpenCode, Codex or GitHub Copilot.
+_Avoid_: Client, tool
+
+**Agent support**:
+What a plugin contributes to recognize one agent's requests and to tell which audit session and thread they belong to and what conversation they contain.
+_Avoid_: Agent plugin (as a name for the contribution), agent adapter
+
+**Audit session**:
+The requests of one agent session as the audit log groups them: by the session ID the agent sends, or, if it sends none, by API token and time.
+_Avoid_: Session (alone), conversation
+
+**Thread**:
+One continuous conversation within an audit session, of which only the latest request and its response are kept; subagents and compacted history form threads of their own.
+_Avoid_: Conversation, chat
