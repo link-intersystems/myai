@@ -58,6 +58,13 @@ public class AuditRepositoryPortMock implements AuditRepositoryPort {
         }
     }
 
+    @Override
+    public long storedBytes(AuditSessionId id) {
+        return exchanges.entrySet().stream().filter(entry -> entry.getKey().startsWith(id + "/"))
+                .mapToLong(entry -> entry.getValue().requestBody().length + entry.getValue().responseBody().length)
+                .sum();
+    }
+
     public int size() {
         return sessions.size();
     }

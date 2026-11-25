@@ -47,6 +47,8 @@ class AuditLogPagesComponentTest {
                 .containsExactly("anonymous", "alice");
         assertThat(list.sessions(ALICE, AuditSessionFilter.NONE)).extracting(AuditSessionSummary::agent)
                 .containsExactly("Line agent");
+        assertThat(list.sessions(ALICE, AuditSessionFilter.NONE)).extracting(AuditSessionSummary::storedBytes)
+                .containsExactly(7L);
         assertThat(list.sessions(new AuthenticatedUser("bob", false), AuditSessionFilter.NONE)).isEmpty();
     }
 

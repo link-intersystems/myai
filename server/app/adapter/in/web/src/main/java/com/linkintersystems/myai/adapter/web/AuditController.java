@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.adapter.web;
 
 import com.linkintersystems.myai.port.in.audit.AdministerAuditLogPort;
+import com.linkintersystems.myai.port.in.audit.AuditSessionSummary;
 import com.linkintersystems.myai.port.in.audit.ListAuditSessionsPort;
 import com.linkintersystems.myai.port.in.audit.ViewAuditSessionPort;
 import com.linkintersystems.myai.port.in.user.AuthenticatedUser;
@@ -8,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
@@ -43,7 +45,9 @@ public final class AuditController {
             Model model) {
         AuthenticatedUser viewer = new SessionUser(request).current();
         AuditFilterParameters parameters = new AuditFilterParameters(user, agent, since, days);
-        model.addAttribute("sessions", sessions.sessions(viewer, parameters.filter()));
+        List<AuditSessionSummary> shown = sessions.sessions(viewer, parameters.filter());
+        model.addAttribute("sessions", shown.stream().map(AuditSessionRow::new).toList());
+        model.addAttribute("shownSize", new FileSize(shown.stream().mapToLong(AuditSessionSummary::storedBytes).sum()).text());
         model.addAllAttributes(parameters.values());
         model.addAttribute("filtered", parameters.filter().description());
         model.addAttribute("enabled", administration.enabled());

@@ -23,5 +23,7 @@ public interface AuditRepositoryPort {
 
     void delete(Collection<AuditSessionId> ids);
 
+    long storedBytes(AuditSessionId id);
+
     void export(Collection<AuditSessionId> ids, OutputStream out) throws IOException;
 }

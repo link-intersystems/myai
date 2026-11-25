@@ -24,16 +24,16 @@
             <label>Last active more than <input name="days" type="number" min="0" th:value="${days}"> days ago</label>
             <button type="submit">Filter</button>
         </form>
-        <div class="table-actions" th:if="${currentUser.admin() and !sessions.isEmpty()}">
-            <span class="muted" th:text="|${sessions.size()} audit sessions${filtered}|">3 audit sessions</span>
-            <form method="get" th:action="@{/audit/export}" class="inline">
+        <div class="table-actions" th:unless="${sessions.isEmpty()}">
+            <span class="muted" th:text="|${sessions.size()} audit sessions${filtered}, ${shownSize}|">3 audit sessions, 2.1 MB</span>
+            <form method="get" th:action="@{/audit/export}" class="inline" th:if="${currentUser.admin()}">
                 <input type="hidden" name="user" th:value="${user}">
                 <input type="hidden" name="agent" th:value="${agent}">
                 <input type="hidden" name="since" th:value="${since}">
                 <input type="hidden" name="days" th:value="${days}">
                 <button type="submit">Export</button>
             </form>
-            <form method="post" th:action="@{/audit/deletion}" class="inline"
+            <form method="post" th:action="@{/audit/deletion}" class="inline" th:if="${currentUser.admin()}"
                   th:data-confirm="|Delete these ${sessions.size()} audit sessions${filtered}? This cannot be undone.|">
                 <input type="hidden" name="user" th:value="${user}">
                 <input type="hidden" name="agent" th:value="${agent}">
@@ -44,15 +44,16 @@
         </div>
         <p class="muted" th:if="${sessions.isEmpty()}">No audit sessions.</p>
         <table th:unless="${sessions.isEmpty()}">
-            <thead><tr><th>Agent</th><th>User</th><th>Started</th><th>Last activity</th><th>Requests</th><th>Models</th></tr></thead>
+            <thead><tr><th>Agent</th><th>User</th><th>Started</th><th>Last activity</th><th>Requests</th><th>Models</th><th>Size</th></tr></thead>
             <tbody>
-            <tr th:each="s : ${sessions}">
+            <tr th:each="row : ${sessions}" th:with="s=${row.summary()}">
                 <td><a th:href="@{/audit/sessions/{id}(id=${s.id()})}" th:text="${s.agent()}">Claude Code</a></td>
                 <td th:text="${s.caller()}">alice</td>
                 <td th:text="${s.started()}">started</td>
                 <td th:text="${s.lastActivity()}">last</td>
                 <td th:text="${s.requests()}">3</td>
                 <td th:text="${#strings.listJoin(s.models(), ', ')}">qwen</td>
+                <td th:text="${row.size()}">1.2 MB</td>
             </tr>
             </tbody>
         </table>

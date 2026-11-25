@@ -50,7 +50,7 @@ public final class ViewAuditSessionPortImplementor implements ViewAuditSessionPo
     }
 
     private AuditSessionDetail detail(AuditSession session) {
-        return new AuditSessionDetail(new AuditSessionSummaries(agents).of(session), session.clientSessionId(),
+        return new AuditSessionDetail(new AuditSessionSummaries(agents, repository).of(session), session.clientSessionId(),
                 session.threads().stream().map(thread -> threadView(session, thread)).toList());
     }
 

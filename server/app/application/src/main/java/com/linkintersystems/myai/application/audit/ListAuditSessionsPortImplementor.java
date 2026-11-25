@@ -24,7 +24,7 @@ public final class ListAuditSessionsPortImplementor implements ListAuditSessions
     @Override
     public List<AuditSessionSummary> sessions(AuthenticatedUser viewer, AuditSessionFilter filter) {
         return new AuditSessionSelection(repository, clock).select(viewer, filter).stream()
-                .map(new AuditSessionSummaries(agents)::of)
+                .map(new AuditSessionSummaries(agents, repository)::of)
                 .toList();
     }
 }

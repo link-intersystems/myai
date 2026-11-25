@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 public record AuditSessionSummary(String id, String agent, String caller, Instant started, Instant lastActivity,
-        int requests, List<String> models) {
+        int requests, List<String> models, long storedBytes) {
 
     public AuditSessionSummary {
         Objects.requireNonNull(id, "id");

@@ -48,6 +48,9 @@ class JsonAuditStoresSemiIntegrationTest {
 
         assertThat(repository.session(session.id())).hasValue(session);
         assertThat(repository.sessions()).containsExactly(session);
+        long sessionBytes = Files.size(data.resolve("audit/sessions/claude-code-1/session.json"))
+                + Files.size(data.resolve("audit/sessions/claude-code-1/thread-1.json"));
+        assertThat(repository.storedBytes(session.id())).isEqualTo(sessionBytes);
         RecordedExchange reloaded = repository.latestExchange(session.id(), 1).orElseThrow();
         assertThat(reloaded.requestBody()).isEqualTo(exchange.requestBody());
         assertThat(reloaded.responseBody()).isEqualTo(binary);

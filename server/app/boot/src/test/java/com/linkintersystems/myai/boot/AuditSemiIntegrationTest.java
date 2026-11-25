@@ -74,6 +74,7 @@ class AuditSemiIntegrationTest {
             assertThat(session.caller()).isEqualTo("admin");
             assertThat(session.models()).containsExactly("greeted");
             assertThat(myai.get("/audit").body()).contains("The audit log is on").contains("Claude Code")
+                    .doesNotContain("on disk").contains("1 audit sessions (all), ").contains("<th>Size</th>")
                     .contains("switched the audit log on");
             String page = myai.get("/audit/sessions/" + session.id()).body();
             assertThat(page).contains("What is myai?").contains("A local inference server.").contains(SESSION);

@@ -78,6 +78,30 @@ public final class JsonAuditRepositoryPortImplementor implements AuditRepository
     }
 
     @Override
+    public long storedBytes(AuditSessionId id) {
+        return bytesBelow(directoryOf(Objects.requireNonNull(id, "id")));
+    }
+
+    private long bytesBelow(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return 0;
+        }
+        try (Stream<Path> files = Files.walk(directory)) {
+            return files.filter(Files::isRegularFile).mapToLong(this::sizeOf).sum();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot measure " + directory, e);
+        }
+    }
+
+    private long sizeOf(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    @Override
     public void export(Collection<AuditSessionId> ids, OutputStream out) throws IOException {
         Objects.requireNonNull(ids, "ids");
         Objects.requireNonNull(out, "out");
