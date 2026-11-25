@@ -12,7 +12,7 @@ public record LlmDeviceId(String value) implements Comparable<LlmDeviceId> {
     public LlmDeviceId {
         Objects.requireNonNull(value, "value");
         if (!value.equals("cpu") && !PCI_SLOT.matcher(value).matches()) {
-            throw new IllegalArgumentException("Invalid LLM device id, expected cpu or a PCI slot: " + value);
+            throw new IllegalArgumentException("Invalid device id, expected cpu or a PCI slot: " + value);
         }
     }
 

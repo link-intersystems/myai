@@ -145,7 +145,7 @@ class ActiveLlmProfileGuardComponentTest {
                 () -> fixture.manualRouting.deactivate());
 
         manualChanges.forEach(change -> assertThatExceptionOfType(SwitchInProgressException.class).isThrownBy(change)
-                .withMessage("A switch to the LLM profile Coding is in progress"));
+                .withMessage("A switch to the profile Coding is in progress"));
         assertThat(fixture.isRunning(big)).isFalse();
         assertThat(fixture.activeProfile()).contains(coding);
         fixture.background.release();

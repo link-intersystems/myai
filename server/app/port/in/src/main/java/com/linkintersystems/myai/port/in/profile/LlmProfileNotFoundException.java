@@ -5,6 +5,6 @@ import com.linkintersystems.myai.domain.profile.LlmProfileId;
 public class LlmProfileNotFoundException extends RuntimeException {
 
     public LlmProfileNotFoundException(LlmProfileId id) {
-        super("There is no LLM profile " + id);
+        super("There is no profile " + id);
     }
 }

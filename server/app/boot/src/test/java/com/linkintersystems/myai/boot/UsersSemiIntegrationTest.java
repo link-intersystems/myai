@@ -30,7 +30,7 @@ class UsersSemiIntegrationTest {
             assertThat(admin.get("/users").body()).contains("ada").contains("awaiting approval");
             admin.post("/users/ada/approve", Map.of());
             assertThat(visitor.logIn("ada", "lovelace1").statusCode()).isEqualTo(302);
-            assertThat(visitor.get("/").body()).contains("LLM services").doesNotContain("href=\"/users\"");
+            assertThat(visitor.get("/").body()).contains("Services").doesNotContain("href=\"/users\"");
             assertThat(visitor.get("/users").statusCode()).isEqualTo(403);
         }
     }

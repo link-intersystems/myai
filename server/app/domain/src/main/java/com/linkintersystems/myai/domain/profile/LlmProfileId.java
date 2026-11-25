@@ -10,7 +10,7 @@ public record LlmProfileId(String value) {
     public LlmProfileId {
         Objects.requireNonNull(value, "value");
         if (!FORMAT.matcher(value).matches()) {
-            throw new IllegalArgumentException("Invalid LLM profile id: " + value);
+            throw new IllegalArgumentException("Invalid profile id: " + value);
         }
     }
 

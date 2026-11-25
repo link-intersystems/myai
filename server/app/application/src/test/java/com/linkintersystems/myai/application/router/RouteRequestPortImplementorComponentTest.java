@@ -119,7 +119,7 @@ class RouteRequestPortImplementorComponentTest {
 
         fixture.strategy.decide(request -> new RoutingDecision.RouteTo("deleted-service", "m"));
         assertThat(route("POST", "/v1/chat/completions", MESSAGE).body())
-                .startsWith("CHAT_COMPLETIONS error 503").contains("There is no LLM service deleted-service");
+                .startsWith("CHAT_COMPLETIONS error 503").contains("There is no service deleted-service");
         assertThat(fixture.forwarding.forwarded()).isEmpty();
     }
 

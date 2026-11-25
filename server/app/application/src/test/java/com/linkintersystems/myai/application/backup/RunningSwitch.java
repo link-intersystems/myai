@@ -21,7 +21,7 @@ final class RunningSwitch implements SwitchLlmProfilePort {
 
     @Override
     public Optional<LlmProfileSwitch> switchTo(Optional<LlmProfileId> profile) {
-        throw new UnsupportedOperationException("Backups never switch LLM profiles");
+        throw new UnsupportedOperationException("Backups never switch profiles");
     }
 
     @Override

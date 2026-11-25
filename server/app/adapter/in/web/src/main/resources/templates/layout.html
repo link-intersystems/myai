@@ -16,11 +16,11 @@
 <th:block th:fragment="header">
 <header>
     <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="myai" width="36" height="36"></a></h1>
-    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">LLM services</a><a th:href="@{/devices}">LLM devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">LLM profiles</a><a th:if="${currentUser.admin()}" th:href="@{/audit}">Audit log</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
+    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">Services</a><a th:href="@{/devices}">Devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">Profiles</a><a th:if="${currentUser.admin()}" th:href="@{/audit}">Audit log</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
     <form class="profile-select" method="post" th:action="@{/profiles/switch}"
           th:if="${currentUser != null and profileSwitching != null and profileSwitching.choices().enabled()}"
           th:with="choices=${profileSwitching.choices()}">
-        <label><span class="muted">LLM profile</span>
+        <label><span class="muted">Profile</span>
             <select name="profile" data-switch-profile data-switch-control th:disabled="${profileSwitching.running()}">
                 <option value="" th:selected="${choices.noneActive()}">No active profile</option>
                 <option th:each="choice : ${choices.profiles()}" th:value="${choice.id().value()}" th:selected="${choice.active()}"
@@ -35,14 +35,14 @@
     </form>
 </header>
 <div th:replace="~{layout :: switch-banner}"></div>
-<div class="banner" th:if="${endedProfile}"><strong th:text="${endedProfile}">profile</strong> is no longer the active LLM profile.</div>
+<div class="banner" th:if="${endedProfile}"><strong th:text="${endedProfile}">profile</strong> is no longer the active profile.</div>
 </th:block>
 
 <div th:fragment="switch-banner" id="profile-switch-banner" th:if="${currentUser != null and profileSwitching != null}"
      th:with="own=${profileSwitching.own().orElse(null)}, other=${profileSwitching.others().orElse(null)}"
      th:data-poll="${(own != null and own.running()) or other != null} ? @{/profiles/switch}"
      th:data-running="${(own != null and own.running()) or other != null}" th:data-other="${other != null}">
-    <div class="banner" th:if="${other != null}">Another user is switching to the LLM profile
+    <div class="banner" th:if="${other != null}">Another user is switching to the profile
         <strong th:text="${other.profileName().value()}">profile</strong>. Starting and stopping is blocked until it finishes.</div>
     <div th:if="${other == null and own != null}" class="banner" th:classappend="${own.running()} ? '' : (${own.failed()} ? 'partial' : 'done')">
         <th:block th:if="${own.running()}">Switching to <strong th:text="${own.profileName().value()}">profile</strong>…</th:block>

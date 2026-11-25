@@ -45,7 +45,7 @@ public final class ServiceEndpoints {
     private ServiceEndpoint endpoint(String serviceId, TargetOf targetOf) {
         Optional<LlmService> service = serviceAt(serviceId);
         if (service.isEmpty()) {
-            return new ServiceEndpoint.Unreachable("There is no LLM service " + serviceId);
+            return new ServiceEndpoint.Unreachable("There is no service " + serviceId);
         }
         Optional<ProvidedLlmServiceType> type = types.find(service.get().type());
         if (type.isEmpty()) {

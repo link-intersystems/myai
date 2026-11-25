@@ -24,7 +24,7 @@ class WebInterfaceSemiIntegrationTest {
             assertThat(page).contains("<iframe src=\"" + WEB + "/\"").contains("<a href=\"/routing\">Routing</a>");
             assertThat(myai.get(WEB + "/").statusCode()).as("unknown service").isEqualTo(503);
             assertThat(myai.get(WEB + "/app.js?embed=true&v=1").body()).contains("<iframe src=\"" + WEB + "/app.js?v=1\"");
-            assertThat(myai.get("/").body()).as("the root stays myai's").contains("LLM services");
+            assertThat(myai.get("/").body()).as("the root stays myai's").contains("Services");
         }
     }
 

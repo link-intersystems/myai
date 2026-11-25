@@ -7,7 +7,7 @@
     <h2>URL name conflict</h2>
     <p>
         <strong th:text="${service.name().value()}">service</strong> has the URL name
-        <code th:text="${service.urlSegment()}">name</code>, which this running LLM service has too; only one of them can run:
+        <code th:text="${service.urlSegment()}">name</code>, which this running service has too; only one of them can run:
     </p>
     <ul>
         <li th:each="r : ${running}">

@@ -1,8 +1,8 @@
 <div class="model-based-settings">
-    <p class="muted">The model a request names picks its route: a request for a route's name goes to that route's LLM service and model (empty model: the request's own). Any other model goes to the default route. <code>/v1/models</code> lists the route names.</p>
+    <p class="muted">The model a request names picks its route: a request for a route's name goes to that route's service and model (empty model: the request's own). Any other model goes to the default route. <code>/v1/models</code> lists the route names.</p>
     <ul class="error" th:unless="${errors.isEmpty()}"><li th:each="e : ${errors}" th:text="${e}"></li></ul>
     <table>
-        <thead><tr><th>Model name (route)</th><th>LLM service</th><th>Model</th><th></th></tr></thead>
+        <thead><tr><th>Model name (route)</th><th>Service</th><th>Model</th><th></th></tr></thead>
         <tbody>
         <tr th:each="r : ${routes}">
             <td><input th:name="|route-${r.index()}-name|" th:value="${r.get('name')}" placeholder="e.g. coding"></td>
@@ -21,7 +21,7 @@
         </tbody>
     </table>
     <h4>Default route</h4>
-    <p><label>LLM service
+    <p><label>Service
         <select name="default-service">
             <option value="">(none: reject unknown models)</option>
             <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()}" th:selected="${s.id() == defaultService}"></option>

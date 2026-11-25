@@ -1,23 +1,23 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('LLM profiles')}"></head>
+<head th:replace="~{layout :: head('Profiles')}"></head>
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main th:with="admin=${currentUser.admin()}, switching=${profileSwitching.running()}">
-    <h2>LLM profiles</h2>
+    <h2>Profiles</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <form method="post" th:if="${admin}" th:action="@{/profiles/feature}">
         <label><input type="checkbox" name="enabled" value="true" th:checked="${profiles.enabled()}">
-            Use LLM profiles</label>
+            Use profiles</label>
         <span class="muted">switching them off keeps the profiles</span>
         <button type="submit">Save</button>
     </form>
-    <p class="muted" th:if="${!profiles.enabled() and !admin}">LLM profiles are switched off.</p>
+    <p class="muted" th:if="${!profiles.enabled() and !admin}">Profiles are switched off.</p>
     <th:block th:if="${profiles.enabled()}">
-        <p class="muted">An LLM profile names a set of LLM services and at most one routing strategy. Switching to it makes exactly its
-            LLM services and its routing strategy active; everything else is stopped or deactivated.</p>
+        <p class="muted">A profile names a set of services and at most one routing strategy. Switching to it makes exactly its
+            services and its routing strategy active; everything else is stopped or deactivated.</p>
         <table class="trailing-actions" th:unless="${profiles.profiles().isEmpty() and (form == null or !form.isNew())}">
-            <thead><tr><th>Name</th><th>LLM services</th><th>Routing strategy</th><th>State</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Services</th><th>Routing strategy</th><th>State</th><th></th></tr></thead>
             <tbody>
             <th:block th:each="p : ${profiles.profiles()}">
                 <tr th:if="${form != null and form.edits(p.id().value())}">
@@ -45,7 +45,7 @@
                             <button type="submit">Edit</button>
                         </form>
                         <form method="post" th:if="${admin}" th:action="@{/profiles/{id}/delete(id=${p.id().value()})}"
-                              th:data-confirm="|Do you really want to remove the LLM profile ${p.name().value()}?|">
+                              th:data-confirm="|Do you really want to remove the profile ${p.name().value()}?|">
                             <button type="submit" class="icon-button" title="Remove" aria-label="Remove"><svg th:replace="~{icons :: action-remove}"></svg></button>
                         </form>
                     </td>
@@ -56,10 +56,10 @@
             </tr>
             </tbody>
         </table>
-        <p class="muted" th:if="${profiles.profiles().isEmpty() and (form == null or !form.isNew())}">No LLM profiles yet.</p>
+        <p class="muted" th:if="${profiles.profiles().isEmpty() and (form == null or !form.isNew())}">No profiles yet.</p>
         <form method="get" th:if="${admin and (form == null or !form.isNew())}" th:action="@{/profiles}">
             <input type="hidden" name="edit" value="new">
-            <button type="submit">Add an LLM profile</button>
+            <button type="submit">Add a profile</button>
         </form>
     </th:block>
 
@@ -69,12 +69,12 @@
               th:data-warnings="@{/profiles/warnings}">
             <p><label>Name <input name="name" required maxlength="64" th:value="${form.name()}"></label></p>
             <fieldset>
-                <legend>LLM services</legend>
+                <legend>Services</legend>
                 <label class="profile-service" th:each="s : ${profiles.services()}">
                     <input type="checkbox" name="service" th:value="${s.id().value()}" th:checked="${form.includes(s.id().value())}">
                     <span th:text="${s.name().value()}">service</span> <span class="muted" th:text="${s.placement()}">devices</span>
                 </label>
-                <p class="muted" th:if="${profiles.services().isEmpty()}">No LLM services yet.</p>
+                <p class="muted" th:if="${profiles.services().isEmpty()}">No services yet.</p>
             </fieldset>
             <p><label>Routing strategy
                 <select name="strategy">

@@ -49,7 +49,7 @@ final class PayloadRoutes implements RoutingStrategy {
 
     private RoutingDecision to(Map<String, String> route, InferenceRequest request) {
         if (route.get("service").isEmpty()) {
-            return new RoutingDecision.Reject(503, "The route " + route.get("name") + " has no LLM service");
+            return new RoutingDecision.Reject(503, "The route " + route.get("name") + " has no service");
         }
         String model = route.get("model");
         return new RoutingDecision.RouteTo(route.get("service"), model.isEmpty() ? request.model().orElse("") : model);

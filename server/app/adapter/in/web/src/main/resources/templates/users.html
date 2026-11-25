@@ -39,8 +39,8 @@
     </form>
     <form method="post" th:action="@{/users/service-binding}">
         <fieldset>
-            <legend>LLM services</legend>
-            <p><label><input type="checkbox" name="bound" value="true" th:checked="${servicesBound}"> Run the LLM services with myai</label>
+            <legend>Services</legend>
+            <p><label><input type="checkbox" name="bound" value="true" th:checked="${servicesBound}"> Run the services with myai</label>
                 <span class="muted">myai starts the services that were running when it starts again and stops them all when it stops</span></p>
             <p><button type="submit">Save</button></p>
         </fieldset>
@@ -49,7 +49,7 @@
         <fieldset class="form-grid">
             <legend>Container files</legend>
             <p><label><input type="checkbox" name="enabled" value="true" th:checked="${containerFiles.enabled()}"> Allow browsing container files</label>
-                <span class="muted">admins can then view and download the files inside the LLM service containers</span></p>
+                <span class="muted">admins can then view and download the files inside the service containers</span></p>
             <p><label>Stop reading a directory after <input name="budgetSeconds" type="number" min="1" max="300" required th:value="${containerFiles.budget().time().toSeconds()}"></label>
                 <span class="muted">seconds</span></p>
             <p><label>or after <input name="budgetMegabytes" type="number" min="16" max="102400" required th:value="${containerFiles.budget().megabytes()}"></label>
@@ -65,7 +65,7 @@
         <fieldset>
             <legend>Router</legend>
             <p><label><input type="checkbox" name="anonymous" value="true" th:checked="${anonymousRouter}"> Allow requests without an API token</label>
-                <span class="muted">anyone who reaches <code>/router/</code> can then use the LLM services</span></p>
+                <span class="muted">anyone who reaches <code>/router/</code> can then use the services</span></p>
             <p><button type="submit">Save</button></p>
         </fieldset>
     </form>

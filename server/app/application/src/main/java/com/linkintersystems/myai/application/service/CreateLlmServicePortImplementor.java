@@ -32,7 +32,7 @@ public final class CreateLlmServicePortImplementor implements CreateLlmServicePo
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(name, "name");
         Settings defaults = types.find(type)
-                .orElseThrow(() -> new IllegalArgumentException("No plugin provides the LLM service type " + type))
+                .orElseThrow(() -> new IllegalArgumentException("No plugin provides the service type " + type))
                 .type().defaultSettings();
         new LlmServiceNames(repository).requireUnique(name, Optional.empty());
         LlmService service = new LlmService(new LlmServiceId(UUID.randomUUID().toString()), name, type,

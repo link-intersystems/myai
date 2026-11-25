@@ -23,7 +23,7 @@ final class AuditSessionSummaries {
     private String callerOf(AuditCaller caller) {
         return switch (caller.kind()) {
             case USER -> caller.name();
-            case SERVICE -> "an LLM service";
+            case SERVICE -> "a service";
             case ANONYMOUS -> "anonymous";
         };
     }

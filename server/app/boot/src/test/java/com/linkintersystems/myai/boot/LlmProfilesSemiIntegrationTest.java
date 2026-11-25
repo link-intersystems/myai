@@ -19,9 +19,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 class LlmProfilesSemiIntegrationTest {
 
-    private static final String NAV_ENTRY = "href=\"/profiles\">LLM profiles</a>";
+    private static final String NAV_ENTRY = "href=\"/profiles\">Profiles</a>";
     private static final String NO_ACTIVE_PROFILE_SELECTED = "value=\"\" selected=\"selected\">No active profile</option>";
-    private static final String NOTICE = "<strong>Cloud</strong> is no longer the active LLM profile.";
+    private static final String NOTICE = "<strong>Cloud</strong> is no longer the active profile.";
 
     @TempDir
     private Path root;
@@ -44,7 +44,7 @@ class LlmProfilesSemiIntegrationTest {
             assertThat(admin.get("/profiles?edit=new").body()).contains("none (router rejects every request)", "Remote", "external");
             assertThat(admin.post("/profiles", form("Cloud", remote, id(strategy))).statusCode()).isEqualTo(302);
             assertThat(admin.post("/profiles", form("Everything off", "", "")).statusCode()).isEqualTo(302);
-            assertThat(admin.post("/profiles", form("cloud", "", "")).body()).contains("Another LLM profile is already named cloud");
+            assertThat(admin.post("/profiles", form("cloud", "", "")).body()).contains("Another profile is already named cloud");
             assertThat(admin.get("/profiles").body()).contains("Cloud", "Remote", "Direct", "Everything off", NAV_ENTRY);
             assertThat(admin.get("/profiles/warnings?service=" + remote).body()).isEqualTo("[]");
         }
@@ -72,8 +72,8 @@ class LlmProfilesSemiIntegrationTest {
             logInAsUser(admin, ada);
 
             String page = ada.get("/profiles?edit=" + coding).body();
-            assertThat(page).contains("Coding", NAV_ENTRY).doesNotContain("Add an LLM profile", "name=\"edit\"", "/delete",
-                    "Use LLM profiles", "profile-form\"");
+            assertThat(page).contains("Coding", NAV_ENTRY).doesNotContain("Add a profile", "name=\"edit\"", "/delete",
+                    "Use profiles", "profile-form\"");
             assertThat(ada.post("/profiles", form("Mine", "", "")).statusCode()).isEqualTo(403);
             assertThat(ada.post("/profiles/" + coding, form("Mine", "", "")).statusCode()).isEqualTo(403);
             assertThat(ada.post("/profiles/" + coding + "/delete", Map.of()).statusCode()).isEqualTo(403);
@@ -83,9 +83,9 @@ class LlmProfilesSemiIntegrationTest {
             assertThat(admin.post("/profiles/feature", Map.of()).statusCode()).isEqualTo(302);
 
             assertThat(ada.get("/").body()).doesNotContain(NAV_ENTRY);
-            assertThat(ada.get("/profiles").body()).contains("LLM profiles are switched off").doesNotContain("Coding");
+            assertThat(ada.get("/profiles").body()).contains("Profiles are switched off").doesNotContain("Coding");
             assertThat(admin.get("/").body()).contains(NAV_ENTRY);
-            assertThat(admin.get("/profiles").body()).contains("Use LLM profiles").doesNotContain("Coding", "Add an LLM profile");
+            assertThat(admin.get("/profiles").body()).contains("Use profiles").doesNotContain("Coding", "Add a profile");
             admin.post("/profiles/feature", Map.of("enabled", List.of("true")));
             assertThat(ada.get("/profiles").body()).contains("Coding");
         }
@@ -154,10 +154,10 @@ class LlmProfilesSemiIntegrationTest {
 
             assertThat(stopped.headers().firstValue("Location")).hasValueSatisfying(location -> assertThat(location).endsWith("/services"));
             String page = admin.get("/services").body();
-            assertThat(page).contains("<strong>Coding</strong> is no longer the active LLM profile.");
+            assertThat(page).contains("<strong>Coding</strong> is no longer the active profile.");
             assertThat(page).doesNotContain("value=\"" + coding + "\" selected=\"selected\"");
             assertThat(isRunning(local)).isFalse();
-            assertThat(admin.get("/services").body()).doesNotContain("is no longer the active LLM profile");
+            assertThat(admin.get("/services").body()).doesNotContain("is no longer the active profile");
         }
     }
 
@@ -199,7 +199,7 @@ class LlmProfilesSemiIntegrationTest {
                 admin.post("/profiles/switch", Map.of("profile", List.of(coding)));
                 blocking.awaitBlockedStart();
 
-                assertThat(ada.get("/services").body()).contains("Another user is switching to the LLM profile",
+                assertThat(ada.get("/services").body()).contains("Another user is switching to the profile",
                         "<strong>Coding</strong>", "data-switch-profile data-switch-control disabled=\"disabled\"");
                 assertInProgress(ada.post("/services/" + other + "/start", Map.of()));
                 assertInProgress(ada.post("/profiles/switch", Map.of("profile", List.of(""))));
@@ -275,7 +275,7 @@ class LlmProfilesSemiIntegrationTest {
 
     private void assertInProgress(HttpResponse<String> rejected) {
         assertThat(rejected.statusCode()).isNotEqualTo(500);
-        assertThat(rejected.body()).contains("A switch to the LLM profile Coding is in progress");
+        assertThat(rejected.body()).contains("A switch to the profile Coding is in progress");
     }
 
     private void crash(String service) {

@@ -21,6 +21,6 @@ class MyaiApplicationSemiIntegrationTest {
         assertThat(mvc.get().uri("/login"))
                 .hasStatusOk()
                 .bodyText()
-                .contains("<title>Log in</title>").doesNotContain("LLM services");
+                .contains("<title>Log in</title>").doesNotContain("Services");
     }
 }

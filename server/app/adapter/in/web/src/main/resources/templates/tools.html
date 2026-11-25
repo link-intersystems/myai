@@ -10,14 +10,14 @@
         <h3>Backup</h3>
         <form method="post" th:action="@{/tools/backup}">
             <label><input type="checkbox" name="enabled" value="true" th:checked="${backupEnabled}">
-                Allow exporting and importing the LLM services and routing strategies</label>
+                Allow exporting and importing the services and routing strategies</label>
             <button type="submit">Save</button>
         </form>
         <th:block th:if="${backupEnabled}">
             <form method="post" th:action="@{/tools/backup/export}">
                 <fieldset class="rows">
                     <legend>Export</legend>
-                    <p class="muted">One JSON file with every LLM service (settings, devices, URL name, exported web interfaces), every
+                    <p class="muted">One JSON file with every service (settings, devices, URL name, exported web interfaces), every
                         routing strategy (and which one is active) and every user (name, role, state). Not included: whether services
                         run, update checks, "remember me" logins.</p>
                     <label><input type="checkbox" name="secrets" value="true"> Include secrets</label>
@@ -39,7 +39,7 @@
             </form>
             <th:block th:if="${restored}">
                 <p class="saved"
-                   th:text="|Imported: ${restored.services().added()} LLM services added, ${restored.services().replaced()} replaced; ${restored.strategies().added()} routing strategies added, ${restored.strategies().replaced()} replaced; ${restored.users().added()} users added, ${restored.users().replaced()} replaced; ${restored.secretsRestored() ? 'secrets restored' : 'no secrets in the file'}.|"></p>
+                   th:text="|Imported: ${restored.services().added()} services added, ${restored.services().replaced()} replaced; ${restored.strategies().added()} routing strategies added, ${restored.strategies().replaced()} replaced; ${restored.users().added()} users added, ${restored.users().replaced()} replaced; ${restored.secretsRestored() ? 'secrets restored' : 'no secrets in the file'}.|"></p>
                 <p class="muted" th:if="${restored.actingUserKept()}">Your own account was left unchanged.</p>
                 <p class="warning" th:unless="${restored.usersWithoutPassword().isEmpty()}">
                     No password yet: <span th:text="${#strings.listJoin(restored.usersWithoutPassword(), ', ')}">ada</span>;

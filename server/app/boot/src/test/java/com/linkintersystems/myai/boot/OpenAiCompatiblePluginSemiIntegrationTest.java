@@ -38,7 +38,7 @@ class OpenAiCompatiblePluginSemiIntegrationTest {
             String page = myai.get(service).body();
 
             assertThat(page).contains("qwen3.8-flash-next").contains("https://ai.fritz.box/strata")
-                    .doesNotContain("<legend>LLM devices</legend>").doesNotContain(">Start<").doesNotContain("t0ken");
+                    .doesNotContain("<legend>Devices</legend>").doesNotContain(">Start<").doesNotContain("t0ken");
             assertThat(http.headers()).contains(Map.of("Authorization", "Bearer t0ken"));
             assertThat(myai.get("/services").body()).contains("not run by myai");
         }

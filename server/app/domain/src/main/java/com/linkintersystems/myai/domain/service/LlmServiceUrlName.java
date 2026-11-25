@@ -16,7 +16,7 @@ public record LlmServiceUrlName(String value) {
                     + " lowercase letters, digits and single dashes between them");
         }
         if (UUID_FORMAT.matcher(value).matches()) {
-            throw new IllegalArgumentException("A URL name must not look like the id of an LLM service");
+            throw new IllegalArgumentException("A URL name must not look like the id of a service");
         }
     }
 

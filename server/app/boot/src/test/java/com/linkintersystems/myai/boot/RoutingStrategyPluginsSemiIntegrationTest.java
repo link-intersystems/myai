@@ -73,7 +73,7 @@ class RoutingStrategyPluginsSemiIntegrationTest {
         try (RunningMyai myai = running()) {
             String remote = addRemote(myai, "https://strata.example");
             assertThat(myai.get("/services").body())
-                    .contains("data-confirm=\"Do you really want to remove the LLM service https://strata.example?\"");
+                    .contains("data-confirm=\"Do you really want to remove the service https://strata.example?\"");
             assertThat(myai.get("/myai-assets/confirm.js").body()).contains("window.confirm");
             String strategy = myai.routingStrategy("passthrough", "Direct");
             myai.post(strategy, Map.of("strategy-name", List.of("Direct"), "service", List.of(remote), "model", List.of("")));

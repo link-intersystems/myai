@@ -79,7 +79,7 @@ public record LlmProfiles(List<LlmProfile> profiles, Optional<LlmProfileId> acti
 
     private void requireUniqueIds(List<LlmProfile> profiles) {
         if (profiles.stream().map(LlmProfile::id).distinct().count() != profiles.size()) {
-            throw new IllegalArgumentException("LLM profile ids must be unique");
+            throw new IllegalArgumentException("Profile ids must be unique");
         }
     }
 
@@ -87,7 +87,7 @@ public record LlmProfiles(List<LlmProfile> profiles, Optional<LlmProfileId> acti
         for (int i = 0; i < profiles.size(); i++) {
             for (int j = i + 1; j < profiles.size(); j++) {
                 if (profiles.get(i).name().sameAs(profiles.get(j).name())) {
-                    throw new IllegalArgumentException("Two LLM profiles are named " + profiles.get(j).name());
+                    throw new IllegalArgumentException("Two profiles are named " + profiles.get(j).name());
                 }
             }
         }
@@ -95,7 +95,7 @@ public record LlmProfiles(List<LlmProfile> profiles, Optional<LlmProfileId> acti
 
     private void requireExistingActiveProfile(List<LlmProfile> profiles, Optional<LlmProfileId> activeProfile) {
         if (activeProfile.filter(active -> profiles.stream().noneMatch(profile -> profile.id().equals(active))).isPresent()) {
-            throw new IllegalArgumentException("The active LLM profile " + activeProfile.get() + " does not exist");
+            throw new IllegalArgumentException("The active profile " + activeProfile.get() + " does not exist");
         }
     }
 }

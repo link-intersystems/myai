@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('LLM services')}"></head>
+<head th:replace="~{layout :: head('Services')}"></head>
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-    <h2>LLM services</h2>
+    <h2>Services</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <div class="service-list" th:unless="${services.isEmpty()}">
         <div class="service-head page-title" th:each="s : ${services}">
@@ -16,13 +16,13 @@
             </div>
         </div>
     </div>
-    <p class="muted" th:if="${services.isEmpty()}">No LLM services yet.</p>
+    <p class="muted" th:if="${services.isEmpty()}">No services yet.</p>
 
     <form method="post" th:action="@{/image-updates}" th:if="${currentUser != null and currentUser.admin()}">
         <fieldset>
             <legend>Image versions</legend>
             <p><label><input type="checkbox" name="enabled" value="true" th:checked="${imageUpdates.enabled()}"> Check the registries for newer image versions</label>
-                <span class="muted">anonymously, or with the <a th:href="@{/secrets}">registry credentials</a>; marks LLM services that can be updated</span></p>
+                <span class="muted">anonymously, or with the <a th:href="@{/secrets}">registry credentials</a>; marks services that can be updated</span></p>
             <p><label>Check every <input name="intervalHours" type="number" min="1" max="168" required th:value="${imageUpdates.intervalHours()}"></label>
                 <span class="muted">hours</span></p>
             <p><button type="submit">Save</button></p>
@@ -37,8 +37,8 @@
         </fieldset>
     </form>
 
-    <h3>Add an LLM service</h3>
-    <p class="muted" th:if="${types.isEmpty()}">No plugin provides an LLM service type.</p>
+    <h3>Add a service</h3>
+    <p class="muted" th:if="${types.isEmpty()}">No plugin provides a service type.</p>
     <form method="post" th:action="@{/services}" th:unless="${types.isEmpty()}">
         <label>Type
             <select name="type">

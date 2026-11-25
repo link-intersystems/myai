@@ -31,7 +31,7 @@
         <input type="hidden" name="from" th:if="${from != ''}" th:value="${from}"><button type="submit" data-switch-control th:disabled="${profileSwitching != null and profileSwitching.running()}" class="icon-button" title="Stop" aria-label="Stop"><svg th:replace="~{icons :: action-stop}"></svg></button>
     </form>
     <form method="post" th:action="@{/services/{id}/delete(id=${id})}"
-          th:data-confirm="|Do you really want to remove the LLM service ${name}?|">
+          th:data-confirm="|Do you really want to remove the service ${name}?|">
         <button type="submit" class="icon-button" title="Remove" aria-label="Remove"><svg th:replace="~{icons :: action-remove}"></svg></button>
     </form>
 </th:block>

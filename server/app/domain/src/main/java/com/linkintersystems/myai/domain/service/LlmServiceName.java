@@ -13,7 +13,7 @@ public record LlmServiceName(String value) {
         Objects.requireNonNull(value, "value");
         value = value.strip();
         if (value.isEmpty() || value.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException("An LLM service name must have 1 to " + MAX_LENGTH + " characters");
+            throw new IllegalArgumentException("A service name must have 1 to " + MAX_LENGTH + " characters");
         }
     }
 

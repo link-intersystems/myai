@@ -40,7 +40,7 @@ public final class ExternalLlmServiceActivationPortImplementor implements Extern
         LlmService service = repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
         boolean external = types.find(service.type()).filter(type -> type.type() instanceof ExternalLlmServiceType).isPresent();
         if (!external) {
-            throw new LlmServiceNotExternalException(service.name() + " is no external LLM service");
+            throw new LlmServiceNotExternalException(service.name() + " is no external service");
         }
         return service.id();
     }

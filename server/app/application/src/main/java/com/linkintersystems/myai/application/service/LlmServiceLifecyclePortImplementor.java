@@ -109,7 +109,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
 
     private void requireAllDevicesFound(LlmService service, List<LlmDevice> found) {
         if (service.devices().hasMissingDevices(found)) {
-            throw new LlmServiceCannotStartException(service.name() + " has a missing LLM device");
+            throw new LlmServiceCannotStartException(service.name() + " has a missing device");
         }
     }
 

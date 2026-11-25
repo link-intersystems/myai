@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-    <p><a th:href="@{/services}">LLM services</a></p>
+    <p><a th:href="@{/services}">Services</a></p>
     <div class="service-head page-title">
         <h2 class="title" th:title="${service.name().value()}"><th:block th:replace="~{service-title :: heading(${service.id().value()}, ${service.name().value()}, false,
                 ${service.typeDisplayName()}, false, ${service.status()}, ${!service.devices().?[missing()].isEmpty()})}"></th:block></h2>
@@ -29,7 +29,7 @@
                 <span class="muted" th:text="|/services/${service.urlSegment()}/…, for the web interfaces and routing; services with the same URL name run one at a time|">path</span></p>
         </fieldset>
         <fieldset th:if="${service.status().isManaged() and service.needsLlmDevices()}">
-            <legend>LLM devices</legend>
+            <legend>Devices</legend>
             <div th:each="d : ${service.devices()}">
                 <label>
                     <input type="checkbox" th:name="${devicesField}" th:value="${d.id().value()}" th:checked="${d.assigned()}">
@@ -80,7 +80,7 @@
         <p class="muted" data-role="summary"></p>
         <p class="versions-toolbar">
             <label data-role="show-all-label"><input type="checkbox" data-role="show-all"> show all tags</label>
-            <span class="muted" data-role="no-variants" hidden>This LLM service type cannot tell variants apart, so all tags are shown and it is never marked updateable.</span>
+            <span class="muted" data-role="no-variants" hidden>This service type cannot tell variants apart, so all tags are shown and it is never marked updateable.</span>
             <span class="muted versions-fetched" data-role="fetched"></span>
             <button type="button" data-role="newest-first">Newest first</button>
             <button type="button" data-role="refresh">Refresh</button>

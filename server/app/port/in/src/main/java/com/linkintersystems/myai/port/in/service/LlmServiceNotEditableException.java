@@ -6,6 +6,6 @@ import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 public class LlmServiceNotEditableException extends RuntimeException {
 
     public LlmServiceNotEditableException(LlmServiceId id, LlmServiceTypeId type) {
-        super("LLM service " + id + " cannot be edited: no plugin provides its type " + type);
+        super("Service " + id + " cannot be edited: no plugin provides its type " + type);
     }
 }

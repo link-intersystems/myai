@@ -17,6 +17,6 @@ public record LlmProfileServiceOption(LlmServiceId id, LlmServiceName name, bool
         if (external) {
             return "external";
         }
-        return devices.isEmpty() ? "no LLM device" : String.join(", ", devices);
+        return devices.isEmpty() ? "no device" : String.join(", ", devices);
     }
 }

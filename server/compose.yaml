@@ -1,9 +1,9 @@
-# The myai stack: one myai app that runs the LLM services itself (SearXNG among them), plus the
+# The myai stack: one myai app that runs the services itself (SearXNG among them), plus the
 # SearXNG MCP tool and nginx.
 #
 #   docker compose up -d --build
 #
-# The LLM services (Ollama, Strata, Open WebUI, SearXNG, ...) are not defined here: they are added in the myai app,
+# The services (Ollama, Strata, Open WebUI, SearXNG, ...) are not defined here: they are added in the myai app,
 # which creates their containers (myai-<service id>) through the Docker socket proxy on the
 # network myai-llm.
 name: myai
@@ -19,22 +19,22 @@ services:
       additional_contexts:
         mcp: ./mcp
     restart: unless-stopped
-    # myai stops the LLM services when it stops (up to 2 minutes each, all at once).
+    # myai stops the services when it stops (up to 2 minutes each, all at once).
     stop_grace_period: 3m
     environment:
       MYAI_DOCKER_HOST: tcp://docker-proxy:2375
       MYAI_DOCKER_NETWORK: myai-llm
       # Group ids that may use the GPU device nodes (getent group render video), added to every
-      # LLM service container that gets GPUs.
+      # Service container that gets GPUs.
       MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
       # Honour the X-Forwarded-* headers nginx sends (scheme, host).
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      # true: myai does not start the LLM services that ran before (MYAI_SAFE_START=true docker compose up -d).
+      # true: myai does not start the services that ran before (MYAI_SAFE_START=true docker compose up -d).
       MYAI_SAFE_START: ${MYAI_SAFE_START:-false}
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
     volumes:
-      # LLM services, routing strategies and (owner-only) their secrets.
+      # Services, routing strategies and (owner-only) their secrets.
       - myai-data:/data
       # The plugin directory: seeded with the bundled plugins on first start, plus .automatic-update
       # listing them so they are updated with the image; delete a plugin's JAR to remove it, edit or
@@ -50,7 +50,7 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Passes only the Docker API calls the myai app needs to run the LLM services (each pattern must
+  # Passes only the Docker API calls the myai app needs to run the services (each pattern must
   # match the whole path): ping, list, inspect, create, start, stop, restart, remove and read the
   # logs of containers, exec in them, inspect, pull and build images (from a plugin's bundled build
   # context). Not volumes or networks. Which containers it touches (only those it labelled) is the
@@ -102,7 +102,7 @@ networks:
   # Only the myai app and the Docker socket proxy; no route outside.
   docker-control:
     internal: true
-  # The myai app and the LLM service containers it creates (a fixed name, since the app attaches
+  # The myai app and the service containers it creates (a fixed name, since the app attaches
   # them by name). Not internal: Ollama and Strata download their models.
   llm:
     name: myai-llm

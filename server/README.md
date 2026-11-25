@@ -1,10 +1,10 @@
 # myai server stack
 
-`compose.yaml` runs the myai app (`app/`), a Docker socket proxy and nginx. The LLM services (Ollama, Strata, Open WebUI, SearXNG, SearXNG MCP, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
+`compose.yaml` runs the myai app (`app/`), a Docker socket proxy and nginx. The services (Ollama, Strata, Open WebUI, SearXNG, SearXNG MCP, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
 
 | nginx path | Goes to |
 |---|---|
-| `/` | the myai app: dashboard, LLM services, routing (`/myai/…` redirects here) |
+| `/` | the myai app: dashboard, services, routing (`/myai/…` redirects here) |
 | `/router/` | the router endpoint (Anthropic and OpenAI API) for coding agents and other clients |
 
 ## Host prerequisites
@@ -26,13 +26,13 @@ docker compose logs myai | grep 'Loaded plugin'
 
 Settings live in `.env` (there is no `.env.example`). The myai app keeps its plugins in
 `MYAI_PLUGINS_DIR` (default `/ai/myai-plugins`, seeded with the bundled plugins on first start)
-and its LLM services and routing in the volume `myai-data`.
+and its services and routing in the volume `myai-data`.
 
 Then, in the browser:
 
-1. `https://<host>/services`: add the LLM services (e.g. Ollama (Vulkan) on both GPUs with
+1. `https://<host>/services`: add the services (e.g. Ollama (Vulkan) on both GPUs with
    the models host path `/ai/models/ollama-gpu`, Ollama (ROCm) on the CPU with
-   `/ai/models/ollama-cpu`, Strata), assign their LLM devices, start them. For web search as an
+   `/ai/models/ollama-cpu`, Strata), assign their devices, start them. For web search as an
    MCP tool, add a SearXNG service named "SearXNG" and a SearXNG MCP service (its image is
    built on its first start), and point MCP clients at
    `https://<host>/services/<SearXNG MCP id>/mcp/` with a user's API token as `Authorization: Bearer …`.
@@ -81,14 +81,14 @@ ollama run qwen3-coder-next-128k --verbose \
 ```bash
 curl -k https://ai.fritz.box/router/v1/models   # model list of the active routing strategy
 docker compose logs --tail 20 myai nginx
-../scripts/check-gpus.sh                         # GPU device nodes on the host and in the LLM service containers
+../scripts/check-gpus.sh                         # GPU device nodes on the host and in the service containers
 ```
 
 Troubleshooting:
 
 - **502 Bad Gateway, and the nginx container is only `Created`**: something on the host
   already holds port 80/443.
-- **503 from the router**: no routing strategy is active, or the chosen LLM service is not
+- **503 from the router**: no routing strategy is active, or the chosen service is not
   running (the answer says which).
 - **IntelliJ IDEA's Claude agent fails on the first prompt of a session with
   `ACP session failed to apply model preference 'opus': ... Couldn't confirm model "<model>"`**
@@ -113,4 +113,4 @@ See [`ansible/README.md`](ansible/README.md).
 
 - [`app/README.md`](app/README.md): the myai app, its configuration and plugins.
 - [`docs/2026-10-06-nginx-openwebui-searxng.md`](docs/2026-10-06-nginx-openwebui-searxng.md) and
-  [`CONTEXT.md`](CONTEXT.md): history of the stack before the myai app ran the LLM services.
+  [`CONTEXT.md`](CONTEXT.md): history of the stack before the myai app ran the services.

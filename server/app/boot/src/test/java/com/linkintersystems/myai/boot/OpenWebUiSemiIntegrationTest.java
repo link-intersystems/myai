@@ -49,7 +49,7 @@ class OpenWebUiSemiIntegrationTest {
 
             myai.get("/services/" + id + "/web/c/123?q=1");
             assertThat(myai.get("/_app/version.json").statusCode()).as("no web interface at the root").isEqualTo(404);
-            assertThat(myai.get("/").body()).as("the root stays myai's").contains("LLM services");
+            assertThat(myai.get("/").body()).as("the root stays myai's").contains("Services");
 
             assertThat(forwarding.forwarded()).extracting(ForwardedRequest::uri).containsExactly(URI.create("http://c1:8080/c/123?q=1"));
         }

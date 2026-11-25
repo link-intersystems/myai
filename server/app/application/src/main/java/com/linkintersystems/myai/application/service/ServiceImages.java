@@ -36,7 +36,7 @@ final class ServiceImages {
             String image = type.get().containerSpec(configs.forContainer(service, found)).image();
             return Optional.of(new ServiceImage(service, new ImageReference(image), type.get()));
         } catch (RuntimeException e) {
-            LOG.log(Level.WARNING, "Cannot tell the image of LLM service " + service.id().value(), e);
+            LOG.log(Level.WARNING, "Cannot tell the image of service " + service.id().value(), e);
             return Optional.empty();
         }
     }

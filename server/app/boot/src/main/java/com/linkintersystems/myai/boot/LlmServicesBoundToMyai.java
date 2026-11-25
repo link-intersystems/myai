@@ -24,7 +24,7 @@ final class LlmServicesBoundToMyai implements SmartLifecycle {
     public void start() {
         running = true;
         if (safeStart) {
-            LOG.warn("Safe start (myai.safe-start): the LLM services that ran before are not started");
+            LOG.warn("Safe start (myai.safe-start): the services that ran before are not started");
             return;
         }
         log("Started", "start", suspension.resume());
@@ -42,7 +42,7 @@ final class LlmServicesBoundToMyai implements SmartLifecycle {
     }
 
     private void log(String done, String action, LlmServiceRunReport report) {
-        report.succeeded().forEach(service -> LOG.info("{} LLM service {}", done, service));
-        report.failed().forEach(failure -> LOG.warn("Could not {} LLM service {}: {}", action, failure.service(), failure.reason()));
+        report.succeeded().forEach(service -> LOG.info("{} service {}", done, service));
+        report.failed().forEach(failure -> LOG.warn("Could not {} service {}: {}", action, failure.service(), failure.reason()));
     }
 }

@@ -77,7 +77,7 @@ final class SwitchPlan {
     private void start(LlmService service) {
         StartOutcome outcome = operations.lifecycle().start(service.id(), ConflictResolution.START_ANYWAY);
         if (!(outcome instanceof StartOutcome.Started)) {
-            throw new LlmServiceCannotStartException(service.name() + " conflicts with a running LLM service");
+            throw new LlmServiceCannotStartException(service.name() + " conflicts with a running service");
         }
     }
 

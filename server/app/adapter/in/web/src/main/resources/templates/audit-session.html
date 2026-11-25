@@ -27,7 +27,7 @@
         <details>
             <summary th:text="|Requests (${thread.requests().size()})|">Requests</summary>
             <table>
-                <thead><tr><th>When</th><th>Status</th><th>Outcome</th><th>Duration</th><th>Path</th><th>Routing strategy</th><th>LLM service</th><th>Model</th></tr></thead>
+                <thead><tr><th>When</th><th>Status</th><th>Outcome</th><th>Duration</th><th>Path</th><th>Routing strategy</th><th>Service</th><th>Model</th></tr></thead>
                 <tbody>
                 <tr th:each="r : ${thread.requests()}">
                     <td th:text="${r.at()}">at</td><td th:text="${r.status()}">200</td><td th:text="${r.outcome()}">completed</td>

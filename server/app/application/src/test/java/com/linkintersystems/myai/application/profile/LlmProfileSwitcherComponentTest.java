@@ -200,7 +200,7 @@ class LlmProfileSwitcherComponentTest {
         assertThat(started.steps()).extracting(LlmProfileSwitchStep::state).containsOnly(LlmProfileSwitchStepState.PENDING);
         assertThat(switcher.inProgress()).hasValueSatisfying(run -> assertThat(run.profileName()).isEqualTo(new LlmProfileName("Coding")));
         assertThatExceptionOfType(SwitchInProgressException.class).isThrownBy(() -> switcher.switchTo(Optional.of(agents)))
-                .withMessage("A switch to the LLM profile Coding is in progress");
+                .withMessage("A switch to the profile Coding is in progress");
         assertThatExceptionOfType(SwitchInProgressException.class).isThrownBy(() -> switcher.switchTo(Optional.empty()));
         assertThat(fixture.activeProfile()).contains(coding);
 
@@ -292,7 +292,7 @@ class LlmProfileSwitcherComponentTest {
         LlmProfileSwitch run = conflicting.switchTo(Optional.of(coding)).orElseThrow();
 
         assertThat(run.steps()).extracting(LlmProfileSwitchStep::description, LlmProfileSwitchStep::failure).containsExactly(
-                tuple("Start Ollama", Optional.of("Ollama conflicts with a running LLM service")),
+                tuple("Start Ollama", Optional.of("Ollama conflicts with a running service")),
                 tuple("Deactivate the router", Optional.empty()));
         assertThat(fixture.activeProfile()).contains(coding);
     }

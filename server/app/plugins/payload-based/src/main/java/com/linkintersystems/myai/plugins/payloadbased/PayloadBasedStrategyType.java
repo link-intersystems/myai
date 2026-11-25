@@ -101,7 +101,7 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
         try {
             Classification classification = context.connectionTo(settings.classifierService())
                     .map(connection -> new RouterModel(connection, settings.classifierModel(), settings.instructions()))
-                    .orElseThrow(() -> new IllegalStateException("The router model's LLM service is not reachable"))
+                    .orElseThrow(() -> new IllegalStateException("The router model's service is not reachable"))
                     .classify(prompt, settings.routes());
             result.put("route", classification.route());
             result.put("probabilities", classification.probabilities());
@@ -133,7 +133,7 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
             errors.add("The default route must be one of the routes");
         }
         if (routes.size() > 1 && settings.classifierService().isEmpty()) {
-            errors.add("Choose the LLM service of the router model");
+            errors.add("Choose the service of the router model");
         }
         return errors;
     }

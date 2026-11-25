@@ -1,7 +1,7 @@
 # Context: server stack, state of 2026-10-13
 
 > Historical. Since the myai refactoring (`.scratch/myai-app-refactoring/`) `compose.yaml` runs the
-> myai app, which runs the LLM services itself; `ollama-gpu`, `ollama-cpu`, `router`, `strata` and
+> myai app, which runs the services itself; `ollama-gpu`, `ollama-cpu`, `router`, `strata` and
 > `myai-app` below no longer exist. Before that (2026-11-11) the native-Ollama stack was removed.
 
 Condensed hand-over of the session that produced the two compose files. Read this

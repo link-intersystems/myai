@@ -25,23 +25,23 @@ public record Backup(List<LlmService> services, Map<LlmServiceId, Map<String, St
         Objects.requireNonNull(inactiveExternalServices, "inactiveExternalServices");
         profiles = List.copyOf(Objects.requireNonNull(profiles, "profiles"));
         if (profiles.stream().map(LlmProfile::id).distinct().count() != profiles.size()) {
-            throw new UnreadableBackupException("The backup lists an LLM profile twice");
+            throw new UnreadableBackupException("The backup lists a profile twice");
         }
         if (profiles.stream().map(profile -> profile.name().value().toLowerCase(Locale.ROOT)).distinct().count() != profiles.size()) {
-            throw new UnreadableBackupException("The backup lists two LLM profiles with the same name");
+            throw new UnreadableBackupException("The backup lists two profiles with the same name");
         }
         if (users.stream().map(BackupUser::name).distinct().count() != users.size()) {
             throw new UnreadableBackupException("The backup lists a user twice");
         }
         Set<LlmServiceId> ids = services.stream().map(LlmService::id).collect(Collectors.toSet());
         if (ids.size() != services.size()) {
-            throw new UnreadableBackupException("The backup lists an LLM service twice");
+            throw new UnreadableBackupException("The backup lists a service twice");
         }
         if (!ids.containsAll(secrets.keySet())) {
-            throw new UnreadableBackupException("The backup has secrets of an LLM service it does not list");
+            throw new UnreadableBackupException("The backup has secrets of a service it does not list");
         }
         if (!ids.containsAll(inactiveExternalServices.services())) {
-            throw new UnreadableBackupException("The backup deactivates an LLM service it does not list");
+            throw new UnreadableBackupException("The backup deactivates a service it does not list");
         }
     }
 

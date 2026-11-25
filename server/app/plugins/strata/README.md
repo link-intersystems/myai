@@ -1,6 +1,6 @@
 # myai-plugins-strata
 
-Bundled plugin `strata` with the managed LLM service type `strata` on Strata's published image (`ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x`), started with `run` and configured only through environment, so the entrypoint wrapper in Compose and the `containers/<container>.*` settings files go away.
+Bundled plugin `strata` with the managed service type `strata` on Strata's published image (`ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x`), started with `run` and configured only through environment, so the entrypoint wrapper in Compose and the `containers/<container>.*` settings files go away.
 
 - Fixed model selection: one model of the catalog (`StrataCatalog`, the `containers.models` of the old app) → `FAMILY` / `MODEL`; changing it takes effect on restart (a model not in Strata's data is downloaded then).
 - Context → `CONTEXT`; parallel requests beside the first (0–7) → `PARALLEL` (+ 1).

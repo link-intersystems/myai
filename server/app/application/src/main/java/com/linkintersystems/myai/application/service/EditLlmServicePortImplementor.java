@@ -125,7 +125,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         }
         repository.findAll().stream().filter(changed::sharesUrlNameWith).filter(other -> running.isRunning(other.id(), containers)).findFirst()
                 .ifPresent(other -> {
-                    throw new IllegalArgumentException("The running LLM service " + other.name() + " has the URL name "
+                    throw new IllegalArgumentException("The running service " + other.name() + " has the URL name "
                             + changed.urlSegment() + "; stop one of them first");
                 });
     }
@@ -134,7 +134,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         Set<LlmDeviceId> assignable = new HashSet<>(service.devices().devices());
         found.forEach(device -> assignable.add(device.id()));
         changes.devices().stream().filter(device -> !assignable.contains(device)).findFirst().ifPresent(device -> {
-            throw new IllegalArgumentException("Unknown LLM device " + device);
+            throw new IllegalArgumentException("Unknown device " + device);
         });
         return new DeviceAssignment(changes.devices());
     }

@@ -50,7 +50,7 @@ final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage
         String service = settings.get(SERVICE).orElse("");
         Optional<String> model = settings.get(MODEL).filter(value -> !value.isBlank());
         return request -> service.isEmpty()
-                ? new RoutingDecision.Reject(503, "Passthrough has no LLM service: choose one on the routing page")
+                ? new RoutingDecision.Reject(503, "Passthrough has no service: choose one on the routing page")
                 : new RoutingDecision.ForwardUnchanged(service, model);
     }
 
@@ -69,7 +69,7 @@ final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage
         String service = form.first(SERVICE).orElse("").strip();
         Settings settings = subject.with(SERVICE, service).with(MODEL, form.first(MODEL).orElse("").strip());
         if (context.services().stream().noneMatch(target -> target.id().equals(service))) {
-            return new SubmitResult.Invalid(page(settings, "Choose an LLM service", context));
+            return new SubmitResult.Invalid(page(settings, "Choose a service", context));
         }
         return new SubmitResult.Saved(settings);
     }

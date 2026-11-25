@@ -10,7 +10,7 @@ public record LlmServiceTypeId(String value) {
     public LlmServiceTypeId {
         Objects.requireNonNull(value, "value");
         if (!FORMAT.matcher(value).matches()) {
-            throw new IllegalArgumentException("Invalid LLM service type id: " + value);
+            throw new IllegalArgumentException("Invalid service type id: " + value);
         }
     }
 

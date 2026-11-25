@@ -11,7 +11,7 @@ public record LlmProfileName(String value) {
         Objects.requireNonNull(value, "value");
         value = value.strip();
         if (value.isEmpty() || value.length() > MAX_LENGTH) {
-            throw new IllegalArgumentException("An LLM profile name must have 1 to " + MAX_LENGTH + " characters");
+            throw new IllegalArgumentException("A profile name must have 1 to " + MAX_LENGTH + " characters");
         }
     }
 

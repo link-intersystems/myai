@@ -18,7 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class LlmDeviceNeedSemiIntegrationTest {
 
-    private static final String DEVICES_LEGEND = "<legend>LLM devices</legend>";
+    private static final String DEVICES_LEGEND = "<legend>Devices</legend>";
 
     @TempDir
     private Path root;

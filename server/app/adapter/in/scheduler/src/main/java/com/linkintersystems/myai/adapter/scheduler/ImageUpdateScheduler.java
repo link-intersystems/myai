@@ -35,7 +35,7 @@ public final class ImageUpdateScheduler {
         try {
             checks.checkDue();
         } catch (RuntimeException e) {
-            LOG.log(Level.WARNING, "Checking the image versions of the LLM services failed", e);
+            LOG.log(Level.WARNING, "Checking the image versions of the services failed", e);
         }
     }
 }

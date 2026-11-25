@@ -1,8 +1,8 @@
 <div class="passthrough-settings">
-    <p class="muted">Every request, on any path, goes unchanged to one LLM service, so clients see and choose that service's models.</p>
+    <p class="muted">Every request, on any path, goes unchanged to one service, so clients see and choose that service's models.</p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
-    <p class="warning" th:if="${broken}" th:text="|The LLM service ${service} no longer exists.|"></p>
-    <p><label>LLM service
+    <p class="warning" th:if="${broken}" th:text="|The service ${service} no longer exists.|"></p>
+    <p><label>Service
         <select name="service">
             <option value="">(choose)</option>
             <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()} + (${s.reachable()} ? '' : ' (not reachable)')"

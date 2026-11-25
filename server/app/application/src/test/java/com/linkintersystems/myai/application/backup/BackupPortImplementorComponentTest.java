@@ -277,7 +277,7 @@ class BackupPortImplementorComponentTest {
         switcher.startTo("Coding");
 
         assertThatThrownBy(() -> backup.restore(exported, acting)).isInstanceOf(SwitchInProgressException.class)
-                .hasMessage("A switch to the LLM profile Coding is in progress");
+                .hasMessage("A switch to the profile Coding is in progress");
         assertThat(services.find(ollama.id())).isEmpty();
     }
 

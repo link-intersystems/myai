@@ -35,7 +35,7 @@ public final class DeviceSampler {
         try {
             sampling.sample();
         } catch (RuntimeException e) {
-            LOG.log(Level.WARNING, "Sampling the LLM devices failed", e);
+            LOG.log(Level.WARNING, "Sampling the devices failed", e);
         }
     }
 }

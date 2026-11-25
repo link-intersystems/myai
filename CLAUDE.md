@@ -8,7 +8,7 @@ Keep answers shorter. If a step by step guide is the answer, provide one step at
 
 ## Repository Layout
 
-Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, a Docker socket proxy, nginx; Open WebUI, SearXNG and the SearXNG MCP server are myai LLM services, `plugins/open-webui`, `plugins/searxng`, `plugins/searxng-mcp` with its image from `server/mcp`; `plugins/generic` runs any image configured on the service page) and **`server/app/`**, the myai app: one Spring Boot app that runs the LLM services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
+Everything lives under **`server/`**: `server/compose.yaml` (the stack: the myai app, a Docker socket proxy, nginx; Open WebUI, SearXNG and the SearXNG MCP server are myai services, `plugins/open-webui`, `plugins/searxng`, `plugins/searxng-mcp` with its image from `server/mcp`; `plugins/generic` runs any image configured on the service page) and **`server/app/`**, the myai app: one Spring Boot app that runs the services (Ollama, Strata, … as Docker containers it creates), routes inference requests to them (`/router/`), and shows the dashboard. Domain vocabulary: `GLOSSARY.md`; decisions: `docs/adr/`; the refactoring that produced it: `.scratch/myai-app-refactoring/`.
 
 ## myai app (`server/app/`)
 
@@ -21,9 +21,10 @@ Spring Boot 3.5, Java 25 toolchain, Gradle Kotlin DSL; run Gradle from `server/a
 
 Conventions that the code does not show:
 - Place related things next to each other: in a UI, a control or message sits right beside the field or item it acts on (e.g. "Browse versions" beside the image field, not below the form); in code, put what changes together in the same module or class.
+- Users read **service**, **device**, **profile** (and service type, managed/external service): no "LLM" prefix in the UI, messages and docs (`GLOSSARY.md`). The code keeps `LlmService…`, `LlmDevice…`, `LlmProfile…` (also plugin API, packages, stored file names such as `llm-services.json`), to keep them apart from Spring profiles, Docker/Compose services and `ServiceLoader`.
 - Every new feature can be enabled and disabled (by an admin, on the page that configures it), unless the user says otherwise; choose a sensible default state and say which.
-- Plugins decide, the core acts (ADR 0002): an LLM service type returns a `ContainerSpec`, a routing strategy a `RoutingDecision`; only the core talks to Docker, forwards, streams and holds credentials. Plugins depend only on `plugin-api` (JDK only, versioned by `myaiPluginApiVersion` in `gradle.properties` = `MyaiPlugin.API_VERSION`).
-- Every LLM service type, routing strategy type and agent support is a plugin JAR in `plugins/` (built by `myai.plugin-conventions`, its dependencies inside the JAR), implementing exactly one of `LlmServicePlugin`, `RoutingPlugin`, `AgentPlugin`; a new bundled plugin is added to `bundledPlugins` in `boot/build.gradle.kts`. Shared code of routing plugins goes into `plugins/routing-support`, of agent plugins into `plugins/agent-support` (libraries, not plugins).
+- Plugins decide, the core acts (ADR 0002): a service type returns a `ContainerSpec`, a routing strategy a `RoutingDecision`; only the core talks to Docker, forwards, streams and holds credentials. Plugins depend only on `plugin-api` (JDK only, versioned by `myaiPluginApiVersion` in `gradle.properties` = `MyaiPlugin.API_VERSION`).
+- Every service type, routing strategy type and agent support is a plugin JAR in `plugins/` (built by `myai.plugin-conventions`, its dependencies inside the JAR), implementing exactly one of `LlmServicePlugin`, `RoutingPlugin`, `AgentPlugin`; a new bundled plugin is added to `bundledPlugins` in `boot/build.gradle.kts`. Shared code of routing plugins goes into `plugins/routing-support`, of agent plugins into `plugins/agent-support` (libraries, not plugins).
 - Plugin pages are Thymeleaf templates in the plugin JAR rendered by the core (ADR 0003), outside a web context: template variables must be public types, and action forms post to the relative URL `|${serviceId}/actions/<action>|`.
 - Secrets reach plugin pages only as `Secret.REDACTED`; containers and `BearerAuthenticated` get them revealed.
 - POJO means only the official JRE API (`java.*`, `javax.*`), also in tests: no `com.sun.*`/`sun.*` (stub HTTP servers in tests: `testing/http-stub`, on `java.net.ServerSocket`, not `com.sun.net.httpserver`).
@@ -32,7 +33,7 @@ Conventions that the code does not show:
 
 ## Server stack (`server/`)
 
-`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` the app (`/myai/…` redirects there; service web UIs only below `/services/<id>/web/direct/`), `/router/` the app's router. The LLM services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the LLM services.
+`server/compose.yaml` plus `server/.env` (edited directly: `RENDER_GID`, `VIDEO_GID`, `DOCKER_GID`, secrets, ports; no `.env.example`). `docker compose up -d --build` in `server/`; `./configure.sh` generates the TLS cert and sets `NGINX_SERVER_NAME`. nginx (`server/nginx/nginx.conf.template`): `/` the app (`/myai/…` redirects there; service web UIs only below `/services/<id>/web/direct/`), `/router/` the app's router. The services are not in Compose: the app creates them on the network `myai-llm` through `docker-proxy`, whose allow-list must cover the Docker API calls listed in `server/app/adapter/out/docker/README.md`. `server/ansible/` sets up a plain Ubuntu server and installs `myai.service`, which starts `compose.yaml` at boot (`server/ansible/README.md`). `server/README.md`, `server/CONTEXT.md` and `server/docs/` partly describe the stack before the myai app took over the services.
 
 ## Coding-agent scripts (`coding-agents/`)
 
@@ -49,7 +50,7 @@ Scripts use built-in commands wherever possible, so they need nothing installed 
 ## Other tools
 
 - `tools/idea/formatter/` — Dockerized IntelliJ IDEA command-line formatter for batch-formatting the repo using `.idea/codeStyles/Project.xml`; see `tools/idea/formatter/README.md` for build/run invocations and flag details.
-- `scripts/check-gpus.sh` — run on the myai server to list the host's GPU device nodes and those inside the running LLM service containers.
+- `scripts/check-gpus.sh` — run on the myai server to list the host's GPU device nodes and those inside the running service containers.
 
 ## Agent skills
 

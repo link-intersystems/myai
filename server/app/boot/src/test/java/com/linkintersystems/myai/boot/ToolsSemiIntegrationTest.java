@@ -51,7 +51,7 @@ class ToolsSemiIntegrationTest {
         try (RunningMyai target = new RunningMyai(root.resolve("target"))) {
             String page = target.upload("/tools/backup/import", "file", "backup.json", withSecrets).body();
 
-            assertThat(page).contains("1 LLM services added, 0 replaced; 1 routing strategies added").contains("1 users added")
+            assertThat(page).contains("1 services added, 0 replaced; 1 routing strategies added").contains("1 users added")
                     .contains("secrets restored").contains("Your own account was left unchanged");
             try (RunningMyai ada = target.anotherBrowser()) {
                 ada.logIn("ada", "lovelace1");
@@ -60,7 +60,7 @@ class ToolsSemiIntegrationTest {
             assertThat(target.get("/services").body()).contains("Search");
             assertThat(target.get("/routing").body()).contains("Direct");
             assertThat(target.upload("/tools/backup/import", "file", "backup.json", exported).body())
-                    .contains("0 LLM services added, 1 replaced");
+                    .contains("0 services added, 1 replaced");
             assertThat(target.upload("/tools/backup/import", "file", "x.json", "nope").body()).contains("no readable myai backup");
         }
     }

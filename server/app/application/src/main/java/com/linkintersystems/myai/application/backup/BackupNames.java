@@ -31,14 +31,14 @@ final class BackupNames {
                 .filter(service -> backup.services().stream().noneMatch(imported -> imported.id().equals(service.id())));
         Stream<String> serviceNames = Stream.concat(kept, backup.services().stream()).map(service -> service.name().value());
         duplicateOf(serviceNames).ifPresent(name -> {
-            throw rejected("LLM service", name);
+            throw rejected("service", name);
         });
         duplicateOf(restoredRouting.strategies().stream().map(RoutingStrategyConfig::name).map(name -> name.value()))
                 .ifPresent(name -> {
                     throw rejected("routing strategy", name);
                 });
         duplicateOf(profileNamesAfter(backup)).ifPresent(name -> {
-            throw rejected("LLM profile", name);
+            throw rejected("profile", name);
         });
     }
 

@@ -1,8 +1,8 @@
 <div class="payload-based-settings">
-    <p class="muted">The router model reads the latest user text of a request and picks the route whose criteria it matches; the request goes to that route's LLM service and model (empty model: the request's own). Without text, with one route, or when the router model fails, the default route is used.</p>
+    <p class="muted">The router model reads the latest user text of a request and picks the route whose criteria it matches; the request goes to that route's service and model (empty model: the request's own). Without text, with one route, or when the router model fails, the default route is used.</p>
     <ul class="error" th:unless="${errors.isEmpty()}"><li th:each="e : ${errors}" th:text="${e}"></li></ul>
     <h4>Router model</h4>
-    <p><label>LLM service
+    <p><label>Service
         <select name="classifier-service">
             <option value="">(choose)</option>
             <option th:each="s : ${services}" th:value="${s.id()}" th:text="${s.name()} + (${s.reachable()} ? '' : ' (not reachable)')"
@@ -14,7 +14,7 @@
     <p><label>Classifier instruction<br><input name="instructions" th:value="${instructions}" size="90"></label></p>
     <h4>Routes</h4>
     <table>
-        <thead><tr><th>Route</th><th>Criteria</th><th>LLM service</th><th>Model</th><th>Default</th><th></th></tr></thead>
+        <thead><tr><th>Route</th><th>Criteria</th><th>Service</th><th>Model</th><th>Default</th><th></th></tr></thead>
         <tbody>
         <tr th:each="r : ${routes}">
             <td><input th:name="|route-${r.index()}-name|" th:value="${r.get('name')}" size="12"></td>

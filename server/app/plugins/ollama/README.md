@@ -1,6 +1,6 @@
 # myai-plugins-ollama
 
-Bundled plugin `ollama` with two managed LLM service types on stock Ollama images (no custom image, no entrypoint wrapper):
+Bundled plugin `ollama` with two managed service types on stock Ollama images (no custom image, no entrypoint wrapper):
 
 | Type | Image (default) | Devices passed |
 |---|---|---|

@@ -4,7 +4,7 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main class="container-files" th:with="sid=${page.serviceId()}">
-    <p><a th:href="@{/services}">LLM services</a> › <a th:href="@{/services/{id}(id=${sid})}" th:text="${page.view().name().value()}">service</a></p>
+    <p><a th:href="@{/services}">Services</a> › <a th:href="@{/services/{id}(id=${sid})}" th:text="${page.view().name().value()}">service</a></p>
     <div class="files-title">
         <h2>Container files</h2>
         <span th:if="${page.running()}" class="badge online" title="Online: the service answers requests" role="img" aria-label="online"></span>

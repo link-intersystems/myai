@@ -87,11 +87,11 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
                 errors.add("Two routes are named " + name);
             }
             if (route.get("service").isEmpty()) {
-                errors.add("The route " + name + " needs an LLM service");
+                errors.add("The route " + name + " needs a service");
             }
         }
         if (settings.get(DEFAULT_SERVICE).orElse("").isEmpty() && !settings.get(DEFAULT_MODEL).orElse("").isEmpty()) {
-            errors.add("The default route needs an LLM service for its model");
+            errors.add("The default route needs a service for its model");
         }
         return errors;
     }
