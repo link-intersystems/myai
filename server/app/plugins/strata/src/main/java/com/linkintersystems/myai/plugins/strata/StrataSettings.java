@@ -12,9 +12,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 final class StrataSettings {
@@ -36,6 +38,8 @@ final class StrataSettings {
             "Prompt cache must be empty or 0 to 99 checkpoints");
     static final EngineOption PROMPT_CACHE_EVERY = new EngineOption("prompt-cache-every", Pattern.compile("[1-9]\\d{0,6}"),
             "Prompt cache every must be empty or a positive number of tokens");
+    static final EngineOption CONVERSATION_CACHE = new EngineOption("conversation-cache-mib", Pattern.compile("\\d{1,7}"),
+            "Conversation cache must be empty or 0 to 9999999 MiB");
     static final EngineOption PREFILL = new EngineOption("prefill", Pattern.compile("auto(:[1-9]\\d{0,5})?|[1-9]\\d{0,5}"),
             "Prefill must be empty, auto, auto:<tokens> or a number of tokens");
     static final EngineOption PREFILL_PIPE = new EngineOption("prefill-pipe", Pattern.compile("\\d{1,6}"),
@@ -44,14 +48,17 @@ final class StrataSettings {
             "Expert cache must be empty, auto or a number");
     static final EngineOption LAYER_SPLIT = new EngineOption("layer-split", LayerSplit.FORMAT,
             "Layer split must be empty, auto or first layers separated by commas");
+    static final EngineOption PIPELINE_WINDOWS = new EngineOption("pipeline-windows", Pattern.compile("[0-2]"),
+            "Pipeline windows must be empty, 0, 1 or 2");
     static final EngineOption SPEC = new EngineOption("spec", Pattern.compile("[1-9]\\d?"),
             "Spec must be empty or 1 to 99 tokens");
     static final EngineOption SPEC_MIN_P = new EngineOption("spec-min-p", Pattern.compile("0(\\.\\d{1,6})?|1(\\.0{1,6})?"),
             "Spec min p must be empty or a number from 0 to 1");
 
     private static final int PRESET_HASH_BYTES = 4;
-    private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, PREFILL, PREFILL_PIPE,
-            EXPERT_CACHE, LAYER_SPLIT, SPEC, SPEC_MIN_P);
+    private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, CONVERSATION_CACHE,
+            PREFILL, PREFILL_PIPE,
+            EXPERT_CACHE, LAYER_SPLIT, PIPELINE_WINDOWS, SPEC, SPEC_MIN_P);
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
 
     private final Settings settings;
@@ -104,6 +111,14 @@ final class StrataSettings {
                 .toList());
     }
 
+    boolean passes(EngineOption option) {
+        return !value(option.enabledKey()).equals("false");
+    }
+
+    Map<String, Boolean> passedEngineOptions() {
+        return ENGINE_OPTIONS.stream().collect(Collectors.toMap(EngineOption::key, this::passes));
+    }
+
     String preset(List<LlmDevice> assigned) {
         return "myai-" + HexFormat.of().formatHex(sha256(engineSettings(assigned)), 0, PRESET_HASH_BYTES);
     }
@@ -118,7 +133,7 @@ final class StrataSettings {
 
     private String engineValue(EngineOption option, int gpus) {
         boolean unusableSplit = option.equals(LAYER_SPLIT) && !new LayerSplit(value(LAYER_SPLIT.key())).appliesTo(gpus);
-        return unusableSplit ? "" : value(option.key());
+        return unusableSplit || !passes(option) ? "" : value(option.key());
     }
 
     Validated parse(FormData form, List<LlmDevice> assigned) {
@@ -132,7 +147,8 @@ final class StrataSettings {
                 .with(DATA_PATH, checked(form, DATA_PATH, text -> text.isEmpty() || (text.startsWith("/") && !text.contains("..")),
                         "Data path must be empty or an absolute host path", errors));
         for (EngineOption option : ENGINE_OPTIONS) {
-            parsed = parsed.with(option.key(), checked(form, option.key(), option::accepts, option.error(), errors));
+            parsed = parsed.with(option.key(), checked(form, option.key(), option::accepts, option.error(), errors))
+                    .with(option.enabledKey(), String.valueOf(form.first(option.enabledKey()).isPresent()));
         }
         for (GpuRole role : new StrataSettings(parsed).roles(assigned)) {
             if (form.first(role.field()).isPresent()) {
@@ -145,8 +161,9 @@ final class StrataSettings {
         } else if (roles.stream().noneMatch(role -> role.role().equals("main"))) {
             errors.add("One GPU must have the role main");
         }
-        String layerSplit = new StrataSettings(parsed).value(LAYER_SPLIT.key());
-        if (LAYER_SPLIT.accepts(layerSplit) && !new LayerSplit(layerSplit).fits(roles.size())) {
+        StrataSettings parsedSettings = new StrataSettings(parsed);
+        String layerSplit = parsedSettings.value(LAYER_SPLIT.key());
+        if (parsedSettings.passes(LAYER_SPLIT) && LAYER_SPLIT.accepts(layerSplit) && !new LayerSplit(layerSplit).fits(roles.size())) {
             errors.add("Layer split needs one rising first layer for each GPU after the first");
         }
         String apiKey = form.first(API_KEY).orElse("").strip();

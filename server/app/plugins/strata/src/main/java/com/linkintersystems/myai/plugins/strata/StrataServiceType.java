@@ -172,9 +172,12 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
         variables.put("promptCache", settings.value(StrataSettings.PROMPT_CACHE.key()));
         variables.put("promptCacheEvery", settings.value(StrataSettings.PROMPT_CACHE_EVERY.key()));
         variables.put("prefill", settings.value(StrataSettings.PREFILL.key()));
+        variables.put("conversationCache", settings.value(StrataSettings.CONVERSATION_CACHE.key()));
         variables.put("prefillPipe", settings.value(StrataSettings.PREFILL_PIPE.key()));
         variables.put("expertCache", settings.value(StrataSettings.EXPERT_CACHE.key()));
         variables.put("layerSplit", settings.value(StrataSettings.LAYER_SPLIT.key()));
+        variables.put("passed", settings.passedEngineOptions());
+        variables.put("pipelineWindows", settings.value(StrataSettings.PIPELINE_WINDOWS.key()));
         variables.put("spec", settings.value(StrataSettings.SPEC.key()));
         variables.put("specMinP", settings.value(StrataSettings.SPEC_MIN_P.key()));
         return context.render("settings", variables);

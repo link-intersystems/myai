@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.plugins.strata;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
@@ -83,15 +84,40 @@ class StrataPluginComponentTest {
 
     @Test
     void passesSavedEngineTuningToStrata() {
-        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(Map.of("kv", "q4_0",
-                "prompt-cache", "6", "prompt-cache-every", "8192", "prefill", "auto:16384", "prefill-pipe", "1",
-                "expert-cache", "auto", "layer-split", "24", "spec", "4", "spec-min-p", "0.5")), page);
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(passed(Map.ofEntries(entry("kv", "q4_0"),
+                entry("prompt-cache", "6"), entry("prompt-cache-every", "8192"), entry("conversation-cache-mib", "4096"),
+                entry("prefill", "auto:16384"), entry("prefill-pipe", "1"), entry("expert-cache", "auto"), entry("layer-split", "24"),
+                entry("pipeline-windows", "2"), entry("spec", "4"), entry("spec-min-p", "0.5")))), page);
 
         assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
                 strata.containerSpec(config(saved.settings(), GPU0, GPU1)).environment()).containsEntry("KV", "q4_0")
                 .containsEntry("STRATA_SET",
-                        "prompt-cache=6 prompt-cache-every=8192 prefill=auto:16384 prefill-pipe=1 expert-cache=auto layer-split=24"
-                                + " spec=4 spec-min-p=0.5"));
+                        "prompt-cache=6 prompt-cache-every=8192 conversation-cache-mib=4096 prefill=auto:16384 prefill-pipe=1 expert-cache=auto layer-split=24"
+                                + " pipeline-windows=2 spec=4 spec-min-p=0.5"));
+    }
+
+    @Test
+    void passesTuningSavedBeforeItCouldBeDisabled() {
+        assertThat(strata.containerSpec(config(settings.with("prefill", "4096"), GPU0)).environment())
+                .containsEntry("STRATA_SET", "prefill=4096");
+    }
+
+    @Test
+    void keepsButDoesNotPassTuningThatIsNotChecked() {
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0),
+                form(Map.of("prefill", "4096", "spec", "4", "spec-enabled", "true")), page);
+
+        assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> {
+            assertThat(saved.settings().get("prefill")).contains("4096");
+            assertThat(strata.containerSpec(config(saved.settings(), GPU0)).environment()).containsEntry("STRATA_SET", "spec=4");
+        });
+    }
+
+    @Test
+    void acceptsALayerSplitThatDoesNotFitWhenItIsNotPassed() {
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0, GPU1), form(Map.of("layer-split", "24,36")), page);
+
+        assertThat(result).isInstanceOf(SubmitResult.Saved.class);
     }
 
     @Test
@@ -111,9 +137,13 @@ class StrataPluginComponentTest {
                 .isEqualTo(List.of("Spec must be empty or 1 to 99 tokens"));
         assertThat(errors(config(settings, GPU0), Map.of("spec-min-p", "1.5")))
                 .isEqualTo(List.of("Spec min p must be empty or a number from 0 to 1"));
+        assertThat(errors(config(settings, GPU0), Map.of("conversation-cache-mib", "-1")))
+                .isEqualTo(List.of("Conversation cache must be empty or 0 to 9999999 MiB"));
+        assertThat(errors(config(settings, GPU0), Map.of("pipeline-windows", "3")))
+                .isEqualTo(List.of("Pipeline windows must be empty, 0, 1 or 2"));
         assertThat(errors(config(settings, GPU0), Map.of("kv", "q2")))
                 .isEqualTo(List.of("Unknown KV format"));
-        assertThat(errors(config(settings, GPU0, GPU1), Map.of("layer-split", "24,36")))
+        assertThat(errors(config(settings, GPU0, GPU1), Map.of("layer-split", "24,36", "layer-split-enabled", "true")))
                 .isEqualTo(List.of("Layer split needs one rising first layer for each GPU after the first"));
     }
 
@@ -255,6 +285,12 @@ class StrataPluginComponentTest {
 
     private LlmServiceConfig config(Settings settings, LlmDevice... devices) {
         return new LlmServiceConfig("s1", "Strata", settings, List.of(devices));
+    }
+
+    private Map<String, String> passed(Map<String, String> tuning) {
+        Map<String, String> fields = new LinkedHashMap<>(tuning);
+        tuning.keySet().forEach(key -> fields.put(key + "-enabled", "true"));
+        return fields;
     }
 
     private FormData form(Map<String, String> overrides) {

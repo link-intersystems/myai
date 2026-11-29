@@ -15,6 +15,10 @@ record EngineOption(String key, Pattern format, String error) {
         return text.isEmpty() || format.matcher(text).matches();
     }
 
+    String enabledKey() {
+        return key + "-enabled";
+    }
+
     String assignment(String value) {
         return key + "=" + value;
     }

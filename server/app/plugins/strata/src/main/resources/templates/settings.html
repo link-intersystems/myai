@@ -15,22 +15,26 @@
         </select></label> <span class="muted">q4_0 needs half the memory of int8</span></p>
     <div class="form-section collapsible">
         <div class="section-title"><label><input type="checkbox" th:checked="${!errors.isEmpty()}"> Engine tuning</label></div>
-        <p class="muted">Empty: Strata's default.</p>
-        <p><label><span>Prompt cache<small class="field-source">STRATA_SET: prompt-cache</small></span> <input name="prompt-cache" inputmode="numeric" pattern="\d+" th:value="${promptCache}"></label>
-            <span class="muted">checkpoints kept in RAM, about 118 MB each; 0 turns it off</span></p>
-        <p><label><span>Prompt cache every<small class="field-source">STRATA_SET: prompt-cache-every</small></span> <input name="prompt-cache-every" inputmode="numeric" pattern="[1-9]\d*" th:value="${promptCacheEvery}"></label>
-            <span class="muted">prompt tokens between checkpoints; Strata's docs give 16K as the default</span></p>
-        <p><label><span>Prefill<small class="field-source">STRATA_SET: prefill</small></span> <input name="prefill" th:value="${prefill}" placeholder="auto"></label>
-            <span class="muted">prompt tokens per chunk: auto, auto:16384 or 4096</span></p>
-        <p><label><span>Prefill pipe<small class="field-source">STRATA_SET: prefill-pipe</small></span> <input name="prefill-pipe" inputmode="numeric" pattern="\d+" th:value="${prefillPipe}" placeholder="0"></label>
-            <span class="muted">layer split only: chunk cost ratio in tokens; 1 evens chunks out, a wrong value slows prompts</span></p>
-        <p><label><span>Expert cache<small class="field-source">STRATA_SET: expert-cache</small></span> <input name="expert-cache" th:value="${expertCache}" placeholder="auto"></label>
+        <p class="muted">Empty: Strata's default. Not passed: the value is kept but not sent to Strata, e.g. for a Strata version that does not know the setting.</p>
+        <p><label><span>Conversation cache<small class="field-source">STRATA_SET: conversation-cache-mib</small></span> <span><input name="conversation-cache-mib" inputmode="numeric" pattern="\d{1,7}" th:value="${conversationCache}" placeholder="auto"> <input type="checkbox" name="conversation-cache-mib-enabled" value="true" th:checked="${passed['conversation-cache-mib']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">MiB of RAM for parked conversations; empty: sized from the free RAM, up to 8192; 0 turns it off</span></p>
+        <p><label><span>Expert cache<small class="field-source">STRATA_SET: expert-cache</small></span> <span><input name="expert-cache" th:value="${expertCache}" placeholder="auto"> <input type="checkbox" name="expert-cache-enabled" value="true" th:checked="${passed['expert-cache']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
             <span class="muted">experts kept in VRAM: auto or a number; 0 costs speed</span></p>
-        <p><label><span>Layer split<small class="field-source">STRATA_SET: layer-split</small></span> <input name="layer-split" th:value="${layerSplit}" placeholder="auto"></label>
+        <p><label><span>Layer split<small class="field-source">STRATA_SET: layer-split</small></span> <span><input name="layer-split" th:value="${layerSplit}" placeholder="auto"> <input type="checkbox" name="layer-split-enabled" value="true" th:checked="${passed['layer-split']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
             <span class="muted">several GPUs: auto, or the first layer of each GPU after the first, e.g. 24</span></p>
-        <p><label><span>Spec<small class="field-source">STRATA_SET: spec</small></span> <input name="spec" inputmode="numeric" pattern="[1-9]\d?" th:value="${spec}" placeholder="4"></label>
+        <p><label><span>Pipeline windows<small class="field-source">STRATA_SET: pipeline-windows</small></span> <span><input name="pipeline-windows" inputmode="numeric" pattern="[0-2]" th:value="${pipelineWindows}" placeholder="auto"> <input type="checkbox" name="pipeline-windows-enabled" value="true" th:checked="${passed['pipeline-windows']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">layer split only: 2 lets the first GPU start the next window early, 0 turns it off; on by default on RDNA4, costs 160 MB expert cache per GPU</span></p>
+        <p><label><span>Prefill<small class="field-source">STRATA_SET: prefill</small></span> <span><input name="prefill" th:value="${prefill}" placeholder="auto"> <input type="checkbox" name="prefill-enabled" value="true" th:checked="${passed['prefill']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">prompt tokens per chunk: auto, auto:16384 or 4096</span></p>
+        <p><label><span>Prefill pipe<small class="field-source">STRATA_SET: prefill-pipe</small></span> <span><input name="prefill-pipe" inputmode="numeric" pattern="\d+" th:value="${prefillPipe}" placeholder="0"> <input type="checkbox" name="prefill-pipe-enabled" value="true" th:checked="${passed['prefill-pipe']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">layer split only: chunk cost ratio in tokens; 1 evens chunks out, a wrong value slows prompts</span></p>
+        <p><label><span>Prompt cache<small class="field-source">STRATA_SET: prompt-cache</small></span> <span><input name="prompt-cache" inputmode="numeric" pattern="\d+" th:value="${promptCache}"> <input type="checkbox" name="prompt-cache-enabled" value="true" th:checked="${passed['prompt-cache']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">checkpoints kept in RAM, about 118 MB each; 0 turns it off</span></p>
+        <p><label><span>Prompt cache every<small class="field-source">STRATA_SET: prompt-cache-every</small></span> <span><input name="prompt-cache-every" inputmode="numeric" pattern="[1-9]\d*" th:value="${promptCacheEvery}"> <input type="checkbox" name="prompt-cache-every-enabled" value="true" th:checked="${passed['prompt-cache-every']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">prompt tokens between checkpoints; Strata's docs give 16K as the default</span></p>
+        <p><label><span>Spec<small class="field-source">STRATA_SET: spec</small></span> <span><input name="spec" inputmode="numeric" pattern="[1-9]\d?" th:value="${spec}" placeholder="4"> <input type="checkbox" name="spec-enabled" value="true" th:checked="${passed['spec']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
             <span class="muted">tokens guessed ahead to speed up answers</span></p>
-        <p><label><span>Spec min p<small class="field-source">STRATA_SET: spec-min-p</small></span> <input name="spec-min-p" inputmode="decimal" pattern="0(\.\d{1,6})?|1(\.0{1,6})?" th:value="${specMinP}" placeholder="0.5"></label>
+        <p><label><span>Spec min p<small class="field-source">STRATA_SET: spec-min-p</small></span> <span><input name="spec-min-p" inputmode="decimal" pattern="0(\.\d{1,6})?|1(\.0{1,6})?" th:value="${specMinP}" placeholder="0.5"> <input type="checkbox" name="spec-min-p-enabled" value="true" th:checked="${passed['spec-min-p']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
             <span class="muted">0 to 1: how sure the draft layer must be before a guess is used</span></p>
     </div>
     <fieldset class="rows">
