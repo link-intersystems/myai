@@ -40,6 +40,18 @@ final class StrataSettings {
             "Prompt cache every must be empty or a positive number of tokens");
     static final EngineOption CONVERSATION_CACHE = new EngineOption("conversation-cache-mib", Pattern.compile("\\d{1,7}"),
             "Conversation cache must be empty or 0 to 9999999 MiB");
+    static final EngineOption CONVERSATION_CACHE_SLOTS = new EngineOption("conversation-cache-slots", Pattern.compile("\\d{1,3}"),
+            "Conversation cache slots must be empty or 0 to 999");
+    static final EngineOption CONVERSATION_CACHE_MIN_FREE = new EngineOption("conversation-cache-min-free-mib", Pattern.compile("\\d{1,7}"),
+            "Conversation cache min free must be empty or 0 to 9999999 MiB");
+    static final EngineOption CONVERSATION_CACHE_MIN_TOKENS = new EngineOption("conversation-cache-min-tokens", Pattern.compile("\\d{1,7}"),
+            "Conversation cache min tokens must be empty or 0 to 9999999 tokens");
+    static final EngineOption CONVERSATION_CACHE_PARK_GAIN = new EngineOption("conversation-cache-park-gain", Pattern.compile("\\d{1,7}"),
+            "Conversation cache park gain must be empty or 0 to 9999999 tokens");
+    static final EngineOption CONVERSATION_CACHE_REWIND_KEEP = new EngineOption("conversation-cache-rewind-keep", Pattern.compile("\\d{1,7}"),
+            "Conversation cache rewind keep must be empty or 0 to 9999999 tokens");
+    static final EngineOption CONVERSATION_CACHE_SWAP_BLOCK = new EngineOption("conversation-cache-swap-block-mib", Pattern.compile("0|[1-9]\\d?|1\\d\\d|2[0-4]\\d|25[0-6]"),
+            "Conversation cache swap block must be empty or 0 to 256 MiB");
     static final EngineOption PREFILL = new EngineOption("prefill", Pattern.compile("auto(:[1-9]\\d{0,5})?|[1-9]\\d{0,5}"),
             "Prefill must be empty, auto, auto:<tokens> or a number of tokens");
     static final EngineOption PREFILL_PIPE = new EngineOption("prefill-pipe", Pattern.compile("\\d{1,6}"),
@@ -50,15 +62,27 @@ final class StrataSettings {
             "Layer split must be empty, auto or first layers separated by commas");
     static final EngineOption PIPELINE_WINDOWS = new EngineOption("pipeline-windows", Pattern.compile("[0-2]"),
             "Pipeline windows must be empty, 0, 1 or 2");
+    static final EngineOption RESIDENT_BUDGET = new EngineOption("resident-budget-gib", Pattern.compile("[1-9]\\d{0,3}"),
+            "Resident budget must be empty or 1 to 9999 GiB");
     static final EngineOption SPEC = new EngineOption("spec", Pattern.compile("[1-9]\\d?"),
             "Spec must be empty or 1 to 99 tokens");
     static final EngineOption SPEC_MIN_P = new EngineOption("spec-min-p", Pattern.compile("0(\\.\\d{1,6})?|1(\\.0{1,6})?"),
             "Spec min p must be empty or a number from 0 to 1");
+    static final EngineOption PREFILL_CPU_SHARE = new EngineOption("STRATA_PREFILL_CPU_SHARE",
+            Pattern.compile("auto|0(\\.\\d{1,6})?|1(\\.0{1,6})?"), "CPU prefill share must be empty, auto or a number from 0 to 1");
+    static final EngineOption HC_Q8 = new EngineOption("STRATA_HC_Q8", Pattern.compile("[01]"), "HC Q8 must be empty, 0 or 1");
+    static final EngineOption KVA = new EngineOption("STRATA_KVA", Pattern.compile("[01]"), "KVA must be empty, 0 or 1");
+    static final EngineOption ROUTE_PRIOR = new EngineOption("STRATA_ROUTE_PRIOR", Pattern.compile("\\d{1,2}(\\.\\d{1,3})?"),
+            "Route prior must be empty or a number from 0 to 99.999");
+    static final EngineOption ROUTE_TAIL_SKIP = new EngineOption("STRATA_ROUTE_TAIL_SKIP", Pattern.compile("\\d"),
+            "Route tail skip must be empty or a rank from 0 to 9");
 
     private static final int PRESET_HASH_BYTES = 4;
-    private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, CONVERSATION_CACHE,
+    private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, CONVERSATION_CACHE, CONVERSATION_CACHE_SLOTS,
+            CONVERSATION_CACHE_MIN_FREE, CONVERSATION_CACHE_MIN_TOKENS, CONVERSATION_CACHE_PARK_GAIN, CONVERSATION_CACHE_REWIND_KEEP, CONVERSATION_CACHE_SWAP_BLOCK,
             PREFILL, PREFILL_PIPE,
-            EXPERT_CACHE, LAYER_SPLIT, PIPELINE_WINDOWS, SPEC, SPEC_MIN_P);
+            EXPERT_CACHE, RESIDENT_BUDGET, LAYER_SPLIT, PIPELINE_WINDOWS, SPEC, SPEC_MIN_P,
+            PREFILL_CPU_SHARE, HC_Q8, KVA, ROUTE_PRIOR, ROUTE_TAIL_SKIP);
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
 
     private final Settings settings;
