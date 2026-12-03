@@ -5,7 +5,7 @@
     --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
     --warn: #dc2626; --power: #ea580c;
     --console-bg: #1f2330; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #343a4c;
-    --pastel-load: #a7f3d0; --pastel-temperature: #fecaca; --pastel-power: #fed7aa; --pastel-memory: #bae6fd; --pastel-clock: #ddd6fe;
+    --pastel-load: #a7f3d0; --pastel-temperature: #fecaca; --pastel-power: #fed7aa; --pastel-memory: #bae6fd; --pastel-clock: #e4e0f5;
     --online: #15803d; --online-bg: #dcfce7; --starting: #c2410c; --starting-bg: #ffedd5; --offline: #b91c1c; --offline-bg: #fee2e2;
     --secondary: #475569; --secondary-bg: #f1f5f9; --info: #0369a1; --info-bg: #e0f2fe; }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
@@ -14,7 +14,7 @@
     --shadow: 0 1px 3px 0 rgb(0 0 0 / 40%); --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 50%);
     --warn: #f87171; --power: #fb923c;
     --console-bg: #0e0f13; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #2a2d36;
-    --pastel-load: #1f5a47; --pastel-temperature: #6b3434; --pastel-power: #6b4527; --pastel-memory: #1e4f66; --pastel-clock: #3f3366;
+    --pastel-load: #1f5a47; --pastel-temperature: #6b3434; --pastel-power: #6b4527; --pastel-memory: #1e4f66; --pastel-clock: #342e4d;
     --online: #4ade80; --online-bg: rgb(74 222 128 / 16%); --starting: #fb923c; --starting-bg: rgb(251 146 60 / 16%);
     --offline: #f87171; --offline-bg: rgb(248 113 113 / 16%); --secondary: #d4d4d8; --secondary-bg: #27272a;
     --info: #38bdf8; --info-bg: rgb(56 189 248 / 16%); } }
