@@ -4,6 +4,7 @@ import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
+import com.linkintersystems.myai.plugins.routing.RouteEffort;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,7 +53,8 @@ final class PayloadRoutes implements RoutingStrategy {
             return new RoutingDecision.Reject(503, "The route " + route.get("name") + " has no service");
         }
         String model = route.get("model");
-        return new RoutingDecision.RouteTo(route.get("service"), model.isEmpty() ? request.model().orElse("") : model);
+        return new RoutingDecision.RouteTo(route.get("service"), model.isEmpty() ? request.model().orElse("") : model,
+                new RouteEffort().of(route));
     }
 
     private RoutingDecision forwardToDefault(InferenceRequest request) {

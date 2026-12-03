@@ -5,10 +5,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.port.out.router.InferenceJsonPort;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -38,6 +40,32 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
             ((ObjectNode) request).put("model", model);
             return bytes(request);
         }).orElse(body);
+    }
+
+    @Override
+    public byte[] withEffort(ApiFlavor api, byte[] body, Effort effort) {
+        return object(body).map(request -> {
+            ObjectNode object = (ObjectNode) request;
+            if (api == ApiFlavor.ANTHROPIC) {
+                outputConfigOf(object).put("effort", anthropicEffort(effort));
+            } else {
+                object.put("reasoning_effort", openAiEffort(effort));
+            }
+            return bytes(object);
+        }).orElse(body);
+    }
+
+    private ObjectNode outputConfigOf(ObjectNode request) {
+        JsonNode outputConfig = request.path("output_config");
+        return outputConfig.isObject() ? (ObjectNode) outputConfig : request.putObject("output_config");
+    }
+
+    private String anthropicEffort(Effort effort) {
+        return effort.name().toLowerCase(Locale.ROOT);
+    }
+
+    private String openAiEffort(Effort effort) {
+        return effort == Effort.MAX ? "high" : effort.name().toLowerCase(Locale.ROOT);
     }
 
     @Override

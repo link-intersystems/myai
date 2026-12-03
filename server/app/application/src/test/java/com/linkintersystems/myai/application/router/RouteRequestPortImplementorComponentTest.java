@@ -3,10 +3,12 @@ package com.linkintersystems.myai.application.router;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
@@ -172,6 +174,48 @@ class RouteRequestPortImplementorComponentTest {
     }
 
     @Test
+    void leavesTheClientsEffortAloneWithoutAnOverride() throws IOException {
+        activate();
+        LlmServiceId remote = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(remote.value(), "qwen3"));
+
+        route("POST", "/v1/chat/completions", MESSAGE);
+
+        assertThat(forwardedBody()).doesNotContain("effort");
+    }
+
+    @Test
+    void setsTheEffortOfTheChosenRouteInTheApiTheServiceIsSentIn() throws IOException {
+        activate();
+        LlmServiceId openAiOnly = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(openAiOnly.value(), "qwen3", Optional.of(Effort.LOW)));
+
+        route("POST", "/v1/messages", MESSAGE);
+
+        assertThat(forwardedBody()).startsWith("ANTHROPIC->OPENAI {\"model\":\"qwen3\"").endsWith(" effort OPENAI LOW");
+    }
+
+    @Test
+    void theStrategysEffortReplacesTheRoutesForEveryInferenceRequest() throws IOException {
+        RoutingStrategyId strategy = fixture.fakeStrategy("Fake");
+        fixture.activation().activate(strategy);
+        fixture.editing().submit(strategy, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.empty(),
+                Optional.of(EffortOverride.MAX), Map.of("level", List.of("1"))));
+        LlmServiceId remote = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> request.kind() == RequestKind.OTHER
+                ? new RoutingDecision.ForwardUnchanged(remote.value(), Optional.empty())
+                : new RoutingDecision.RouteTo(remote.value(), "qwen3", Optional.of(Effort.LOW)));
+
+        route("POST", "/v1/chat/completions", MESSAGE);
+        route("POST", "/v1/embeddings", MESSAGE);
+
+        assertThat(fixture.forwarding.forwarded()).extracting(forwarded -> new String(forwarded.body(), StandardCharsets.UTF_8))
+                .satisfiesExactly(
+                        chat -> assertThat(chat).endsWith(" effort OPENAI MAX"),
+                        other -> assertThat(other).doesNotContain("effort"));
+    }
+
+    @Test
     void rejectsRequestsThatCannotBeTranslated() throws IOException {
         activate();
         LlmServiceId openAiOnly = fixture.externalService("Remote");
@@ -264,6 +308,10 @@ class RouteRequestPortImplementorComponentTest {
         assertThat(fixture.forwarding.forwarded().getFirst().uri()).hasToString("http://c2:8000/v1/messages");
         assertThat(fixture.strategy.lastContext().services()).extracting(target -> target.id() + " " + target.name())
                 .containsExactly("ollama Ollama");
+    }
+
+    private String forwardedBody() {
+        return new String(fixture.forwarding.forwarded().getFirst().body(), StandardCharsets.UTF_8);
     }
 
     private void activate() {

@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
@@ -38,6 +39,7 @@ public final class RoutingPageController {
 
     static final String NAME_FIELD = "strategy-name";
     static final String API_MODE_FIELD = "strategy-api-mode";
+    static final String EFFORT_FIELD = "strategy-effort";
 
     private final ListRoutingStrategiesPort strategies;
     private final CreateRoutingStrategyPort creation;
@@ -138,15 +140,19 @@ public final class RoutingPageController {
         model.addAttribute("error", error);
         model.addAttribute("nameField", NAME_FIELD);
         model.addAttribute("apiModeField", API_MODE_FIELD);
+        model.addAttribute("effortField", EFFORT_FIELD);
+        model.addAttribute("efforts", EffortOverride.values());
         return "routing-strategy";
     }
 
     private RoutingStrategyChanges changes(MultiValueMap<String, String> form) {
         RoutingStrategyName name = new RoutingStrategyName(String.valueOf(form.getFirst(NAME_FIELD)));
         Optional<RouterApiMode> apiMode = Optional.ofNullable(form.getFirst(API_MODE_FIELD)).map(RouterApiMode::valueOf);
+        Optional<EffortOverride> effort = Optional.ofNullable(form.getFirst(EFFORT_FIELD)).map(EffortOverride::valueOf);
         Map<String, List<String>> pluginFields = new LinkedHashMap<>(form);
         pluginFields.remove(NAME_FIELD);
         pluginFields.remove(API_MODE_FIELD);
-        return new RoutingStrategyChanges(name, apiMode, pluginFields);
+        pluginFields.remove(EFFORT_FIELD);
+        return new RoutingStrategyChanges(name, apiMode, effort, pluginFields);
     }
 }

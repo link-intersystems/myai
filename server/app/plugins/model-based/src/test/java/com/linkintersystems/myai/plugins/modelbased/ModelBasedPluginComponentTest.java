@@ -2,6 +2,7 @@ package com.linkintersystems.myai.plugins.modelbased;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
@@ -35,6 +36,28 @@ class ModelBasedPluginComponentTest {
         assertThat(decide(settings, RequestKind.MESSAGES, "claude-opus-5-5")).isEqualTo(new RoutingDecision.RouteTo("strata", "qwen3.8"));
         assertThat(decide(settings, RequestKind.MODELS, "")).isEqualTo(new RoutingDecision.ListModels(List.of("coding", "fast")));
         assertThat(decide(settings, RequestKind.OTHER, "")).isEqualTo(new RoutingDecision.ForwardUnchanged("strata", Optional.empty()));
+    }
+
+    @Test
+    void decidesTheEffortOfTheChosenRouteOrOfTheDefaultRoute() {
+        Settings settings = saved(Map.of("route-0-name", "coding", "route-0-service", "gpu", "route-0-effort", "HIGH",
+                "route-1-name", "fast", "route-1-service", "cpu", "default-service", "strata", "default-effort", "LOW"));
+
+        assertThat(decide(settings, RequestKind.MESSAGES, "coding"))
+                .isEqualTo(new RoutingDecision.RouteTo("gpu", "coding", Optional.of(Effort.HIGH)));
+        assertThat(decide(settings, RequestKind.MESSAGES, "fast")).isEqualTo(new RoutingDecision.RouteTo("cpu", "fast", Optional.empty()));
+        assertThat(decide(settings, RequestKind.MESSAGES, "other"))
+                .isEqualTo(new RoutingDecision.RouteTo("strata", "other", Optional.of(Effort.LOW)));
+    }
+
+    @Test
+    void rejectsUnknownEfforts() {
+        SubmitResult result = modelBased.settingsPage().submit(modelBased.defaultSettings(),
+                form(Map.of("route-0-name", "coding", "route-0-service", "gpu", "route-0-effort", "EXTREME",
+                        "default-service", "gpu", "default-effort", "EXTREME")), services);
+
+        assertThat(result).isInstanceOf(SubmitResult.Invalid.class);
+        assertThat(services.variables().get("errors")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(2);
     }
 
     @Test

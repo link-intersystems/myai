@@ -3,6 +3,7 @@ package com.linkintersystems.myai.adapter.json;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -43,9 +44,28 @@ class JacksonInferenceJsonPortImplementorTest {
     }
 
     @Test
+    void setsTheEffortInTheOutputConfigOfAnthropicRequestsKeepingItsOtherFields() {
+        String fresh = text(json.withEffort(ApiFlavor.ANTHROPIC, bytes("{\"model\":\"a\"}"), Effort.MAX));
+        String replaced = text(json.withEffort(ApiFlavor.ANTHROPIC,
+                bytes("{\"model\":\"a\",\"output_config\":{\"effort\":\"low\",\"format\":{\"type\":\"json_schema\"}}}"), Effort.HIGH));
+
+        assertThat(fresh).isEqualTo("{\"model\":\"a\",\"output_config\":{\"effort\":\"max\"}}");
+        assertThat(replaced).isEqualTo("{\"model\":\"a\",\"output_config\":{\"effort\":\"high\",\"format\":{\"type\":\"json_schema\"}}}");
+    }
+
+    @Test
+    void setsTheReasoningEffortOfOpenAiRequestsWithMaxAsHigh() {
+        assertThat(text(json.withEffort(ApiFlavor.OPENAI, bytes("{\"model\":\"a\",\"reasoning_effort\":\"high\"}"), Effort.LOW)))
+                .isEqualTo("{\"model\":\"a\",\"reasoning_effort\":\"low\"}");
+        assertThat(text(json.withEffort(ApiFlavor.OPENAI, bytes("{\"model\":\"a\"}"), Effort.MAX)))
+                .isEqualTo("{\"model\":\"a\",\"reasoning_effort\":\"high\"}");
+    }
+
+    @Test
     void leavesBodiesThatAreNoJsonObjectAlone() {
         assertThat(json.model(bytes("not json"))).isEmpty();
         assertThat(json.withModel(bytes("[1]"), "m")).isEqualTo(bytes("[1]"));
+        assertThat(json.withEffort(ApiFlavor.OPENAI, bytes("[1]"), Effort.LOW)).isEqualTo(bytes("[1]"));
         assertThat(json.routingText(RequestKind.MESSAGES, new byte[0])).isEmpty();
     }
 

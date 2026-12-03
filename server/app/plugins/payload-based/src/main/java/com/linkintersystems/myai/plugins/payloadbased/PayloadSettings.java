@@ -1,6 +1,7 @@
 package com.linkintersystems.myai.plugins.payloadbased;
 
 import com.linkintersystems.myai.plugin.api.Settings;
+import com.linkintersystems.myai.plugins.routing.RouteEffort;
 import com.linkintersystems.myai.plugins.routing.RouteTable;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,7 @@ final class PayloadSettings {
     static final String INSTRUCTIONS = "instructions";
     static final String DEFAULT_ROUTE = "default-route";
     static final String ROUTES = "routes";
-    static final List<String> ROUTE_FIELDS = List.of("name", "criteria", "service", "model");
+    static final List<String> ROUTE_FIELDS = List.of("name", "criteria", "service", "model", RouteEffort.FIELD);
 
     private final Settings settings;
 

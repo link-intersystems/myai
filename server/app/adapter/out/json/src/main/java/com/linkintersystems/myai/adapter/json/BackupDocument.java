@@ -8,6 +8,7 @@ import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
 import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
@@ -116,15 +117,20 @@ record BackupDocument(String format, int version, List<Service> services, Map<St
         }
     }
 
-    record Strategy(String id, String name, String type, Map<String, String> settings, String apiMode) {
+    record Strategy(String id, String name, String type, Map<String, String> settings, String apiMode, String effort) {
 
         Strategy(RoutingStrategyConfig strategy) {
-            this(strategy.id().value(), strategy.name().value(), strategy.type().value(), strategy.settings(), strategy.apiMode().name());
+            this(strategy.id().value(), strategy.name().value(), strategy.type().value(), strategy.settings(), strategy.apiMode().name(),
+                    strategy.effort().name());
         }
 
         RoutingStrategyConfig toDomain() {
             return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name), new RoutingStrategyTypeId(type),
-                    Objects.requireNonNullElse(settings, Map.of()), restoredApiMode());
+                    Objects.requireNonNullElse(settings, Map.of()), restoredApiMode(), restoredEffort());
+        }
+
+        private EffortOverride restoredEffort() {
+            return effort == null ? EffortOverride.NONE : EffortOverride.valueOf(effort);
         }
 
         private RouterApiMode restoredApiMode() {

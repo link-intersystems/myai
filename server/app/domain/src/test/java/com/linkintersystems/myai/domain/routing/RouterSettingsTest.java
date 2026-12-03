@@ -48,6 +48,15 @@ class RouterSettingsTest {
     }
 
     @Test
+    void aStrategyOverridesNoEffortUntilOneIsChosenAndKeepsItWhenConfiguredOrAnsweringInAnotherApi() {
+        RoutingStrategyConfig high = first.overridingEffort(EffortOverride.HIGH);
+
+        assertThat(first.effort()).isEqualTo(EffortOverride.NONE);
+        assertThat(high.configured(new RoutingStrategyName("Changed"), Map.of()).answeringIn(RouterApiMode.ANTHROPIC).effort())
+                .isEqualTo(EffortOverride.HIGH);
+    }
+
+    @Test
     void rejectsAnActiveStrategyThatDoesNotExistAndDuplicateIds() {
         assertThatIllegalArgumentException().isThrownBy(() -> RouterSettings.NONE.activated(first.id()));
         assertThatIllegalArgumentException().isThrownBy(() -> new RouterSettings(Optional.empty(), List.of(first, first)));

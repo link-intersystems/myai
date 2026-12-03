@@ -12,6 +12,7 @@ import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugins.routing.FormRows;
+import com.linkintersystems.myai.plugins.routing.RouteEffort;
 import com.linkintersystems.myai.plugins.routing.RouteRows;
 import com.linkintersystems.myai.plugins.routing.RouteServices;
 import com.linkintersystems.myai.plugins.routing.RouteTable;
@@ -128,6 +129,9 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
             if (route.get("criteria").isEmpty()) {
                 errors.add("The route " + name + " needs criteria for the router model");
             }
+            if (!new RouteEffort().isValid(route.get(RouteEffort.FIELD))) {
+                errors.add("The route " + name + " has an unknown effort: " + route.get(RouteEffort.FIELD));
+            }
         }
         if (!routes.isEmpty() && settings.route(settings.value(PayloadSettings.DEFAULT_ROUTE)).isEmpty()) {
             errors.add("The default route must be one of the routes");
@@ -143,6 +147,7 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
         Map<String, Object> variables = new HashMap<>();
         variables.put("routes", new RouteRows(PayloadSettings.ROUTE_FIELDS).forPage(settings.routes(), context.services()));
         variables.put("services", context.services());
+        variables.put("efforts", new RouteEffort().choices());
         variables.put("classifierService", settings.classifierService());
         variables.put("classifierModel", settings.classifierModel());
         variables.put("classifierModels", settings.classifierService().isEmpty() ? List.of() : context.modelsOf(settings.classifierService()));

@@ -3,9 +3,11 @@ package com.linkintersystems.myai.application.router;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
 import com.linkintersystems.myai.application.service.ServiceEndpoint;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
@@ -65,12 +67,13 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
         switch (decision) {
             case RoutingDecision.RouteTo routeTo -> {
                 response.routed(routedTo(routeTo.service(), Optional.of(routeTo.model())));
-                forward(request, kind, routeTo.service(), json.withModel(request.body(), routeTo.model()), response);
+                forward(request, kind, new Destination(routeTo.service(), effort(routeTo.effort())),
+                        json.withModel(request.body(), routeTo.model()), response);
             }
             case RoutingDecision.ForwardUnchanged unchanged -> {
                 byte[] body = replacedModel(request.body(), unchanged);
                 response.routed(routedTo(unchanged.service(), body.length > 0 ? json.model(body) : Optional.empty()));
-                forward(request, kind, unchanged.service(), body, response);
+                forward(request, kind, new Destination(unchanged.service(), effort(Optional.empty())), body, response);
             }
             case RoutingDecision.ListModels list -> write(response, 200, json.modelList(answeringApi(), list.models()));
             case RoutingDecision.Reject reject -> error(response, kind, reject.status(), reject.reason());
@@ -85,6 +88,11 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private RoutedTo routedTo(String service, Optional<String> model) {
         String strategy = settings.load().active().map(active -> active.name().value()).orElse("");
         return new RoutedTo(strategy, service, model);
+    }
+
+    private Optional<Effort> effort(Optional<Effort> routes) {
+        EffortOverride strategyWide = settings.load().active().map(RoutingStrategyConfig::effort).orElse(EffortOverride.NONE);
+        return new Efforts().effective(strategyWide, routes);
     }
 
     private ApiFlavor answeringApi() {
@@ -112,19 +120,24 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
         return decision.replaceModel().filter(model -> hasModel).map(model -> json.withModel(body, model)).orElse(body);
     }
 
-    private void forward(RouterRequest request, RequestKind kind, String service, byte[] body, RouterResponse response)
+    private void forward(RouterRequest request, RequestKind kind, Destination destination, byte[] body, RouterResponse response)
             throws IOException {
-        switch (endpoints.endpointOf(service)) {
-            case ServiceEndpoint.Reachable reachable -> forward(request, kind, reachable, body, response);
+        switch (endpoints.endpointOf(destination.service())) {
+            case ServiceEndpoint.Reachable reachable -> forward(request, kind, reachable, destination.effort(), body, response);
             case ServiceEndpoint.Unreachable unreachable -> error(response, kind, 503, unreachable.reason());
         }
     }
 
-    private void forward(RouterRequest request, RequestKind kind, ServiceEndpoint.Reachable service, byte[] body,
-            RouterResponse response) throws IOException {
+    private void forward(RouterRequest request, RequestKind kind, ServiceEndpoint.Reachable service, Optional<Effort> effort,
+            byte[] body, RouterResponse response) throws IOException {
         Optional<ApiFlavor> client = new ApiFlavors().ofClient(kind);
-        if (client.isEmpty() || service.apis().contains(client.get())) {
+        if (client.isEmpty()) {
             forwarding.forward(forwardedRequest(request, service, request.path(), body), response::start);
+            return;
+        }
+        if (service.apis().contains(client.get())) {
+            forwarding.forward(forwardedRequest(request, service, request.path(), withEffort(client.get(), body, effort)),
+                    response::start);
             return;
         }
         Optional<ApiFlavor> spoken = new ApiFlavors().translatableTo(client.get(), service.apis());
@@ -138,8 +151,12 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
             error(response, kind, 400, "The request cannot be translated for " + service.name() + ": it is no JSON object");
             return;
         }
-        forwarding.forward(forwardedRequest(request, service, path, translated.get()),
+        forwarding.forward(forwardedRequest(request, service, path, withEffort(spoken.get(), translated.get(), effort)),
                 translation.response(client.get(), spoken.get(), response::start));
+    }
+
+    private byte[] withEffort(ApiFlavor api, byte[] body, Optional<Effort> effort) {
+        return effort.filter(chosen -> body.length > 0).map(chosen -> json.withEffort(api, body, chosen)).orElse(body);
     }
 
     private Optional<byte[]> translated(ApiFlavor client, ApiFlavor service, byte[] body) {
@@ -167,6 +184,14 @@ public final class RouteRequestPortImplementor implements RouteRequestPort {
     private void write(RouterResponse response, int status, byte[] body) throws IOException {
         try (OutputStream out = response.start(status, JSON)) {
             out.write(body);
+        }
+    }
+
+    private record Destination(String service, Optional<Effort> effort) {
+
+        private Destination {
+            Objects.requireNonNull(service, "service");
+            Objects.requireNonNull(effort, "effort");
         }
     }
 }

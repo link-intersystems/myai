@@ -4,6 +4,7 @@ import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.RequestKind;
 import com.linkintersystems.myai.plugin.api.RoutingDecision;
 import com.linkintersystems.myai.plugin.api.RoutingStrategy;
+import com.linkintersystems.myai.plugins.routing.RouteEffort;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,21 +13,19 @@ import java.util.Optional;
 final class ModelRoutes implements RoutingStrategy {
 
     private final List<Map<String, String>> routes;
-    private final String defaultService;
-    private final String defaultModel;
+    private final Map<String, String> defaultRoute;
 
-    ModelRoutes(List<Map<String, String>> routes, String defaultService, String defaultModel) {
+    ModelRoutes(List<Map<String, String>> routes, Map<String, String> defaultRoute) {
         this.routes = List.copyOf(Objects.requireNonNull(routes, "routes"));
-        this.defaultService = Objects.requireNonNull(defaultService, "defaultService");
-        this.defaultModel = Objects.requireNonNull(defaultModel, "defaultModel");
+        this.defaultRoute = Map.copyOf(Objects.requireNonNull(defaultRoute, "defaultRoute"));
     }
 
     @Override
     public RoutingDecision decide(InferenceRequest request) {
         return switch (request.kind()) {
             case MODELS -> new RoutingDecision.ListModels(routes.stream().map(route -> route.get("name")).toList());
-            case OTHER -> defaultService.isEmpty() ? noDefault(request)
-                    : new RoutingDecision.ForwardUnchanged(defaultService, Optional.empty());
+            case OTHER -> hasNoDefault() ? noDefault(request)
+                    : new RoutingDecision.ForwardUnchanged(defaultService(), Optional.empty());
             case MESSAGES, CHAT_COMPLETIONS -> routeFor(request);
         };
     }
@@ -34,12 +33,21 @@ final class ModelRoutes implements RoutingStrategy {
     private RoutingDecision routeFor(InferenceRequest request) {
         String requested = request.model().orElse("");
         return routes.stream().filter(route -> route.get("name").equals(requested)).findFirst()
-                .map(route -> to(route.get("service"), route.get("model"), requested))
-                .orElseGet(() -> defaultService.isEmpty() ? noDefault(request) : to(defaultService, defaultModel, requested));
+                .map(route -> to(route, requested))
+                .orElseGet(() -> hasNoDefault() ? noDefault(request) : to(defaultRoute, requested));
     }
 
-    private RoutingDecision to(String service, String model, String requested) {
-        return new RoutingDecision.RouteTo(service, model.isEmpty() ? requested : model);
+    private boolean hasNoDefault() {
+        return defaultService().isEmpty();
+    }
+
+    private String defaultService() {
+        return defaultRoute.getOrDefault("service", "");
+    }
+
+    private RoutingDecision to(Map<String, String> route, String requested) {
+        String model = route.getOrDefault("model", "");
+        return new RoutingDecision.RouteTo(route.get("service"), model.isEmpty() ? requested : model, new RouteEffort().of(route));
     }
 
     private RoutingDecision noDefault(InferenceRequest request) {

@@ -175,6 +175,10 @@ _Avoid_: Router settings
 The API, OpenAI or Anthropic, that a routing strategy chooses for the router to answer in while it is active, when the request itself does not say which API it uses, such as a request for the model list; OpenAI unless chosen otherwise, and also while no routing strategy is active.
 _Avoid_: Model list format, API flavor setting
 
+**Effort override**:
+The effort (low, medium, high or max) the router writes into every messages and chat completions request it forwards, replacing the client's: set for a whole routing strategy, or, when the strategy sets none, per route; without either the client's effort stays.
+_Avoid_: Reasoning level, thinking budget
+
 **Revision**:
 The number that identifies one saved state of the router configuration; it goes up by one with every save.
 _Avoid_: Version

@@ -2,6 +2,7 @@ package com.linkintersystems.myai.adapter.file;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
@@ -38,7 +39,7 @@ public final class JsonRouterSettingsRepositoryPortImplementor implements Router
     private StoredRouterSettings stored(RouterSettings settings) {
         List<StoredRoutingStrategy> strategies = settings.strategies().stream()
                 .map(strategy -> new StoredRoutingStrategy(strategy.id().value(), strategy.name().value(),
-                        strategy.type().value(), strategy.settings(), strategy.apiMode().name()))
+                        strategy.type().value(), strategy.settings(), strategy.apiMode().name(), strategy.effort().name()))
                 .toList();
         return new StoredRouterSettings(settings.activeStrategy().map(RoutingStrategyId::value).orElse(null), strategies, null);
     }
@@ -68,16 +69,21 @@ public final class JsonRouterSettingsRepositoryPortImplementor implements Router
                 return List.of();
             }
             return strategies.entrySet().stream()
-                    .map(type -> new StoredRoutingStrategy(type.getKey(), type.getKey(), type.getKey(), type.getValue(), null).toDomain())
+                    .map(type -> new StoredRoutingStrategy(type.getKey(), type.getKey(), type.getKey(), type.getValue(), null, null).toDomain())
                     .toList();
         }
     }
 
-    record StoredRoutingStrategy(String id, String name, String type, Map<String, String> settings, String apiMode) {
+    record StoredRoutingStrategy(String id, String name, String type, Map<String, String> settings, String apiMode,
+            String effort) {
 
         RoutingStrategyConfig toDomain() {
             return new RoutingStrategyConfig(new RoutingStrategyId(id), new RoutingStrategyName(name),
-                    new RoutingStrategyTypeId(type), settings == null ? Map.of() : settings, storedApiMode());
+                    new RoutingStrategyTypeId(type), settings == null ? Map.of() : settings, storedApiMode(), storedEffort());
+        }
+
+        private EffortOverride storedEffort() {
+            return effort == null ? EffortOverride.NONE : EffortOverride.valueOf(effort);
         }
 
         private RouterApiMode storedApiMode() {

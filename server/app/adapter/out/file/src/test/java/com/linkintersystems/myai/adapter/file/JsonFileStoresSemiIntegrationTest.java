@@ -19,6 +19,7 @@ import com.linkintersystems.myai.domain.profile.LlmProfiles;
 import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.domain.registry.RegistryCredentials;
 import com.linkintersystems.myai.domain.registry.RegistryHost;
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
@@ -163,7 +164,7 @@ class JsonFileStoresSemiIntegrationTest {
                 new RoutingStrategyTypeId("model-based"), Map.of("default", "x"));
         RoutingStrategyConfig direct = new RoutingStrategyConfig(new RoutingStrategyId("direct"), new RoutingStrategyName("Direct"),
                 new RoutingStrategyTypeId("passthrough"), Map.of());
-        RouterSettings settings = RouterSettings.NONE.with(coding.answeringIn(RouterApiMode.ANTHROPIC)).with(direct).activated(coding.id());
+        RouterSettings settings = RouterSettings.NONE.with(coding.answeringIn(RouterApiMode.ANTHROPIC).overridingEffort(EffortOverride.HIGH)).with(direct).activated(coding.id());
 
         new JsonRouterSettingsRepositoryPortImplementor(data).save(settings);
 
@@ -182,6 +183,7 @@ class JsonFileStoresSemiIntegrationTest {
                 + strategy.settings()).containsExactlyInAnyOrder("model-based model-based {default=x}", "passthrough passthrough {}");
         assertThat(settings.active()).hasValueSatisfying(active -> assertThat(active.type().value()).isEqualTo("model-based"));
         assertThat(settings.strategies()).extracting(RoutingStrategyConfig::apiMode).containsOnly(RouterApiMode.OPENAI);
+        assertThat(settings.strategies()).extracting(RoutingStrategyConfig::effort).containsOnly(EffortOverride.NONE);
     }
 
     @Test

@@ -6,11 +6,16 @@ import java.util.Optional;
 
 public sealed interface RoutingDecision {
 
-    record RouteTo(String service, String model) implements RoutingDecision {
+    record RouteTo(String service, String model, Optional<Effort> effort) implements RoutingDecision {
 
         public RouteTo {
             Objects.requireNonNull(service, "service");
             Objects.requireNonNull(model, "model");
+            Objects.requireNonNull(effort, "effort");
+        }
+
+        public RouteTo(String service, String model) {
+            this(service, model, Optional.empty());
         }
     }
 

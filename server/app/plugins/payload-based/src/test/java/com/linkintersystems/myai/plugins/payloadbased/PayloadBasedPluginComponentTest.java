@@ -2,6 +2,7 @@ package com.linkintersystems.myai.plugins.payloadbased;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.linkintersystems.myai.plugin.api.Effort;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.InferenceRequest;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
@@ -69,6 +70,26 @@ class PayloadBasedPluginComponentTest {
 
         assertThat(decide(saved(ROUTES), RequestKind.CHAT_COMPLETIONS, "add a test"))
                 .isEqualTo(new RoutingDecision.RouteTo("gpu", "requested"));
+    }
+
+    @Test
+    void decidesTheEffortOfTheChosenRoute() {
+        services.answer("cpu", "/v1/systemone", "{\"answers\":{\"route\":{\"choice\":\"fast\"}}}");
+        Map<String, String> fields = new HashMap<>(ROUTES);
+        fields.put("route-0-effort", "LOW");
+
+        assertThat(decide(saved(fields), RequestKind.MESSAGES, "rename this variable"))
+                .isEqualTo(new RoutingDecision.RouteTo("cpu", "qwen3:4b", Optional.of(Effort.LOW)));
+    }
+
+    @Test
+    void rejectsUnknownEfforts() {
+        Map<String, String> invalid = new HashMap<>(ROUTES);
+        invalid.put("route-0-effort", "EXTREME");
+
+        assertThat(payloadBased.settingsPage().submit(payloadBased.defaultSettings(), form(invalid), services))
+                .isInstanceOf(SubmitResult.Invalid.class);
+        assertThat(services.variables().get("errors")).asInstanceOf(InstanceOfAssertFactories.LIST).hasSize(1);
     }
 
     @Test

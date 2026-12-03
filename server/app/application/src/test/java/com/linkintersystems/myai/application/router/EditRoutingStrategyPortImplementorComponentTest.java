@@ -3,6 +3,7 @@ package com.linkintersystems.myai.application.router;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyId;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyName;
@@ -52,6 +53,17 @@ class EditRoutingStrategyPortImplementorComponentTest {
 
         assertThat(editing.editor(fake).apiMode()).isEqualTo(RouterApiMode.ANTHROPIC);
         assertThat(editing.editor(other).apiMode()).isEqualTo(RouterApiMode.OPENAI);
+    }
+
+    @Test
+    void savesTheEffortOfAStrategyAndKeepsItWhenAFormLeavesItOut() {
+        assertThat(editing.editor(fake).effort()).isEqualTo(EffortOverride.NONE);
+
+        editing.submit(fake, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.empty(), Optional.of(EffortOverride.HIGH),
+                Map.of("level", List.of("1"))));
+        editing.submit(fake, changes("Fake", "2"));
+
+        assertThat(editing.editor(fake).effort()).isEqualTo(EffortOverride.HIGH);
     }
 
     @Test

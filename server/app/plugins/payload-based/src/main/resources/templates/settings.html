@@ -1,5 +1,5 @@
 <div class="payload-based-settings">
-    <p class="muted">The router model reads the latest user text of a request and picks the route whose criteria it matches; the request goes to that route's service and model (empty model: the request's own). Without text, with one route, or when the router model fails, the default route is used.</p>
+    <p class="muted">The router model reads the latest user text of a request and picks the route whose criteria it matches; the request goes to that route's service and model (empty model: the request's own) with the route's effort (CLIENT: the request's own, unless the strategy sets one). Without text, with one route, or when the router model fails, the default route is used.</p>
     <ul class="error" th:unless="${errors.isEmpty()}"><li th:each="e : ${errors}" th:text="${e}"></li></ul>
     <h4>Router model</h4>
     <p><label>Service
@@ -14,7 +14,7 @@
     <p><label>Classifier instruction<br><input name="instructions" th:value="${instructions}" size="90"></label></p>
     <h4>Routes</h4>
     <table>
-        <thead><tr><th>Route</th><th>Criteria</th><th>Service</th><th>Model</th><th>Default</th><th></th></tr></thead>
+        <thead><tr><th>Route</th><th>Criteria</th><th>Service</th><th>Model</th><th>Effort</th><th>Default</th><th></th></tr></thead>
         <tbody>
         <tr th:each="r : ${routes}">
             <td><input th:name="|route-${r.index()}-name|" th:value="${r.get('name')}" size="12"></td>
@@ -28,6 +28,10 @@
                 <span class="warning" th:if="${r.brokenService()}">deleted service</span>
             </td>
             <td><input th:name="|route-${r.index()}-model|" th:value="${r.get('model')}" placeholder="CLIENT" size="18"></td>
+            <td><select th:name="|route-${r.index()}-effort|">
+                <option value="">CLIENT</option>
+                <option th:each="e : ${efforts}" th:value="${e.name()}" th:text="${e.name()}" th:selected="${e.name() == r.get('effort')}"></option>
+            </select></td>
             <td><input type="radio" name="default-route" th:value="${r.get('name')}" th:checked="${r.get('name') == defaultRoute}"
                        th:unless="${r.get('name').isEmpty()}"></td>
             <td><label th:unless="${r.get('name').isEmpty()}"><input type="checkbox" th:name="|route-${r.index()}-delete|"> delete</label></td>

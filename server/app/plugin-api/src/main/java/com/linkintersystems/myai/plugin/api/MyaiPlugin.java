@@ -4,7 +4,7 @@ import java.util.List;
 
 public sealed interface MyaiPlugin permits LlmServicePlugin, RoutingPlugin, AgentPlugin {
 
-    String API_VERSION = "1.11";
+    String API_VERSION = "1.12";
 
     default List<String> assets() {
         return List.of();

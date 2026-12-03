@@ -12,6 +12,7 @@ import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
 import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugins.routing.FormRows;
+import com.linkintersystems.myai.plugins.routing.RouteEffort;
 import com.linkintersystems.myai.plugins.routing.RouteRows;
 import com.linkintersystems.myai.plugins.routing.RouteServices;
 import com.linkintersystems.myai.plugins.routing.RouteTable;
@@ -27,7 +28,8 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
     private static final String ROUTES = "routes";
     private static final String DEFAULT_SERVICE = "default-service";
     private static final String DEFAULT_MODEL = "default-model";
-    private static final List<String> FIELDS = List.of("name", "service", "model");
+    private static final String DEFAULT_EFFORT = "default-effort";
+    private static final List<String> FIELDS = List.of("name", "service", "model", RouteEffort.FIELD);
 
     @Override
     public TypeId id() {
@@ -41,7 +43,7 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
 
     @Override
     public Settings defaultSettings() {
-        return new Settings(Map.of(ROUTES, "[]", DEFAULT_SERVICE, "", DEFAULT_MODEL, ""), Map.of());
+        return new Settings(Map.of(ROUTES, "[]", DEFAULT_SERVICE, "", DEFAULT_MODEL, "", DEFAULT_EFFORT, ""), Map.of());
     }
 
     @Override
@@ -51,8 +53,9 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
 
     @Override
     public RoutingStrategy create(Settings settings, RoutingContext context) {
-        return new ModelRoutes(new RouteTable().read(settings.get(ROUTES).orElse("")), settings.get(DEFAULT_SERVICE).orElse(""),
-                settings.get(DEFAULT_MODEL).orElse(""));
+        Map<String, String> defaultRoute = Map.of("service", settings.get(DEFAULT_SERVICE).orElse(""),
+                "model", settings.get(DEFAULT_MODEL).orElse(""), RouteEffort.FIELD, settings.get(DEFAULT_EFFORT).orElse(""));
+        return new ModelRoutes(new RouteTable().read(settings.get(ROUTES).orElse("")), defaultRoute);
     }
 
     @Override
@@ -71,7 +74,8 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
         List<Map<String, String>> routes = new FormRows("route-", FIELDS).rows(form);
         Settings settings = subject.with(ROUTES, new RouteTable().write(routes))
                 .with(DEFAULT_SERVICE, form.first(DEFAULT_SERVICE).orElse("").strip())
-                .with(DEFAULT_MODEL, form.first(DEFAULT_MODEL).orElse("").strip());
+                .with(DEFAULT_MODEL, form.first(DEFAULT_MODEL).orElse("").strip())
+                .with(DEFAULT_EFFORT, form.first(DEFAULT_EFFORT).orElse("").strip());
         List<String> errors = errors(routes, settings, context);
         return errors.isEmpty() ? new SubmitResult.Saved(settings) : new SubmitResult.Invalid(page(settings, routes, errors, context));
     }
@@ -89,9 +93,15 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
             if (route.get("service").isEmpty()) {
                 errors.add("The route " + name + " needs a service");
             }
+            if (!new RouteEffort().isValid(route.get(RouteEffort.FIELD))) {
+                errors.add("The route " + name + " has an unknown effort: " + route.get(RouteEffort.FIELD));
+            }
         }
         if (settings.get(DEFAULT_SERVICE).orElse("").isEmpty() && !settings.get(DEFAULT_MODEL).orElse("").isEmpty()) {
             errors.add("The default route needs a service for its model");
+        }
+        if (!new RouteEffort().isValid(settings.get(DEFAULT_EFFORT).orElse(""))) {
+            errors.add("The default route has an unknown effort: " + settings.get(DEFAULT_EFFORT).orElse(""));
         }
         return errors;
     }
@@ -103,6 +113,8 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
         variables.put("services", context.services());
         variables.put("defaultService", defaultService);
         variables.put("defaultModel", settings.get(DEFAULT_MODEL).orElse(""));
+        variables.put("defaultEffort", settings.get(DEFAULT_EFFORT).orElse(""));
+        variables.put("efforts", new RouteEffort().choices());
         variables.put("defaultBroken", new RouteRows(FIELDS).isBroken(defaultService, context.services()));
         variables.put("models", modelsByService(context));
         variables.put("errors", errors);

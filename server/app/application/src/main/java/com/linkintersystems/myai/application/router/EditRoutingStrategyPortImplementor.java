@@ -66,13 +66,16 @@ public final class EditRoutingStrategyPortImplementor implements EditRoutingStra
     }
 
     private StrategyEditOutcome save(RoutingStrategyConfig strategy, RoutingStrategyChanges changes, Settings saved) {
-        settings.save(settings.load().with(strategy.configured(changes.name(), saved.values()).answeringIn(changes.apiMode().orElse(strategy.apiMode()))));
+        RoutingStrategyConfig changed = strategy.configured(changes.name(), saved.values())
+                .answeringIn(changes.apiMode().orElse(strategy.apiMode()))
+                .overridingEffort(changes.effort().orElse(strategy.effort()));
+        settings.save(settings.load().with(changed));
         return new StrategyEditOutcome.Saved();
     }
 
     private RoutingStrategyEditor editor(RoutingStrategyConfig strategy, ProvidedRoutingStrategyType type, Html page) {
         return new RoutingStrategyEditor(strategy.id(), strategy.name(), type.type().displayName(),
-                settings.load().isActive(strategy.id()), strategy.apiMode(), page.value());
+                settings.load().isActive(strategy.id()), strategy.apiMode(), strategy.effort(), page.value());
     }
 
     private PageContext pageContext(ProvidedRoutingStrategyType type) {

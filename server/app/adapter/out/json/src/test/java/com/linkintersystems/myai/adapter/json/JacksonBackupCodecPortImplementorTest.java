@@ -11,6 +11,7 @@ import com.linkintersystems.myai.domain.device.LlmDeviceId;
 import com.linkintersystems.myai.domain.profile.LlmProfile;
 import com.linkintersystems.myai.domain.profile.LlmProfileId;
 import com.linkintersystems.myai.domain.profile.LlmProfileName;
+import com.linkintersystems.myai.domain.routing.EffortOverride;
 import com.linkintersystems.myai.domain.routing.RouterApiMode;
 import com.linkintersystems.myai.domain.routing.RouterSettings;
 import com.linkintersystems.myai.domain.routing.RoutingStrategyConfig;
@@ -48,7 +49,7 @@ class JacksonBackupCodecPortImplementorTest {
         LlmService plain = new LlmService(new LlmServiceId("s2"), new LlmServiceName("Plain"), new LlmServiceTypeId("generic"),
                 Map.of(), new DeviceAssignment(Set.of()));
         RoutingStrategyConfig strategy = new RoutingStrategyConfig(new RoutingStrategyId("r1"), new RoutingStrategyName("Models"),
-                new RoutingStrategyTypeId("model-based"), Map.of("rules", "a=b"), RouterApiMode.ANTHROPIC);
+                new RoutingStrategyTypeId("model-based"), Map.of("rules", "a=b"), RouterApiMode.ANTHROPIC, EffortOverride.MEDIUM);
         Backup backup = new Backup(List.of(strata, plain), Map.of(strata.id(), Map.of("token", "t")),
                 new RouterSettings(Optional.of(strategy.id()), List.of(strategy)),
                 List.of(new BackupUser(new UserName("ada"), UserRole.ADMIN, UserStatus.ACTIVE, Optional.of(new PasswordHash("p")),
@@ -75,6 +76,13 @@ class JacksonBackupCodecPortImplementorTest {
         assertThat(codec.decode("{\"format\":\"myai-backup\",\"version\":1,\"routing\":{\"strategies\":[{\"id\":\"r1\",\"name\":\"R\",\"type\":\"t\"}]}}")
                 .routing().strategies().getFirst().apiMode())
                 .isEqualTo(RouterApiMode.OPENAI);
+    }
+
+    @Test
+    void readsABackupWithoutAnEffortAsNoOverride() {
+        assertThat(codec.decode("{\"format\":\"myai-backup\",\"version\":1,\"routing\":{\"strategies\":[{\"id\":\"r1\",\"name\":\"R\",\"type\":\"t\"}]}}")
+                .routing().strategies().getFirst().effort())
+                .isEqualTo(EffortOverride.NONE);
     }
 
     @Test
