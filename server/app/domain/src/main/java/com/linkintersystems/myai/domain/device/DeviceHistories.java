@@ -25,7 +25,8 @@ public final class DeviceHistories {
     public synchronized void record(Instant at, Collection<DeviceMetrics> metrics) {
         Objects.requireNonNull(at, "at");
         metrics.forEach(device -> samples.computeIfAbsent(device.device(), id -> new ArrayDeque<>())
-                .addLast(new MetricSample(at, device.loadPercent(), device.memoryPercent(), device.temperature(), device.power())));
+                .addLast(new MetricSample(at, device.loadPercent(), device.memoryPercent(), device.temperature(), device.power(),
+                        device.clockMegahertz())));
         samples.values().forEach(history -> dropOlderThan(history, at.minus(span)));
         samples.values().removeIf(Deque::isEmpty);
     }

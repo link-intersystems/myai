@@ -38,7 +38,10 @@ public final class SysfsDeviceMetricsPortImplementor implements DeviceMetricsPor
                 hwmon.flatMap(dir -> number(files, dir.resolve("temp1_input"))).map(milli -> milli / 1000.0),
                 hwmon.flatMap(dir -> number(files, dir.resolve("power1_average")).or(() -> number(files, dir.resolve("power1_input"))))
                         .map(this::watts),
-                hwmon.flatMap(dir -> number(files, dir.resolve("power1_cap"))).map(this::watts));
+                hwmon.flatMap(dir -> number(files, dir.resolve("power1_cap"))).map(this::watts),
+                new GpuClock(files).megahertz(device, hwmon),
+                new GpuClock(files).maxMegahertz(device),
+                new GpuThrottling(files).of(hwmon));
     }
 
     private double watts(long microwatts) {
@@ -68,13 +71,7 @@ public final class SysfsDeviceMetricsPortImplementor implements DeviceMetricsPor
     }
 
     private Optional<Long> number(SysfsFiles files, Path file) {
-        return files.read(file).flatMap(text -> {
-            try {
-                return Optional.of(Long.parseLong(text));
-            } catch (NumberFormatException e) {
-                return Optional.empty();
-            }
-        });
+        return new SysfsNumbers(files).read(file);
     }
 
     private Optional<Double> decimal(String text) {

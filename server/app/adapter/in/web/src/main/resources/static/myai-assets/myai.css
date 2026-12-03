@@ -3,18 +3,18 @@
     --accent: #10b981; --accent-hover: #059669; --accent-contrast: #ffffff; --accent-soft: #ecfdf5; --accent-text: #047857;
     --radius: 6px; --radius-card: 12px; --shadow: 0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%);
     --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
-    --warn: #dc2626; --power: #ea580c; --memory: #0d9488;
+    --warn: #dc2626; --power: #ea580c; --memory: #0d9488; --clock: #7c3aed;
     --console-bg: #1f2330; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #343a4c;
-    --pastel-load: #a7f3d0; --pastel-temperature: #fecaca; --pastel-power: #fed7aa; --pastel-memory: #bae6fd;
+    --pastel-load: #a7f3d0; --pastel-temperature: #fecaca; --pastel-power: #fed7aa; --pastel-memory: #bae6fd; --pastel-clock: #ddd6fe;
     --online: #15803d; --online-bg: #dcfce7; --starting: #c2410c; --starting-bg: #ffedd5; --offline: #b91c1c; --offline-bg: #fee2e2;
     --secondary: #475569; --secondary-bg: #f1f5f9; --info: #0369a1; --info-bg: #e0f2fe; }
 @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
     --fg: #ffffff; --bg: #09090b; --surface: #18181b; --surface-hover: #27272a; --muted: #a1a1aa; --line: #3f3f46; --field-line: #52525b;
     --accent: #34d399; --accent-hover: #6ee7b7; --accent-contrast: #09090b; --accent-soft: rgb(52 211 153 / 16%); --accent-text: #34d399;
     --shadow: 0 1px 3px 0 rgb(0 0 0 / 40%); --shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 50%);
-    --warn: #f87171; --power: #fb923c; --memory: #2dd4bf;
+    --warn: #f87171; --power: #fb923c; --memory: #2dd4bf; --clock: #a78bfa;
     --console-bg: #0e0f13; --console-fg: #d7dbe6; --console-muted: #8d94a8; --console-line: #2a2d36;
-    --pastel-load: #1f5a47; --pastel-temperature: #6b3434; --pastel-power: #6b4527; --pastel-memory: #1e4f66;
+    --pastel-load: #1f5a47; --pastel-temperature: #6b3434; --pastel-power: #6b4527; --pastel-memory: #1e4f66; --pastel-clock: #3f3366;
     --online: #4ade80; --online-bg: rgb(74 222 128 / 16%); --starting: #fb923c; --starting-bg: rgb(251 146 60 / 16%);
     --offline: #f87171; --offline-bg: rgb(248 113 113 / 16%); --secondary: #d4d4d8; --secondary-bg: #27272a;
     --info: #38bdf8; --info-bg: rgb(56 189 248 / 16%); } }
@@ -93,7 +93,8 @@ legend { padding: 6px 10px; font-weight: 600; }
 [data-hidden-histograms~="memory"] [data-histogram="memory"],
 [data-hidden-histograms~="load"] [data-histogram="load"],
 [data-hidden-histograms~="temperature"] [data-histogram="temperature"],
-[data-hidden-histograms~="power"] [data-histogram="power"] { display: none; }
+[data-hidden-histograms~="power"] [data-histogram="power"],
+[data-hidden-histograms~="clock"] [data-histogram="clock"] { display: none; }
 .assigned-services { margin: 8px 0 0; font-size: 13px; }
 .assigned-services .badge { width: 14px; height: 14px; }
 .assigned-services .badge.online::after, .assigned-services .badge.starting::after, .assigned-services .badge.offline::after { width: 8px; height: 8px; }
@@ -110,7 +111,7 @@ legend { padding: 6px 10px; font-weight: 600; }
 .card.device h3 { flex: 1 1 320px; gap: 8px; font-size: 15px; }
 .card.device h3 .kind { flex: none; font-weight: 600; }
 .card.device h3 .address { flex: none; padding-left: 0; }
-.card.device .readings { grid-template-columns: calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch) calc(18px + 14ch);
+.card.device .readings { grid-template-columns: calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch) calc(18px + 8ch) calc(18px + 14ch) 14px;
     gap: 16px; font-variant-numeric: tabular-nums; }
 .telemetry-row .readings { grid-template-columns: calc(18px + 14ch) calc(18px + 5ch) calc(18px + 6ch) calc(18px + 6ch);
     gap: 16px; font-variant-numeric: tabular-nums; }
@@ -126,6 +127,8 @@ legend { padding: 6px 10px; font-weight: 600; }
 .card h3.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; font-size: 13px; }
 .reading { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+.reading.throttle.unthrottled .icon { opacity: 0.4; }
+.reading.throttle.throttled .icon { stroke: var(--warn); }
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button.icon-button { padding: 4px 6px; line-height: 0; }
 button.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
@@ -150,6 +153,7 @@ dialog pre { padding: 8px; border: 1px solid var(--line); border-radius: var(--r
 .bars.hot span { background: var(--warn); }
 .bars.power span { background: var(--power); }
 .bars.memory span { background: var(--memory); }
+.bars.clock span { background: var(--clock); }
 .service-devices { display: grid; gap: 4px; margin: 8px 0; }
 .service-device { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; }
 .mini-histograms { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; margin-left: auto; }
@@ -161,6 +165,7 @@ dialog pre { padding: 8px; border: 1px solid var(--line); border-radius: var(--r
 .mini-histogram.temperature .bars span { background: var(--pastel-temperature); }
 .mini-histogram.power .bars span { background: var(--pastel-power); }
 .mini-histogram.memory .bars span { background: var(--pastel-memory); }
+.mini-histogram.clock .bars span { background: var(--pastel-clock); }
 .mini-histogram .value { position: relative; display: block; text-align: center; line-height: 18px; font-size: 11px;
     font-variant-numeric: tabular-nums; white-space: nowrap; }
 

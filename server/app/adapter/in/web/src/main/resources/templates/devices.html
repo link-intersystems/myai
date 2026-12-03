@@ -25,6 +25,8 @@
                     title="Show or hide the power histograms" aria-label="Power histograms"><svg th:replace="~{icons :: power}"></svg></button>
             <button type="button" class="histogram-toggle" data-histogram-toggle="memory" aria-pressed="true"
                     title="Show or hide the memory histograms" aria-label="Memory histograms"><svg th:replace="~{icons :: memory}"></svg></button>
+            <button type="button" class="histogram-toggle" data-histogram-toggle="clock" aria-pressed="true"
+                    title="Show or hide the clock histograms" aria-label="Clock histograms"><svg th:replace="~{icons :: clock}"></svg></button>
         </div>
         <div class="cards devices">
             <details class="card device" th:each="d : ${devices}" th:data-device="${d.id()}">
@@ -40,7 +42,9 @@
                         <span class="reading" title="Load"><svg th:replace="~{icons :: load}"></svg><span th:text="${d.load()}"></span></span>
                         <span class="reading" title="Temperature"><svg th:replace="~{icons :: temperature}"></svg><span th:text="${d.temperature()}"></span></span>
                         <span class="reading" title="Power"><svg th:replace="~{icons :: power}"></svg><span th:text="${d.power()}"></span></span>
+                        <span class="reading" title="Clock"><svg th:replace="~{icons :: clock}"></svg><span th:text="${d.clock()}"></span></span>
                         <span class="reading" title="Memory"><svg th:replace="~{icons :: memory}"></svg><span th:text="${d.memory()}"></span></span>
+                        <span th:class="|reading throttle ${d.throttle().state()}|" th:if="${d.throttle().known()}" th:title="${d.throttle().title()}"><svg th:replace="~{icons :: throttle}"></svg></span>
                     </div>
                 </summary>
                 <div class="device-history">
@@ -59,6 +63,10 @@
                     <div class="history" data-histogram="memory" title="Memory, last 5 minutes">
                         <svg th:replace="~{icons :: memory}"></svg>
                         <div class="bars memory"><span th:each="h : ${d.memoryBars()}" th:style="|height: ${h}%|"></span></div>
+                    </div>
+                    <div class="history" data-histogram="clock" title="Clock, last 5 minutes" th:unless="${d.kind() == 'CPU'}">
+                        <svg th:replace="~{icons :: clock}"></svg>
+                        <div class="bars clock"><span th:each="h : ${d.clockBars()}" th:style="|height: ${h}%|"></span></div>
                     </div>
                 </div>
                 <p class="assigned-services" th:if="${d.assignedServices().isEmpty()}"><span class="muted">No service is assigned to this device.</span></p>

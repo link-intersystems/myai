@@ -27,10 +27,13 @@ final class DeviceCardViews {
                 metrics.map(this::memory).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::temperature).map(temperature -> String.format(Locale.ROOT, "%.0f °C", temperature)).orElse(NONE),
                 metrics.flatMap(DeviceMetrics::power).map(power -> String.format(Locale.ROOT, "%.0f W", power)).orElse(NONE),
+                metrics.flatMap(DeviceMetrics::clockMegahertz).map(clock -> clock + " MHz").orElse(NONE),
+                new ThrottleViews().of(metrics.flatMap(DeviceMetrics::throttling)),
                 bars.compress(card.history().stream().map(sample -> sample.memoryPercent().orElse(0)).toList()),
                 bars.compress(card.history().stream().map(sample -> sample.loadPercent().orElse(0)).toList()),
                 bars.compress(card.history().stream().map(this::temperatureHeight).toList()),
                 bars.compress(powerBars(card)),
+                bars.compress(clockBars(card)),
                 card.assignedServices().stream()
                         .map(service -> new AssignedServiceView(service.id().value(), service.name().value(), service.status())).toList());
     }
@@ -62,6 +65,18 @@ final class DeviceCardViews {
     private double highestPower(DeviceCard card) {
         return card.history().stream().flatMap(sample -> sample.power().stream()).mapToDouble(Double::doubleValue)
                 .filter(power -> power > 0).max().orElse(1.0);
+    }
+
+    private List<Integer> clockBars(DeviceCard card) {
+        int scale = card.metrics().flatMap(DeviceMetrics::maxClockMegahertz).filter(max -> max > 0).orElseGet(() -> highestClock(card));
+        return card.history().stream()
+                .map(sample -> sample.clockMegahertz().map(clock -> (int) Math.min(100, Math.round(100.0 * clock / scale))).orElse(0))
+                .toList();
+    }
+
+    private int highestClock(DeviceCard card) {
+        return card.history().stream().flatMap(sample -> sample.clockMegahertz().stream()).mapToInt(Integer::intValue)
+                .filter(clock -> clock > 0).max().orElse(1);
     }
 
     List<DeviceCardView> of(List<DeviceCard> cards) {

@@ -39,6 +39,8 @@ class LlmDevicesPageSemiIntegrationTest {
         Files.writeString(hwmon.resolve("temp1_input"), "71000");
         Files.writeString(hwmon.resolve("power1_average"), "280000000");
         Files.writeString(hwmon.resolve("power1_cap"), "300000000");
+        Files.writeString(hwmon.resolve("freq1_input"), "2350000000");
+        Files.writeString(gpu.resolve("pp_dpm_sclk"), "0: 500Mhz\n1: 2350Mhz *\n2: 2500Mhz\n");
         Files.createDirectories(root.resolve("proc"));
     }
 
@@ -57,11 +59,14 @@ class LlmDevicesPageSemiIntegrationTest {
             String page = myai.get("/devices").body();
 
             assertThat(page).contains("AMD Radeon AI PRO R9700").contains("97%")
-                    .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("style=\"height: 97%\"");
+                    .contains("30.0 / 32.0 GB").contains("71 °C").contains("280 W").contains("2350 MHz").contains("style=\"height: 97%\"");
             assertThat(page).contains("<details class=\"card device\" data-device=\"0000:03:00.0\">")
                     .contains("<summary class=\"device-info\">").contains("data-cards=\"expand\"").contains("data-cards=\"collapse\"").contains("<span class=\"address\" title=\"PCI address\">0000:03:00.0</span>")
-                    .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"")
+                    .contains("title=\"Load\"").contains("title=\"Memory\"").contains("title=\"Temperature\"").contains("title=\"Power\"").contains("title=\"Clock\"")
+                    .contains("<span class=\"reading throttle unthrottled\" title=\"Not throttled\">")
                     .contains("title=\"Memory, last 5 minutes\"").contains("style=\"height: 94%\"").contains("title=\"Load, last 5 minutes\"").contains("title=\"Temperature, last 5 minutes\"").contains("title=\"Power, last 5 minutes\"")
+                    .contains("title=\"Clock, last 5 minutes\"").contains("<div class=\"bars clock\"><span style=\"height: 94%\">")
+                    .contains("data-histogram-toggle=\"clock\"")
                     .contains("style=\"height: 93%\"")
                     .contains("aria-label=\"Load\"")
                     .contains("data-histogram-toggle=\"memory\"").contains("data-histogram-toggle=\"load\"").contains("data-histogram-toggle=\"temperature\"").contains("data-histogram-toggle=\"power\"")

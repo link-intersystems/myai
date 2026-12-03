@@ -4,7 +4,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 public record DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed,
-        Optional<Long> memoryTotal, Optional<Double> temperature, Optional<Double> power, Optional<Double> powerCap) {
+        Optional<Long> memoryTotal, Optional<Double> temperature, Optional<Double> power, Optional<Double> powerCap,
+        Optional<Integer> clockMegahertz, Optional<Integer> maxClockMegahertz, Optional<Throttling> throttling) {
 
     public DeviceMetrics {
         Objects.requireNonNull(device, "device");
@@ -14,6 +15,14 @@ public record DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, O
         Objects.requireNonNull(temperature, "temperature");
         Objects.requireNonNull(power, "power");
         Objects.requireNonNull(powerCap, "powerCap");
+        Objects.requireNonNull(clockMegahertz, "clockMegahertz");
+        Objects.requireNonNull(maxClockMegahertz, "maxClockMegahertz");
+        Objects.requireNonNull(throttling, "throttling");
+    }
+
+    public DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed, Optional<Long> memoryTotal,
+            Optional<Double> temperature, Optional<Double> power, Optional<Double> powerCap) {
+        this(device, loadPercent, memoryUsed, memoryTotal, temperature, power, powerCap, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     public DeviceMetrics(LlmDeviceId device, Optional<Integer> loadPercent, Optional<Long> memoryUsed, Optional<Long> memoryTotal,

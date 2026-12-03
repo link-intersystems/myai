@@ -30,6 +30,13 @@
             <span class="value" th:text="${d.memory()}"></span>
         </div>
     </div>
+    <div class="mini-reading" th:title="|Clock ${d.clock()}, histogram of the last 5 minutes|" th:unless="${d.kind() == 'CPU'}">
+        <svg th:replace="~{icons :: clock}"></svg>
+        <div class="mini-histogram clock">
+            <div class="bars"><span th:each="h : ${d.clockBars()}" th:style="|height: ${h}%|"></span></div>
+            <span class="value" th:text="${d.clock()}"></span>
+        </div>
+    </div>
 </div>
 </body>
 </html>
