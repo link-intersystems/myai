@@ -30,7 +30,8 @@
                     <h3 th:id="|ollama-variant-${stat.index}-title|" th:text="|Create a variant of ${m.name()}|">Create a variant</h3>
                     <form method="post" th:action="|${serviceId}/actions/variant|">
                         <input type="hidden" name="model" th:value="${m.name()}">
-                        <p><label>Name <input name="name" required size="24" th:placeholder="|${m.name()}-128k|"></label></p>
+                        <p><label>Name <input name="name" required size="24" th:placeholder="|${m.name()}-128k|"></label>
+                            <button type="button" class="icon-button" data-derive="name" th:data-base="${m.name()}" data-parts="context-length batch-size:b quantize" title="Name after the settings below" aria-label="Name after the settings below"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20 15 9"/><path d="M17 3v4M15 5h4M20 10v2M19 11h2"/></svg></button></p>
                         <p><label>Context length <input name="context-length" inputmode="numeric" pattern="\d+" placeholder="same" style="width: 7em"></label>
                             <button type="button" class="suggest" data-suggest="context-length" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button></p>
                         <p><label>Prompt batch size <input name="batch-size" inputmode="numeric" pattern="\d+" placeholder="same" style="width: 7em"></label></p>
