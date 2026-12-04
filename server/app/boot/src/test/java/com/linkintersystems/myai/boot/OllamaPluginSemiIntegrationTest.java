@@ -55,6 +55,7 @@ class OllamaPluginSemiIntegrationTest {
                     .contains("action=\"" + service.substring("/services/".length()) + "/actions/unload\"");
 
             assertThat(myai.get(service + "/panel").body()).contains("qwen3:8b").doesNotContain("data-live");
+            assertThat(page).contains("data-copy=\"qwen3:8b\"").contains("/myai-assets/copy.js");
 
             HttpResponse<String> unloaded = myai.post(service + "/actions/unload", Map.of("model", List.of("qwen3:8b")));
             assertThat(unloaded.statusCode()).isEqualTo(302);

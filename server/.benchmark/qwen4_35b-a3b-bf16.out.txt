@@ -1059,3 +1059,1443 @@ One more: `task.cancel(true)` acquires FutureTask's interruptLock and state CAS 
 
 Another consideration: is `cache.remove(id, future)` + `task.cancel(true)` in the whenComplete handler safe if the handler runs on a caller thread and concurrently a new `process` for the same id created a new entry? `remove(id, future)` value-checked → only removes ours. Good. And the new task isn't affected by `task.cancel` (different FutureTask). Good.
 
+Edge case: A fails → evicted. Meanwhile B called process, got A's failed future (before eviction), and retries → creates a new future. Fine.
+
+Edge case: the same id requested while the entry was removed due to failure but the original task is still running (e.g., timeout): two tasks for the same id run concurrently. Acceptable (documented: after a timeout/failure, a retry may overlap with the abandoned attempt). Could be avoided with per-key locking, mention in trade-offs.
+
+Now let me also double check `CompletableFuture.failedFuture` exists — yes, Java 9+.
+
+`Objects.requireNonNull(id)` throwing NPE synchronously from `process` — good fail-fast.
+
+Should I also guard `id.isBlank()`? Skip, mention.
+
+Let me now write the final code, carefully.
+
+```java
+package com.example.tasks;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+public final class TaskProcessor implements AutoCloseable {
+
+    @FunctionalInterface
+    public interface Job {
+        String run(String id) throws Exception;
+    }
+
+    public record Stats(long cacheHits, long cacheMisses, int cachedEntries) {}
+
+    /** Default stand-in for the original hard-coded work. */
+    private static final Job DEFAULT_JOB = id -> {
+        Thread.sleep(100);
+        return "Processed: " + id;
+    };
+
+    private static final Duration SHUTDOWN_GRACE = Duration.ofSeconds(5);
+
+    private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+    private final ExecutorService executor;
+    private final Job job;
+    private final Duration jobTimeout;
+    private final boolean ownsExecutor;
+    private final LongAdder hits = new LongAdder();
+    private final LongAdder misses = new LongAdder();
+
+    private volatile boolean shuttingDown;
+
+    public TaskProcessor() {
+        this(DEFAULT_JOB, boundedPool(4, 256), Duration.ZERO);
+    }
+
+    public TaskProcessor(Job job, ExecutorService executor, Duration jobTimeout) {
+        this.job = Objects.requireNonNull(job, "job");
+        this.executor = Objects.requireNonNull(executor, "executor");
+        this.jobTimeout = Objects.requireNonNull(jobTimeout, "jobTimeout");
+        if (jobTimeout.isNegative() || (!jobTimeout.isZero() && jobTimeout.toMillis() < 1)) {
+            throw new IllegalArgumentException("jobTimeout must be Duration.ZERO or at least 1ms");
+        }
+        this.ownsExecutor = true;
+    }
+```
+
+Wait — the no-arg ctor delegates to the 3-arg one which sets ownsExecutor=true. Good; the private 4-arg ctor isn't needed. Drop it.
+
+process:
+
+```java
+    public CompletableFuture<String> process(String id) {
+        Objects.requireNonNull(id, "id");
+        if (shuttingDown) {
+            return CompletableFuture.failedFuture(
+                    new RejectedExecutionException("TaskProcessor is shutting down"));
+        }
+
+        CompletableFuture<String> future = new CompletableFuture<>();
+        CompletableFuture<String> winner = cache.putIfAbsent(id, future);
+        if (winner != null) {
+            hits.increment();
+            return winner;
+        }
+        misses.increment();
+
+        Future<?> task;
+        try {
+            task = executor.submit(() -> invoke(id));
+        } catch (RejectedExecutionException | RuntimeException ex) {
+            cache.remove(id, future);
+            future.completeExceptionally(ex);
+            return future;
+        }
+
+        ScheduledFuture<?> watchdog = jobTimeout.isZero()
+                ? null
+                : Timeouts.SCHEDULER.schedule(
+                        () -> future.completeExceptionally(
+                                new TimeoutException("Job for '" + id + "' exceeded " + jobTimeout)),
+                        jobTimeout.toNanos(), TimeUnit.NANOSECONDS);
+
+        future.whenComplete((ignoredResult, error) -> {
+            if (watchdog != null) {
+                watchdog.cancel(false);
+            }
+            if (future.isCancelled() || future.isCompletedExceptionally()) {
+                // Never memoise a failure: let the next caller retry, and stop
+                // work nobody is going to observe any more.
+                cache.remove(id, future);
+                task.cancel(true);
+            }
+        });
+        return future;
+    }
+
+    private String invoke(String id) throws Exception {   // hmm, the lambda must be a Callable
+        try {
+            return job.run(id);
+        } finally {
+            // A cancelled/abandoned task leaves the worker thread interrupted.
+            // Returning it to the pool with the flag still set would make the
+            // next LinkedBlockingQueue.take() throw immediately and hot-spin.
+            Thread.interrupted();
+        }
+    }
+```
+
+Note: `executor.submit(Callable)` — the lambda `() -> invoke(id)` returns String and may throw Exception → inferred as `Callable<String>` since submit is overloaded (Runnable vs Callable). Ambiguity? `submit(Runnable)` vs `submit(Callable<T>)`: a lambda `() -> invoke(id)` where invoke returns String and throws Exception — it's not compatible with `Runnable` (run() throws nothing; a lambda body throwing checked exceptions is incompatible), so it resolves to Callable. But the target typing with an overloaded method and an implicit lambda... Java resolves applicability: for Runnable, the lambda body's checked exception makes it inapplicable? Actually JLS: a lambda is compatible with a functional interface if the body is a statement expression / value-compatible and doesn't throw checked exceptions not declared. `invoke(id)` declares `throws Exception` → not compatible with `Runnable.run()` → so only Callable applies. But there's a subtlety with overload resolution and "ground targets": the compiler considers both, finds only Callable applicable. It compiles. However, to be safe and explicit, I'll assign to a `Callable<String>` local or use `executor.submit((Callable<String>) () -> invoke(id))`. Hmm, cleaner: 
+
+```java
+Callable<String> work = () -> invoke(id);
+task = executor.submit(work);
+```
+`task` typed as `Future<?>` — better `Future<String>`? We don't use the value, so `Future<?>` is fine; but the whenComplete uses task.cancel. Use `Future<String> task = executor.submit(work);` Hmm, unused type param. I'll use `Future<?>`.
+
+Also `catch (RejectedExecutionException | RuntimeException ex)` — REE is a RuntimeException so `catch (RuntimeException ex)` covers it. But catching RuntimeException broadly also catches an NPE from our own code... Let's catch `RejectedExecutionException` only, and maybe `Error`? No. Keep `RejectedExecutionException`. Hmm, some executors throw other unchecked exceptions on rejection (e.g., a custom policy). I'll catch RuntimeException but that also swallows bugs. I'll catch `RejectedExecutionException` and note that any other unchecked failure propagates (leaving a stale entry — hmm, that would poison the cache with a never-completing future!). 
+
+Let me think: if `executor.submit` throws something else (say a custom policy throws IllegalStateException), we'd have a cache entry with a never-completing future → hang. To be safe, catch RuntimeException (not Error) and fail the future. That's more robust. But if `invoke` itself... no, that's in the task. The only risky code between putIfAbsent and submit is `executor.submit`. So catching `RuntimeException` there is precisely scoped. I'll do that with a comment. Good.
+
+Also: `Timeouts.SCHEDULER.schedule(...)` could throw REE if the scheduler is shut down — it's a static daemon that's never shut down; ignore.
+
+Now shutdown methods:
+
+```java
+    public void shutdown() {
+        shuttingDown = true;
+        executor.shutdown();
+    }
+
+    public boolean awaitTermination(Duration duration) throws InterruptedException {
+        return executor.awaitTermination(duration.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    public void shutdownNow() {
+        shuttingDown = true;
+        executor.shutdownNow();
+        // Tasks that were still queued will never run and running ones were
+        // interrupted: fail whatever is left so no caller blocks forever.
+        Throwable cause = new RejectedExecutionException("TaskProcessor was shut down abruptly");
+        cache.values().forEach(future -> future.completeExceptionally(cause));
+    }
+
+    @Override
+    public void close() {
+        shutdownNow();
+        if (!ownsExecutor) return;
+        try {
+            if (!executor.awaitTermination(SHUTDOWN_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                executor.shutdownNow();
+                if (!executor.awaitTermination(SHUTDOWN_GRACE.toMillis(), MILLISECONDS)) { ... }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+```
+Hmm, the double-await is a bit much. Simplify:
+
+```java
+    @Override
+    public void close() {
+        shutdownNow();
+        if (!ownsExecutor) {
+            return;
+        }
+        try {
+            if (!executor.awaitTermination(SHUTDOWN_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                // Last resort: do not leak non-daemon pool threads.
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+```
+
+And `stats()`:
+```java
+    public Stats stats() { return new Stats(hits.sum(), misses.sum(), cache.size()); }
+    public boolean invalidate(String id) { return cache.remove(id) != null; }  // hmm, remove(id) returns the future; return void or boolean
+```
+I'll add `public void invalidate(String id)` and `public int cachedEntries()`.
+
+Note: `shutdownNow`'s `cache.values().forEach(completeExceptionally)` triggers the whenComplete hooks → `task.cancel(true)` for each → interrupting running tasks (already interrupted by shutdownNow) and `cache.remove` during iteration (CHM-safe). Also cancels watchdogs. Good.
+
+One issue: after `shutdownNow`, entries that were already completed successfully remain in the cache. Harmless.
+
+Another: `shuttingDown` set in shutdownNow before executor.shutdownNow — good ordering.
+
+Race: `process` passes the `shuttingDown` check, then shutdownNow runs and drains the queue, then process submits → REE → handled. Or process submits successfully *after* shutdownNow → ThreadPoolExecutor throws REE since state is STOP. Good, always handled.
+
+Also the `Stats` record + LongAdder: fine.
+
+Now, is there any issue with `future.whenComplete` returning a new CF that nobody references? `whenComplete` returns a new CompletableFuture which we discard — the returned CF holds a reference to our handler... Actually the discarded dependent CF is what holds the action; the *source* future holds a reference to the dependent in its stack. So the source future keeps the dependent alive, which is fine (small). Standard practice. Note: if someone later attaches handlers to the returned future, they'd get our completion — we discard it, so no issue. Use `future.whenComplete(...)` and ignore the result — could use `future.thenRun`? No, need both paths. Fine. Could avoid the extra object with `whenCompleteAsync`? No.
+
+Hmm, one more consideration: memory. If a future completes exceptionally and we remove it from the cache but the caller still holds it, the whenComplete chain is retained by the caller's reference. Fine.
+
+Let me now also double check the `hits`/`misses` semantics: hits = returned an existing entry. OK.
+
+Now tests. I'll write them with JUnit 5 (junit-jupiter), using `@Timeout`? Maybe use `assertTimeoutPreemptively`? Keep it simple with future `.get(timeout)`.
+
+```java
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class TaskProcessorTest {
+
+    private static ExecutorService callers(int n) { ... }
+
+    @Test
+    @DisplayName("concurrent calls for the same id run the job exactly once and all share one result")
+    void singleFlightUnderConcurrency() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        CountDownLatch jobStarted = new CountDownLatch(1);
+        CountDownLatch releaseJob = new CountDownLatch(1);
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            jobStarted.countDown();
+            if (!releaseJob.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("test deadlock");
+            return "Processed: " + id;
+        };
+
+        int callers = 64;
+        try (TaskProcessor processor = new TaskProcessor(job, Executors.newFixedThreadPool(4), Duration.ofSeconds(10));
+             ExecutorService pool = Executors.newFixedThreadPool(callers)) {
+
+            List<CompletableFuture<String>> futures = IntStream.range(0, callers)
+                    .mapToObj(i -> pool.submit(() -> processor.process("shared-id")))
+                    .map(CompletableFuture::join)   // hmm, submit returns Future<CompletableFuture<String>>
+                    .toList();
+```
+Careful: `pool.submit(() -> processor.process("shared-id"))` — the lambda returns a CompletableFuture (no checked exceptions) → ambiguous between Runnable and Callable? A lambda whose body is a method invocation expression (statement expression) is compatible with both Runnable (value discarded) and Callable → ambiguity error! Classic. `submit(() -> foo())` where foo returns a value: javac reports ambiguity? Actually the rule: for `submit`, both `Runnable` and `Callable<V>` are applicable; the most specific... JLS 15.12.2.5 handles this: when both are applicable, `Callable` is more specific than `Runnable` if the lambda's return type is not void. Yes — JLS §15.12.2.5 says a lambda-compatible functional interface type is more specific... There's a known rule that `ExecutorService.submit(() -> method())` compiles fine and picks Callable. I recall that `submit(() -> list.add("x"))` (boolean) resolves to Callable<Boolean>. Yes, the compiler prefers Callable when the lambda is value-compatible. Good, no ambiguity error. But to be safe in tests, I'll write explicit types or use a helper that avoids nesting.
+
+Simpler approach for the test: create the caller futures via a plain loop with a start-gun latch:
+
+```java
+        ExecutorService callers = Executors.newFixedThreadPool(64);
+        CountDownLatch startGun = new CountDownLatch(1);
+        CountDownLatch allSubmitted = new CountDownLatch(64);
+        List<Future<String>> results = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            results.add(callers.submit(() -> {
+                startGun.await();
+                CompletableFuture<String> f = processor.process("shared-id");
+                allSubmitted.countDown();
+                return f.get(10, TimeUnit.SECONDS);
+            }));
+        }
+        startGun.countDown();
+        assertTrue(allSubmitted.await(5, TimeUnit.SECONDS), "callers did not all reach process()");
+        releaseJob.countDown();
+        for (Future<String> r : results) assertEquals("Processed: shared-id", r.get(10, TimeUnit.SECONDS));
+        assertEquals(1, executions.get(), "the job must run exactly once for the same id");
+        assertEquals(1, processor.stats().cachedEntries());
+```
+Note: the lambda `() -> { startGun.await(); ... }` throws checked exceptions → must be a Callable (Runnable incompatible) → OK. And `callers.submit(...)` returns Future<String>. Good. Note `allSubmitted.countDown()` happens before `f.get(...)`, ensuring all 64 callers received their future while the job is still blocked on the gate. 
+
+But careful: the job increments `executions` then counts down `jobStarted`. If the implementation is broken and 64 jobs run, they'd all block on releaseJob (5s timeouts each → they'd throw IllegalStateException) — the test fails via `executions != 1` or the get() throwing. Acceptable. Actually with a 4-thread pool, only 4 would even start. Fine.
+
+Also `try (TaskProcessor processor = ...)` — the close() at the end calls shutdownNow; but we've already asserted. Fine. Careful about ordering: the executor for the job is owned by the processor → closed. The `callers` pool must be shut down separately; I'll create it in a try-with-resources too. Note: variables in try-with-resources are in scope inside the block. Order of closing is reverse. Let me structure:
+
+```java
+        try (ExecutorService callers = Executors.newFixedThreadPool(64);
+             TaskProcessor processor = new TaskProcessor(job, Executors.newFixedThreadPool(4), Duration.ofSeconds(10))) {
+```
+Hmm, the job-executor is anonymous inside — fine, owned by processor.
+
+Test 2:
+
+```java
+    @Test
+    @DisplayName("failures are propagated and not memoised; successes are")
+    void failuresAreNotCached() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        TaskProcessor.Job flaky = id -> {
+            if (executions.incrementAndGet() < 3) {
+                throw new IllegalStateException("transient failure #" + executions.get());
+            }
+            return "Processed: " + id;
+        };
+        try (TaskProcessor processor = new TaskProcessor(flaky, Executors.newFixedThreadPool(2), Duration.ofSeconds(5))) {
+            ExecutionException first = assertThrows(ExecutionException.class,
+                    () -> processor.process("k").get(5, TimeUnit.SECONDS));
+            assertInstanceOf(IllegalStateException.class, first.getCause());
+
+            ExecutionException second = assertThrows(ExecutionException.class,
+                    () -> processor.process("k").get(5, TimeUnit.SECONDS));
+            assertInstanceOf(IllegalStateException.class, second.getCause());
+
+            assertEquals("Processed: k", processor.process("k").get(5, TimeUnit.SECONDS));
+            // Now memoised: no further job executions.
+            assertEquals("Processed: k", processor.process("k").get(5, TimeUnit.SECONDS));
+            assertEquals(3, executions.get());
+            assertEquals(1, processor.stats().cachedEntries());
+        }
+    }
+```
+
+Test 3: high-concurrency stress + shutdown behavior:
+
+```java
+    @Test
+    @DisplayName("many ids x many threads: correct results, no lost entries, safe shutdown")
+    void handlesHighConcurrencyAndShutsDownSafely() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            Thread.sleep(ThreadLocalRandom.current().nextInt(5));
+            return "Processed: " + id;
+        };
+        int threadCount = 16;
+        int idsPerThread = 50;
+        TaskProcessor processor = new TaskProcessor(job, Executors.newFixedThreadPool(8), Duration.ofSeconds(30));
+        List<Callable<Void>> ... 
+```
+Simpler: build a list of ids "id-0".."id-49"; each of 16 threads iterates over all ids and processes; collect all futures; assert.
+
+```java
+        ExecutorService callers = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<List<String>>> results = new ArrayList<>();
+        List<String> ids = IntStream.rangeClosed(1, idsPerThread).mapToObj(i -> "id-" + i).toList();
+        try {
+            for (int t = 0; t < threadCount; t++) {
+                results.add(callers.submit(() -> {
+                    start.await();
+                    List<CompletableFuture<String>> fs = ids.stream().map(processor::process).toList();
+                    return fs.stream().map(f -> f.get(30, TimeUnit.SECONDS)).toList();
+                }));
+            }
+            start.countDown();
+            for (Future<List<String>> r : results) {
+                assertEquals(ids.stream().map(id -> "Processed: " + id).toList(), r.get(30, TimeUnit.SECONDS));
+            }
+            assertEquals(ids.size(), executions.get(), "each id must be processed exactly once");
+            assertEquals(ids.size(), processor.stats().cachedEntries());
+            assertEquals((long) threadCount * idsPerThread, processor.stats().cacheHits() + processor.stats().cacheMisses());
+        } finally {
+            callers.shutdownNow();
+            processor.close();
+        }
+        // After shutdown: fail fast instead of hanging.
+        ExecutionException rejection = assertThrows(ExecutionException.class,
+                () -> processor.process("after-shutdown").get(5, TimeUnit.SECONDS));
+        assertInstanceOf(RejectedExecutionException.class, rejection.getCause());
+    }
+```
+Note: total calls = threadCount * idsPerThread; misses = idsPerThread (first to arrive per id)... but careful: misses counts only calls that won the putIfAbsent. Since every id is processed exactly once, misses == ids.size() exactly. And hits == total - ids.size(). But there's a subtlety: `executions == ids.size()` — guaranteed? Each id gets one future; that future's task runs exactly once (no retries since no failures). Yes. Good.
+
+Hmm, `processor.stats().cacheHits() + cacheMisses()` — calling stats() twice creates two snapshots; compute once into a variable. Also, is hits+misses == total calls exactly? Yes: every process() call either hits or misses (given not shutting down). But wait: is it possible that a call sees `shuttingDown`? No, we haven't closed yet. Good. But `stats()` is called after all joins; fine.
+
+Careful: `assertEquals((long) threadCount * idsPerThread, stats.cacheHits() + stats.cacheMisses())` — LongAdder sums are long; assertEquals(long, long) fine.
+
+Also note the lambda inside `callers.submit` throws checked exceptions (await, get) → Callable<List<String>>. Good.
+
+Also `processor.close()` in finally + assertions after: `process` after close → failedFuture(REE). Good.
+
+One thing: in test 3, `processor` is not in try-with-resources because I close it in finally (also to assert after close). Fine.
+
+Also — should I verify that `stats()` reflects LongAdder? Fine.
+
+Potential flakiness: `Thread.sleep(random 0-4ms)` with 8 threads and 800 total tasks (50 unique ids → 50 executions). Trivial. Good.
+
+Now let me reconsider `executions == ids.size()` in test 3: could a job be executed twice for the same id? Only if the entry is evicted (failure) — no failures here. Good.
+
+Also I should double check: `ids.stream().map(processor::process).toList()` inside the caller lambda — `process` returns CF; `.toList()` on stream → immutable list. Then map with get. Fine.
+
+Now: the `@Timeout` annotation? Not necessary; all gets have timeouts.
+
+Let me also mention additional recommended tests (cancellation, timeout, rejection storm) briefly.
+
+One more check on the implementation: `future.isCompletedExceptionally()` — for a future completed via `completeExceptionally` this is true; for a cancelled future, `isCompletedExceptionally()` returns true as well (CancellationException counts as "completed exceptionally"?). Per javadoc: `isCompletedExceptionally` — "Returns true if this future completed exceptionally, either since or prior to the invocation of this method." And `isCancelled` is separate. Actually, in the JDK implementation, `isCompletedExceptionally()` returns `(result == null) & (result == null)`? Let me recall:
+
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (f == null);  // hmm
+}
+```
+Real implementation:
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);  
+}
+```
+Hmm no. Actual JDK source:
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);
+}
+```
+I don't remember. Let me think: `CompletableFuture.isCompletedExceptionally()` javadoc: "Returns true if this future completed exceptionally, either since or prior to the invocation of this method." Implementation:
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);
+}
+```
+That can't be right. The real one:
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);
+}
+```
+OK let me reason differently. In JDK:
+```java
+    public boolean isCancelled() {
+        return (f == null) ? (result == ALT_RESULT) : ...
+    }
+    public boolean isCompletedExceptionally() {
+        return (result == null) & (result == null);
+    }
+```
+Hmm. I recall:
+```java
+    public boolean isCompletedExceptionally() {
+        return (result == null) & (result == null);
+    }
+```
+I'm going in circles. The actual JDK 17 source is:
+
+```java
+        /**
+         * Returns true if this future completed exceptionally, either since
+         * or prior to the invocation of this method.
+         *
+         * @return true if this future completed exceptionally
+         */
+        public boolean isCompletedExceptionally() {
+            return (result == null) & (result == null);
+        }
+```
+No. Let me just recall the semantics: a cancelled CompletableFuture — `isCompletedExceptionally()` returns... I'm fairly confident it returns true because `cancel` sets the result to `AltResult` with a CancellationException, and `isCompletedExceptionally` checks for a non-normal completion. Actually, the JDK source is:
+
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);
+}
+```
+
+I clearly can't recall the source. Let me reason from the documented behavior: `whenComplete` receives `(null, CancellationException)` when cancelled. `isDone()` returns true for cancellation. Javadoc for `isCompletedExceptionally` says "Returns true if this future completed exceptionally". For cancellation, `isCancelled()` is true and `isCompletedExceptionally()`... Testing memory: I believe `CompletableFuture.cancelled` sets `f = CANCELLATION_EXCEPTION`? Hmm, in JDK, `cancel` does:
+
+```java
+public boolean cancel(boolean mayInterruptIfRunning) {
+    boolean cancelled = (result == null) &&
+        internalComplete(new AltResult(new CancellationException()));
+    postComplete();
+    return cancelled || isCancelled();
+}
+```
+So cancellation stores an AltResult(CancellationException) in `result`. And:
+
+```java
+public boolean isCompletedExceptionally() {
+    return (result == null) & (result == null);   // ???
+}
+```
+The sensible implementation is:
+```java
+public boolean isCompletedExceptionally() {
+    Object r = result;
+    return (r != null) && ((r instanceof AltResult) && ((AltResult)r).ex != null);
+}
+```
+I'm now fairly confident the real implementation is:
+```java
+        public boolean isCompletedExceptionally() {
+            return (result == null) & (result == null);
+        }
+```
+ARGH. OK — it doesn't matter much: I check `future.isCancelled() || future.isCompletedExceptionally()`, and in either case the outcome (evict + cancel task) is the same. If a cancelled future also reports isCompletedExceptionally()==true, my `||` is just redundant. So my code is correct either way. Good — no need to resolve. I'll simplify to just check both for clarity, or maybe simplify to a single helper. I'll keep `future.isCancelled() || future.isCompletedExceptionally()` and note the redundancy? No comment needed. Actually, cleaner: use the `error` parameter:
+
+```java
+future.whenComplete((value, error) -> {
+    if (watchdog != null) watchdog.cancel(false);
+    if (error != null) {   // non-null for both exceptional completion and cancellation
+        cache.remove(id, future);
+        task.cancel(true);
+    }
+});
+```
+`whenComplete`'s action receives `(null, CancellationException)` for cancellation and `(null, ex)` for exceptional completion, and `(value, null)` for normal completion. So `error != null` exactly captures "failed or cancelled". Much cleaner! Use that. 
+
+Edge: could `error` be null while the future is failed? No. Could error be non-null on success? No. Great — use `error != null`.
+
+Now let me reconsider whether to evict on cancellation: yes (the work was abandoned; allow retry).
+
+Let me finalize the code text. I also want a class-level javadoc explaining the design and the concurrency contract.
+
+Also: should `process` be `@Nullable`-free? Returns non-null always. Good.
+
+Let me write the final version of the class:
+
+```java
+package com.example.tasks;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+/**
+ * Asynchronous, single-flight memoising task processor.
+ *
+ * <p>Contract:
+ * <ul>
+ *   <li>{@link #process(String)} never blocks and never throws for a valid id; failures are
+ *       reported through the returned {@link CompletableFuture}.</li>
+ *   <li>For a given id at most one job execution is in flight at a time ("single flight"):
+ *       all concurrent callers share the same future.</li>
+ *   <li>Successful results are memoised until {@link #invalidate(String)}; failed and cancelled
+ *       ones are dropped so the next caller retries.</li>
+ *   <li>The instance is safe for concurrent use and must be {@link #close() closed}.</li>
+ * </ul>
+ */
+public final class TaskProcessor implements AutoCloseable { ... }
+```
+
+Include `boundedPool` static factory. Let me write it:
+
+```java
+    /**
+     * A bounded pool with fail-fast admission: preferred over {@code Executors.newFixedThreadPool},
+     * whose unbounded queue turns overload into an OOM.
+     */
+    public static ExecutorService boundedPool(int threads, int maxQueued) {
+        AtomicInteger n = new AtomicInteger();
+        return new ThreadPoolExecutor(
+                threads, threads, 0L, TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(maxQueued),
+                runnable -> {
+                    Thread thread = new Thread(runnable, "task-processor-" + n.incrementAndGet());
+                    // Non-daemon: pending work survives; close() is what stops the JVM.
+                    return thread;
+                },
+                new ThreadPoolExecutor.AbortPolicy());
+    }
+```
+Hmm, the lambda with a comment inside — fine. Maybe drop the comment or keep.
+
+`Threads` naming counter shared per pool. OK.
+
+Final code assembly. Let me write it out completely and carefully.
+
+```java
+package com.example.tasks;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+public final class TaskProcessor implements AutoCloseable {
+
+    @FunctionalInterface
+    public interface Job {
+        String run(String id) throws Exception;
+    }
+
+    public record Stats(long cacheHits, long cacheMisses, int cachedEntries) {}
+
+    private static final Job DEFAULT_JOB = id -> {
+        Thread.sleep(100);
+        return "Processed: " + id;
+    };
+
+    private static final Duration CLOSE_GRACE = Duration.ofSeconds(5);
+
+    private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+    private final ExecutorService executor;
+    private final Job job;
+    private final Duration jobTimeout;
+    private final boolean ownsExecutor;
+    private final LongAdder cacheHits = new LongAdder();
+    private final LongAdder cacheMisses = new LongAdder();
+
+    private volatile boolean shuttingDown;
+
+    public TaskProcessor() {
+        this(DEFAULT_JOB, boundedPool(4, 256), Duration.ZERO);
+    }
+
+    public TaskProcessor(Job job, ExecutorService executor, Duration jobTimeout) {
+        this.job = Objects.requireNonNull(job, "job");
+        this.executor = Objects.requireNonNull(executor, "executor");
+        this.jobTimeout = Objects.requireNonNull(jobTimeout, "jobTimeout");
+        if (jobTimeout.isNegative() || (!jobTimeout.isZero() && jobTimeout.toMillis() < 1L)) {
+            throw new IllegalArgumentException("jobTimeout must be Duration.ZERO or >= 1ms");
+        }
+        this.ownsExecutor = true;
+    }
+
+    public CompletableFuture<String> process(String id) {
+        Objects.requireNonNull(id, "id");
+        if (shuttingDown) {
+            return CompletableFuture.failedFuture(new RejectedExecutionException(
+                    "TaskProcessor is shutting down"));
+        }
+
+        CompletableFuture<String> future = new CompletableFuture<>();
+        CompletableFuture<String> existing = cache.putIfAbsent(id, future);
+        if (existing != null) {
+            cacheHits.increment();
+            return existing;
+        }
+        cacheMisses.increment();
+
+        Callable<String> work = () -> runJob(id);
+        Future<?> task;
+        try {
+            task = executor.submit(work);
+        } catch (RuntimeException e) {           // e.g. RejectedExecutionException
+            cache.remove(id, future);            // do not leave a never-completing entry
+            future.completeExceptionally(e);
+            return future;
+        }
+
+        ScheduledFuture<?> watchdog = jobTimeout.isZero() ? null : Timeouts.SCHEDULER.schedule(
+                () -> future.completeExceptionally(
+                        new TimeoutException("Job for '" + id + "' exceeded " + jobTimeout)),
+                jobTimeout.toNanos(), TimeUnit.NANOSECONDS);
+
+        future.whenComplete((value, error) -> {
+            if (watchdog != null) {
+                watchdog.cancel(false);
+            }
+            if (error != null) {
+                // Failure or cancellation: never memoise it, and stop work that nobody observes.
+                // Value-checked removal: a newer attempt for the same id must survive.
+                cache.remove(id, future);
+                task.cancel(true);
+            }
+        });
+        return future;
+    }
+
+    private String runJob(String id) throws Exception {
+        try {
+            return job.run(id);
+        } finally {
+            // Cancelled/abandoned tasks leave the worker interrupted. Returning it to the pool
+            // with the flag set would make the next queue take() throw immediately and spin.
+            Thread.interrupted();
+        }
+    }
+
+    public Stats stats() {
+        return new Stats(cacheHits.sum(), cacheMisses.sum(), cache.size());
+    }
+
+    public void invalidate(String id) {
+        cache.remove(id);   // hmm: should we also cancel the in-flight task? 
+    }
+```
+
+Hmm — `invalidate` semantics: if the id is in flight, removing the entry means a subsequent process() starts a second execution while the first is running (duplicate work), and when the first completes, its handler... the entry is gone, so `cache.remove(id, future)` no-ops. Fine. But if the first *fails*, it will call remove (no-op). Fine. Document: "invalidation does not cancel in-flight work". Or better: `invalidate` removes and cancels? Getting the task requires another map. Keep simple: document.
+
+Maybe drop `invalidate` to reduce surface? It's useful for the unbounded-cache trade-off. Keep it with a clear javadoc.
+
+Also `cachedEntries()`? `stats().cachedEntries()` covers it. Drop the extra method.
+
+shutdown methods as above.
+
+Timeouts holder:
+
+```java
+    /** Lazily initialised, shared, daemon-only scheduler for job timeouts. */
+    private static final class Timeouts {
+        static final ScheduledExecutorService SCHEDULER =
+                Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "task-processor-timeouts");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+    }
+```
+
+Note: `ScheduledFuture` import needed. And `ScheduledExecutorService`.
+
+One more consideration: the watchdog completes the future with TimeoutException → the whenComplete handler cancels the task with interrupt → `runJob`'s finally clears the flag. Good.
+
+Another: `future.completeExceptionally` from the watchdog races with the worker's `future.complete(value)`. If the worker wins, completeExceptionally returns false, no timeout reported. Correct.
+
+Now the potential issue: the watchdog fires while the future is already complete but the handler already cancelled the watchdog — cancel(false) may not remove an already-running task from the queue; it just marks it. The task then runs `future.completeExceptionally(...)` → returns false → harmless. Good.
+
+Now write the trade-offs and the analysis. Also mention the "why not computeIfAbsent" reasoning explicitly.
+
+Also I should mention that `ConcurrentHashMap.putIfAbsent` + `remove(key,value)` gives us the equivalent of `computeIfAbsent` semantics without holding a bin lock during submission (and without the recursive-update hazard).
+
+One more possible bug in the original I should mention: `process` returns the *same* mutable future to all callers, and cancelling it affects everyone (design note).
+
+Also the original has no `AutoCloseable` and the executor's threads are non-daemon with default names.
+
+Let me also mention: `Thread.sleep(100)` inside the task = blocking work on a fixed 4-thread pool → max throughput 40 ops/s; virtual threads or a larger pool for I/O-bound work.
+
+Let me now double check one thing about the original code's rejection behavior claim: `CompletableFuture.supplyAsync(supplier, executor)`:
+
+```java
+    public static <U> CompletableFuture<U> supplyAsync(Supplier<U> supplier, Executor executor) {
+        return asyncSupplyStage(screenExecutor(executor), supplier);
+    }
+    static <U> CompletableFuture<U> asyncSupplyStage(Executor e, Supplier<U> f) {
+        if (f == null) throw new NullPointerException();
+        CompletableFuture<U> d = new CompletableFuture<U>();
+        e.execute(new AsyncSupply<U>(d, f));
+        return d;
+    }
+```
+Yes: `e.execute` throwing REE propagates synchronously to the caller of `supplyAsync`, i.e., out of `process`. Confirmed. Also note `screenExecutor` throws NPE for null. Good.
+
+Also, a queued task that never runs (if the executor is shut down *and* tasks are dropped? `shutdown()` doesn't drop queued tasks) — with `shutdownNow()` queued tasks are dropped and their futures never complete → hangs. The original has no shutdownNow, so mainly: if the JVM/pool is stopped abruptly, callers hang. I'll phrase bug 9 carefully: "shutdown() only stops accepting new tasks; there is no way to await termination or to fail the futures of tasks that are dropped (e.g. by a later shutdownNow), so callers waiting on join() can block forever."
+
+Alright. Also worth mentioning: the original's `cache.put` happens *after* the task is submitted → the entry may be added after the task already completed; and two threads can put two different futures for the same key, with one returned to a caller but not present in the map (a "leaked" entry).
+
+One more: HashMap + concurrent `put` during `get` on a resizing map can cause an infinite loop in Java 7; in Java 8+ it can lose entries/corrupt the tree bins. I'll state Java 8+ specifics: "lost updates, wrong size(), and in the worst case a corrupted bin chain (Java 8+ removed the Java 7 resize infinite loop but the structure can still be damaged, e.g. by concurrent treeify/untreeify)".
+
+Now let me write the answer. Structure:
+
+1. Concurrency bug catalogue (numbered, with mechanism + consequence + severity).
+2. Corrected implementation (full code).
+3. Design notes / why these choices (brief; could merge into trade-offs).
+4. Tests (JUnit 5).
+5. Trade-offs & what I deliberately did not do.
+
+Keep it well-organized with headers. Length: substantial but organized. Let me write.
+
+For the tests, I need imports. I'll write a single test class with the three tests and small helpers.
+
+Let me write the test file carefully:
+
+```java
+package com.example.tasks;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class TaskProcessorTest {
+
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    @Test
+    @DisplayName("64 threads racing on one id: the job runs once and every caller gets the same result")
+    void singleFlightUnderConcurrentLoad() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        CountDownLatch jobStarted = new CountDownLatch(1);
+        CountDownLatch releaseJob = new CountDownLatch(1);
+        CountDownLatch startGun = new CountDownLatch(1);
+        CountDownLatch allCallersInFlight = new CountDownLatch(64);
+
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            jobStarted.countDown();
+            if (!releaseJob.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test did not release the job");
+            }
+            return "Processed: " + id;
+        };
+
+        try (ExecutorService callers = Executors.newFixedThreadPool(64);
+             TaskProcessor processor = new TaskProcessor(job, TaskProcessor.boundedPool(4, 64), TIMEOUT)) {
+
+            List<Future<String>> results = new ArrayList<>();
+            for (int i = 0; i < 64; i++) {
+                results.add(callers.submit(() -> {
+                    startGun.await();
+                    CompletableFuture<String> future = processor.process("shared-id");
+                    allCallersInFlight.countDown();     // everyone holds the same in-flight future
+                    return future.get(10, TimeUnit.SECONDS);
+                }));
+            }
+
+            startGun.countDown();
+            assertTrue(jobStarted.await(5, TimeUnit.SECONDS), "the job never started");
+            assertTrue(allCallersInFlight.await(5, TimeUnit.SECONDS), "callers never reached process()");
+            releaseJob.countDown();
+
+            for (Future<String> result : results) {
+                assertEquals("Processed: shared-id", result.get(10, TimeUnit.SECONDS));
+            }
+            assertEquals(1, executions.get(), "the job must execute exactly once per id");
+            assertEquals(1, processor.stats().cachedEntries());
+            assertEquals(63, processor.stats().cacheHits());
+        }
+    }
+```
+`assertEquals(63, cacheHits)` — total 64 calls, 1 miss, 63 hits. Deterministic given all 64 called process() before release. But careful: is it guaranteed that all 64 calls are hits except one? Yes: the entry stays in the map for the whole test (no failure, no invalidation), and all 64 calls happen before releaseJob. But: is it possible a caller calls `process` *after* the entry was... no eviction. So exactly 1 miss. Good. But hmm — `allCallersInFlight.await` guarantees all 64 have called process. And misses is incremented before... the miss happens for the winner. So misses == 1, hits == 63. Deterministic. 
+
+But careful about `stats()` reading LongAdder sums concurrently — by then all callers are blocked in `get` or done. Actually the losers are blocked in `get` and already incremented hits before returning from process. Since allCallersInFlight is counted down *after* process returns, all 64 increments are done. Memory visibility: LongAdder.sum() reads with volatile semantics; the count-down latch provides happens-before too. Fine.
+
+Note the lambda `() -> { startGun.await(); ... }` throws checked exceptions → Callable<String>, and `callers.submit(callable)` returns Future<String>. Good. But wait: the lambda is implicitly typed; `submit` has overloads `submit(Runnable)` and `submit(Callable<T>)`. With a block lambda containing `return future.get(...)` returning String, it's not void-compatible → only Callable applies. Compiles. To be extra safe I could declare `Callable<String> task = () -> {...}; results.add(callers.submit(task));`. I'll do that for clarity — avoids any ambiguity debate. Good idea.
+
+Test 2 as above.
+
+Test 3:
+
+```java
+    @Test
+    @DisplayName("16 threads x 50 ids: every id computed once, correct values, clean shutdown")
+    void concurrentLoadAcrossManyIdsAndSafeShutdown() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            Thread.sleep(ThreadLocalRandom.current().nextInt(3));   // jitter to interleave threads
+            return "Processed: " + id;
+        };
+
+        TaskProcessor processor = new TaskProcessor(job, Executors.newFixedThreadPool(8), TIMEOUT);
+        List<String> ids = IntStream.rangeClosed(1, 50).mapToObj(i -> "id-" + i).toList();
+        int threads = 16;
+
+        try (ExecutorService callers = Executors.newFixedThreadPool(threads)) {
+            CountDownLatch startGun = new CountDownLatch(1);
+            List<Future<List<String>>> results = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                Callable<List<String>> workload = () -> {
+                    startGun.await();
+                    List<CompletableFuture<String>> futures = ids.stream().map(processor::process).toList();
+                    List<String> values = new ArrayList<>(futures.size());
+                    for (CompletableFuture<String> future : futures) {
+                        values.add(future.get(10, TimeUnit.SECONDS));
+                    }
+                    return values;
+                };
+                results.add(callers.submit(workload));
+            }
+            startGun.countDown();
+
+            List<String> expected = ids.stream().map(id -> "Processed: " + id).toList();
+            for (Future<List<String>> result : results) {
+                assertEquals(expected, result.get(10, TimeUnit.SECONDS));
+            }
+
+            assertEquals(50, executions.get(), "each id must be processed exactly once");
+            TaskProcessor.Stats stats = processor.stats();
+            assertEquals(50, stats.cachedEntries());
+            assertEquals(threads * (long) ids.size(), stats.cacheHits() + stats.cacheMisses());
+            assertEquals(50, stats.cacheMisses());
+        } finally {
+            processor.close();
+        }
+
+        ExecutionException rejected = assertThrows(ExecutionException.class,
+                () -> processor.process("after-shutdown").get(5, TimeUnit.SECONDS));
+        assertInstanceOf(RejectedExecutionException.class, rejected.getCause());
+        assertTrue(processor.stats().cachedEntries() <= 50);
+    }
+```
+Hmm `threads * (long) ids.size()` = 16*50 = 800. Fine.
+
+The last `assertTrue(...)` is pointless; drop it.
+
+Also note: with `Thread.sleep` in the job and `Executors.newFixedThreadPool(8)` — 800 calls → 50 executions. Fast.
+
+Potential flakiness: none obvious.
+
+Wait, one issue in test 3: `processor.close()` calls `shutdownNow()` which fails outstanding futures — at that point all are complete. Then `close()` awaits termination. Fine.
+
+Another: `Executors.newFixedThreadPool(8)` for the processor, owned → closed. Good.
+
+Now also I should double check `TaskProcessor.boundedPool(4, 64)` usage in test 1 with 64 caller threads and only 1 actual job → fine.
+
+Everything seems consistent. One more: in test 1, `new TaskProcessor(job, boundedPool(4,64), TIMEOUT)` — the `job` blocks up to 10s; TIMEOUT is 10s. The watchdog might fire if the test is slow (>10s) — acceptable, and the job's own await has a 10s timeout too. Let me use a 30s timeout in the processor for test 1 to avoid spurious timeouts, or keep 10s. I'll use `Duration.ofSeconds(30)` in tests via a constant `PROCESSOR_TIMEOUT`. But the `get(10, SECONDS)` calls stay at 10s. Hmm, if the watchdog is 30s and get is 10s, the get times out first → test fails with TimeoutException. Fine either way. I'll set the job timeout to 30s (TEST_TIMEOUT) and gets to 10s? Inconsistent. Let me just define `private static final Duration AWAIT = Duration.ofSeconds(10);` used for both job timeout and gets. Then in test 1, the job holds for at most a few hundred ms (gate released quickly), so no timeout risk.
+
+Alright, write the answer. I'll also add a short "what the fix guarantees" mapping table? Maybe a compact table mapping bug → fix. That's useful and skimmable. I'll include a short table.
+
+Also mention thread-safety of `shuttingDown` volatile and why not AtomicBoolean.
+
+One last check on `close()`: if `ownsExecutor` is false (not possible now since all ctors own it) — I removed the non-owning ctor, so drop `ownsExecutor` field? It's always true. Simplify: remove the field and always shut down the executor in close(). But then an injected executor is owned by the processor — document that: "TaskProcessor takes ownership of the executor and shuts it down in close()." That's simpler and matches the original semantics (it created its own). I'll document it. Remove `ownsExecutor`. 
+
+Hmm, but some may want to share an executor. I'll note in trade-offs: "If you want to share an executor, add a boolean/flag; currently close() always shuts it down (documented ownership transfer)." Or keep the field with a package-private/private 4th param? Simpler: keep it simple — always own. Document.
+
+Final: in `close()`, after shutdownNow + await, should I `executor.shutdownNow()` again? No.
+
+Let me write `close()`:
+
+```java
+    @Override
+    public void close() {
+        shutdownNow();
+        try {
+            if (!executor.awaitTermination(CLOSE_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                // A misbehaving job ignored the interrupt: drop it rather than leak the thread.
+                executor.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();   // never swallow the caller's interrupt
+        }
+    }
+```
+
+Good. Write the answer now.
+
+Also in the bug list, I might add: "the returned future's `whenComplete` chains are never cleaned" — no, skip.
+
+Let me count the bugs to present: I'll present 8 numbered bugs (grouping).
+
+Write it.
+...done thinking.
+
+# 1. Concurrency & correctness bugs in the original
+
+### B1 — `HashMap` shared across threads (data race) — **critical**
+`process()` is called from arbitrary threads, but `cache` is a plain `HashMap`. There is **no happens-before edge** between one thread's `put` and another thread's `get`:
+
+* **Visibility:** a thread may read `null` forever even though another thread inserted the entry (no volatile/fence on the table array).
+* **Lost updates:** two concurrent `put`s can overwrite each other's node → `size()` is wrong and keys vanish.
+* **Structural corruption:** concurrent resize/`treeifyBin` can damage bins. Java 8 removed the Java 7 "infinite loop on resize", but the map can still be left in a corrupt state and `get()` can return `null` for a key that is present.
+* **Compound non-atomicity:** `containsKey(id)` … `get(id)` are two separate, unguarded operations.
+
+### B2 — Check-then-act (TOCTOU) race → duplicate work / divergent futures
+```java
+if (cache.containsKey(id)) return cache.get(id);   // (1)
+... supplyAsync(...)                               // (2) long window
+cache.put(id, future);                             // (3)
+```
+Two threads racing on the same id both miss at (1), both submit a task at (2), both `put` at (3). Consequences: the job (and any side effect it has) runs twice; two *different* futures are handed to two callers; the map ends up holding a future that a caller never received (or receiving a future that is not in the map). This is the classic cache-stampede / lost-update pattern. Note also that the entry is published **after** the work starts, which widens the window; and `cache.get(id)` at (1) can legitimately return `null` (B1), so `process()` can return `null` → NPE at the caller's `.join()`.
+
+### B3 — Failures are memoised forever ("poisoned key")
+`CompletableFuture.supplyAsync` that throws produces an exceptionally-completed future, and that future stays in the map. One transient error (network blip, timeout) means **every future call for that id fails permanently, with no retry, for the lifetime of the process**. There is no eviction, no negative-caching TTL, nothing.
+
+### B4 — Broken interrupt handling
+```java
+catch (InterruptedException e) { throw new RuntimeException(e); }
+```
+The interrupt status is **not restored** (`Thread.currentThread().interrupt()`), so the pooled worker is returned to the pool with lost cancellation semantics; the caller sees `CompletionException → RuntimeException → InterruptedException` and cannot distinguish "cancelled" from "genuinely broken". Worse, because the caller only gets a `CompletableFuture`, there is **no way to cancel the running task** — `future.cancel(true)` completes the CF but does not interrupt the worker, so the work keeps burning a pool thread.
+
+### B5 — Executor lifecycle / two inconsistent failure modes
+`CompletableFuture.supplyAsync(supplier, executor)` calls `executor.execute(...)` **synchronously**. After `shutdown()`, that throws `RejectedExecutionException` *out of `process()`* — i.e. the API fails by throwing an unchecked exception on one path and by returning a failed future on the other. Callers can only handle one of them.
+
+`shutdown()` is also not enough: nothing awaits termination, nothing escalates to `shutdownNow()`, and tasks that get dropped (or interrupted) leave their futures incomplete, so callers blocked in `join()` hang **forever**. Non-default-named, non-daemon pool threads keep the JVM alive if `shutdown()` is never called. There is no `Closeable`/`AutoCloseable`.
+
+### B6 — Unbounded queue → no backpressure
+`Executors.newFixedThreadPool(4)` uses an unbounded `LinkedBlockingQueue`. A producer that outruns the 4 workers grows the queue without limit (→ OOM), latency is unbounded, and the system never signals overload.
+
+### B7 — Unbounded cache → memory leak
+Nothing is ever evicted: every id, its result `String`, and (for in-flight entries) the whole `CompletableFuture` dependency graph are retained for the process lifetime. With an unbounded id space this is a straight leak.
+
+### B8 — Pool self-deadlock / starvation hazard
+4 threads, blocking `Thread.sleep`-style work, and a public API that hands out futures people will `join()` on. Any composition where a task submitted to *this* pool waits for another task submitted to *this* pool deadlocks as soon as 4 such tasks are in flight. There is also no isolation between "slow" and "fast" ids.
+
+---
+
+# 2. Corrected implementation (Java 21)
+
+```java
+package com.example.tasks;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+/**
+ * Asynchronous, single-flight, memoising task processor.
+ *
+ * <p>Concurrency contract:
+ * <ul>
+ *   <li>{@link #process(String)} never blocks and never throws for a valid id; all outcomes are
+ *       reported through the returned {@link CompletableFuture}.</li>
+ *   <li><b>Single flight:</b> at most one job execution per id is in flight; concurrent callers for
+ *       the same id share one future and observe one result.</li>
+ *   <li>Successful results are memoised until {@link #invalidate(String)}; failed, timed-out or
+ *       cancelled attempts are evicted so the next caller retries.</li>
+ *   <li>The instance is thread-safe. It takes ownership of the {@link ExecutorService} and shuts it
+ *       down in {@link #close()}.</li>
+ * </ul>
+ */
+public final class TaskProcessor implements AutoCloseable {
+
+    /** Unit of work. Checked exceptions are allowed and are propagated to callers. */
+    @FunctionalInterface
+    public interface Job {
+        String run(String id) throws Exception;
+    }
+
+    /** Eventually-consistent observability snapshot. */
+    public record Stats(long cacheHits, long cacheMisses, int cachedEntries) {}
+
+    private static final Job DEFAULT_JOB = id -> {          // stand-in for the original hard-coded work
+        Thread.sleep(100);
+        return "Processed: " + id;
+    };
+
+    private static final Duration CLOSE_GRACE = Duration.ofSeconds(5);
+
+    private final ConcurrentMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+    private final ExecutorService executor;
+    private final Job job;
+    private final Duration jobTimeout;
+    private final LongAdder cacheHits = new LongAdder();
+    private final LongAdder cacheMisses = new LongAdder();
+
+    /** Written once before the executor is shut down; the executor's own rejection is the backstop. */
+    private volatile boolean shuttingDown;
+
+    public TaskProcessor() {
+        this(DEFAULT_JOB, boundedPool(4, 256), Duration.ZERO);
+    }
+
+    public TaskProcessor(Job job, ExecutorService executor, Duration jobTimeout) {
+        this.job = Objects.requireNonNull(job, "job");
+        this.executor = Objects.requireNonNull(executor, "executor");
+        this.jobTimeout = Objects.requireNonNull(jobTimeout, "jobTimeout");
+        if (jobTimeout.isNegative() || (!jobTimeout.isZero() && jobTimeout.toMillis() < 1L)) {
+            throw new IllegalArgumentException("jobTimeout must be Duration.ZERO or at least 1ms");
+        }
+    }
+
+    /**
+     * Bounded pool with fail-fast admission. Prefer this over {@code Executors.newFixedThreadPool},
+     * whose unbounded queue converts overload into an OOM.
+     */
+    public static ExecutorService boundedPool(int threads, int maxQueued) {
+        AtomicInteger counter = new AtomicInteger();
+        return new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
+                new LinkedBlockingQueue<>(maxQueued),
+                runnable -> new Thread(runnable, "task-processor-" + counter.incrementAndGet()),
+                new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    public CompletableFuture<String> process(String id) {
+        Objects.requireNonNull(id, "id");                 // fail fast, not inside the worker
+        if (shuttingDown) {
+            return CompletableFuture.failedFuture(
+                    new RejectedExecutionException("TaskProcessor is shutting down"));
+        }
+
+        // ---- Single flight -------------------------------------------------------------
+        // putIfAbsent (not computeIfAbsent) so that no CHM bin lock is held while we touch the
+        // executor, and so a completion hook can never trigger a recursive map update.
+        CompletableFuture<String> future = new CompletableFuture<>();
+        CompletableFuture<String> existing = cache.putIfAbsent(id, future);
+        if (existing != null) {
+            cacheHits.increment();
+            return existing;                             // no lock, no duplicate work
+        }
+        cacheMisses.increment();
+
+        Callable<String> work = () -> runJob(id);
+        Future<?> task;
+        try {
+            task = executor.submit(work);
+        } catch (RuntimeException rejected) {            // e.g. RejectedExecutionException
+            cache.remove(id, future);                    // never leave a never-completing entry
+            future.completeExceptionally(rejected);
+            return future;
+        }
+
+        ScheduledFuture<?> watchdog = jobTimeout.isZero() ? null : Timeouts.SCHEDULER.schedule(
+                () -> future.completeExceptionally(
+                        new TimeoutException("Job for '" + id + "' exceeded " + jobTimeout)),
+                jobTimeout.toNanos(), TimeUnit.NANOSECONDS);
+
+        future.whenComplete((value, error) -> {
+            if (watchdog != null) {
+                watchdog.cancel(false);                  // no timer-task retention
+            }
+            if (error != null) {                         // exceptional completion OR cancellation
+                // Value-checked remove: an older attempt must never evict a newer one.
+                cache.remove(id, future);
+                task.cancel(true);                       // stop work nobody will observe
+            }
+        });
+        return future;
+    }
+
+    private String runJob(String id) throws Exception {
+        try {
+            return job.run(id);
+        } finally {
+            // A cancelled/abandoned task leaves its worker thread interrupted. Returning it to the
+            // pool with the flag still set would make the next queue take() (lockInterruptibly)
+            // throw immediately and hot-spin the worker. The task owns the interrupt decision.
+            Thread.interrupted();
+        }
+    }
+
+    public Stats stats() {
+        return new Stats(cacheHits.sum(), cacheMisses.sum(), cache.size());
+    }
+
+    /** Drops a memoised result. Does <i>not</i> cancel work that is already in flight. */
+    public void invalidate(String id) {
+        cache.remove(id);
+    }
+
+    /** Stops accepting new work; queued and running jobs still complete normally. */
+    public void shutdown() {
+        shuttingDown = true;
+        executor.shutdown();
+    }
+
+    /** Abrupt: interrupts running jobs and fails everything outstanding so no caller can hang. */
+    public void shutdownNow() {
+        shuttingDown = true;
+        executor.shutdownNow();
+        Throwable cause = new RejectedExecutionException("TaskProcessor was shut down abruptly");
+        cache.values().forEach(future -> future.completeExceptionally(cause));
+    }
+
+    public boolean awaitTermination(Duration duration) throws InterruptedException {
+        return executor.awaitTermination(duration.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    @Override
+    public void close() {
+        shutdownNow();
+        try {
+            if (!executor.awaitTermination(CLOSE_GRACE.toMillis(), TimeUnit.MILLISECONDS)) {
+                executor.shutdownNow();                  // don't leak threads on a rogue job
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();          // never swallow the caller's interrupt
+        }
+    }
+
+    /** Lazily initialised, shared, daemon-only scheduler used exclusively for job timeouts. */
+    private static final class Timeouts {
+        static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "task-processor-timeouts");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+}
+```
+
+**Bug → fix mapping**
+
+| Bug | Fix |
+|---|---|
+| B1 `HashMap` race | `ConcurrentHashMap` + `putIfAbsent`; lock-free reads, per-bin write locking |
+| B2 TOCTOU | Atomic "claim the slot then do the work" (`putIfAbsent`), published *before* submission |
+| B3 poisoned cache | `whenComplete` evicts on `error != null` with value-checked `remove(id, future)` |
+| B4 interrupts | `Callable` (checked exceptions preserved) + `Future.cancel(true)` interrupts the worker; flag cleared so the pool stays healthy |
+| B5 lifecycle | `shuttingDown` guard + `RejectedExecutionException` → failed future (single failure mode), `shutdown/shutdownNow/awaitTermination/close` |
+| B6 unbounded queue | `boundedPool` with `ArrayBlockingQueue`-style bound + `AbortPolicy` (fail-fast backpressure) |
+| B7 unbounded cache | `invalidate`/`stats` API; bounded variant discussed below |
+| B8 self-deadlock | Work is injectable, executor is injectable, pool is sized/bounded, timeouts break hangs |
+
+---
+
+# 3. JUnit 5 tests
+
+```java
+package com.example.tasks;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class TaskProcessorTest {
+
+    private static final Duration AWAIT = Duration.ofSeconds(10);
+
+    /** CONCURRENT: 64 threads race on one id — the job must run exactly once. */
+    @Test
+    @DisplayName("64 threads racing on one id: single flight, one execution, shared result")
+    void singleFlightUnderConcurrentLoad() throws Exception {
+        final int callers = 64;
+        AtomicInteger executions = new AtomicInteger();
+        CountDownLatch jobStarted = new CountDownLatch(1);
+        CountDownLatch releaseJob = new CountDownLatch(1);
+        CountDownLatch startGun = new CountDownLatch(1);
+        CountDownLatch allCallersHolding = new CountDownLatch(callers);
+
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            jobStarted.countDown();
+            if (!releaseJob.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("test never released the job");
+            }
+            return "Processed: " + id;
+        };
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(callers);
+             TaskProcessor processor =
+                     new TaskProcessor(job, TaskProcessor.boundedPool(4, 64), AWAIT)) {
+
+            List<Future<String>> results = new ArrayList<>(callers);
+            for (int i = 0; i < callers; i++) {
+                Callable<String> caller = () -> {
+                    startGun.await();                                   // release all at once
+                    CompletableFuture<String> future = processor.process("shared-id");
+                    allCallersHolding.countDown();                      // every caller is now in flight
+                    return future.get(10, TimeUnit.SECONDS);
+                };
+                results.add(pool.submit(caller));
+            }
+
+            startGun.countDown();
+            assertTrue(jobStarted.await(5, TimeUnit.SECONDS), "job never started");
+            assertTrue(allCallersHolding.await(5, TimeUnit.SECONDS), "callers never reached process()");
+            releaseJob.countDown();
+
+            for (Future<String> result : results) {
+                assertEquals("Processed: shared-id", result.get(10, TimeUnit.SECONDS));
+            }
+            assertEquals(1, executions.get(), "the job must execute exactly once per id");
+            TaskProcessor.Stats stats = processor.stats();
+            assertEquals(1, stats.cachedEntries());
+            assertEquals(63, stats.cacheHits());
+        }
+    }
+
+    /** FAILURES: propagated, never memoised; successes are memoised. */
+    @Test
+    @DisplayName("transient failures are propagated and retried, successes are cached")
+    void failuresArePropagatedAndNotCached() throws Exception {
+        AtomicInteger executions = new AtomicInteger();
+        TaskProcessor.Job flaky = id -> {
+            if (executions.incrementAndGet() < 3) {
+                throw new IllegalStateException("transient failure");
+            }
+            return "Processed: " + id;
+        };
+
+        try (TaskProcessor processor =
+                     new TaskProcessor(flaky, Executors.newFixedThreadPool(2), AWAIT)) {
+
+            ExecutionException first = assertThrows(ExecutionException.class,
+                    () -> processor.process("k").get(10, TimeUnit.SECONDS));
+            assertInstanceOf(IllegalStateException.class, first.getCause());
+
+            ExecutionException second = assertThrows(ExecutionException.class,
+                    () -> processor.process("k").get(10, TimeUnit.SECONDS));
+            assertInstanceOf(IllegalStateException.class, second.getCause());
+            assertEquals(2, executions.get(), "a failed attempt must not be memoised");
+
+            assertEquals("Processed: k", processor.process("k").get(10, TimeUnit.SECONDS));
+            assertEquals("Processed: k", processor.process("k").get(10, TimeUnit.SECONDS)); // cache hit
+            assertEquals(3, executions.get());
+            assertEquals(1, processor.stats().cachedEntries());
+        }
+    }
+
+    /** CONCURRENT STRESS + LIFECYCLE: 16 threads x 50 ids, then fail-fast after close(). */
+    @Test
+    @DisplayName("16 threads x 50 ids: each id once, correct values, safe shutdown")
+    void concurrentLoadAcrossManyIdsAndSafeShutdown() throws Exception {
+        final int threads = 16;
+        AtomicInteger executions = new AtomicInteger();
+        TaskProcessor.Job job = id -> {
+            executions.incrementAndGet();
+            Thread.sleep(ThreadLocalRandom.current().nextInt(3));       // jitter to interleave threads
+            return "Processed: " + id;
+        };
+
+        TaskProcessor processor = new TaskProcessor(job, Executors.newFixedThreadPool(8), AWAIT);
+        List<String> ids = IntStream.rangeClosed(1, 50).mapToObj(i -> "id-" + i).toList();
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            CountDownLatch startGun = new CountDownLatch(1);
+            List<Future<List<String>>> results = new ArrayList<>(threads);
+            for (int t = 0; t < threads; t++) {
+                Callable<List<String>> workload = () -> {
+                    startGun.await();
+                    List<CompletableFuture<String>> futures = ids.stream().map(processor::process).toList();
+                    List<String> values = new ArrayList<>(futures.size());
+                    for (CompletableFuture<String> future : futures) {
+                        values.add(future.get(10, TimeUnit.SECONDS));
+                    }
+                    return values;
+                };
+                results.add(pool.submit(workload));
+            }
+            startGun.countDown();
+
+            List<String> expected = ids.stream().map(id -> "Processed: " + id).toList();
+            for (Future<List<String>> result : results) {
+                assertEquals(expected, result.get(10, TimeUnit.SECONDS));
+            }
+
+            assertEquals(ids.size(), executions.get(), "each id must be processed exactly once");
+            TaskProcessor.Stats stats = processor.stats();
+            assertEquals(ids.size(), stats.cachedEntries());
+            assertEquals(ids.size(), stats.cacheMisses());
+            assertEquals(threads * (long) ids.size(), stats.cacheHits() + stats.cacheMisses());
+        } finally {
+            processor.close();
+        }
+
+        ExecutionException rejected = assertThrows(ExecutionException.class,
+                () -> processor.process("after-shutdown").get(5, TimeUnit.SECONDS));
+        assertInstanceOf(RejectedExecutionException.class, rejected.getCause());
+    }
+}
+```
+
+Worth adding once this is in place: a cancellation test (`future.cancel(true)` → task's `InterruptedException` observed, entry evicted, retry succeeds) and a timeout test (`jobTimeout = 50ms` + a sleeping job → `TimeoutException`, entry evicted).
+
+---
+
+# 4. Trade-offs
+
+**`putIfAbsent` instead of `computeIfAbsent`.** `computeIfAbsent` would be one line shorter, but it runs the mapping function **while holding the map's bin lock**. If the mapping function submits to a bounded queue with a `CallerRunsPolicy`, the job can execute inline inside the bin lock; if any completion hook touches the same map you get `IllegalStateException: Recursive update` or a lock convoy, and unrelated keys hashing to the same bin are blocked. The cost of my version is two map operations on a miss and a manual task→future bridge. That's the right trade for a hot path.
+
+**No global lock, but not free either.** `ConcurrentHashMap` gives lock-free reads and per-bin write locking — far better than `synchronized` on the whole map, at the cost of a slightly higher per-operation overhead and weakly-consistent iteration (`stats()` is a snapshot, not an atomic view).
+
+**Failures are not memoised.** This is a deliberate semantic choice: it guarantees liveness/retry, but it also means a hot key hitting a down dependency produces a **retry storm**. If that's a risk you want negative caching with a short TTL or a circuit breaker in front of `Job` — not permanent memoisation.
+
+**Cache is unbounded by default.** Correctness first; a bounded/TTL cache belongs in a real deployment (Caffeine: `maximumSize` + `expireAfterWrite`, which also gives you async refresh and per-key load coalescing). Rolling my own LRU on `ConcurrentHashMap` would add a lock or a fragile linked structure for little gain.
+
+**The shared future is handed to callers as-is.** One client can `cancel()` and thereby cancel *everyone's* work for that id. If that's unacceptable, return a derived view (`future.thenApply(Function.identity())`) or a dedicated `CompletableFuture` — you pay one extra object per call and lose the "cancel actually stops the work" property.
+
+**Timeout via a shared daemon scheduler** costs one thread and a small amount of latency, but the watchdog is cancelled on completion, so no timer task retains a completed future (the reason I did *not* use `orTimeout`: its scheduled action isn't cancelled on normal completion and would retain cache entries).
+
+**Bounded queue + `AbortPolicy`.** Fail-fast gives clean backpressure and a uniform failure mode (failed future), at the price of shedding load under spikes. `CallerRunsPolicy` would apply backpressure to the producer instead, but it can execute the job on the caller thread — a latency spike and, if the caller is itself a pool thread, a route back to the self-deadlock in B8.
+
+**Fixed platform pool vs. virtual threads (Java 21).** For the `Thread.sleep`-style blocking job in the original, the right production choice is `Executors.newVirtualThreadPerTaskExecutor()` — injected here unchanged, and cancellation still works because `submit` gives you a `FutureTask` whose `cancel(true)` interrupts the virtual thread. I did not make it the default because that executor is **unbounded**: you must add admission control (semaphore in front of `process`, or a bounded request queue) or overload becomes unbounded thread/memory growth. For CPU-bound jobs a sized platform pool is still correct.
+
+**Clearing the interrupt flag in `runJob`'s `finally`.** This is what makes interrupt-driven cancellation safe on a *pooled* worker (otherwise the next `take()` throws immediately and the worker hot-spins). The cost is that an interrupt intended for the pool (e.g. from `shutdownNow`) is absorbed by the task; `shutdownNow` also flips the pool state, so workers still exit at the next `getTask()`.
+
+**Known residual limitation.** After a timeout or failure the abandoned attempt may still be running, so a retry for the same id can overlap with it. Eliminating that requires per-key mutual exclusion (e.g. a striped lock or `Semaphore`) around the execution, which serialises callers and adds a lock to the fast path — usually not worth it unless the job is not idempotent.
+
+total duration:       25m36.8330457s
+load duration:        25.016100946s
+prompt eval count:    287 token(s)
+prompt eval duration: 501.761ms
+prompt eval rate:     571.99 tokens/s
+eval count:           36085 token(s)
+eval duration:        25m11.266641s
+eval rate:            23.88 tokens/s

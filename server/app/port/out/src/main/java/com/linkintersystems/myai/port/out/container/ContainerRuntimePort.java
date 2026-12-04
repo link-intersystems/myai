@@ -5,6 +5,7 @@ import com.linkintersystems.myai.domain.registry.RegistryCredential;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.TaskResult;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -26,4 +27,7 @@ public interface ContainerRuntimePort {
     void followLogs(ManagedContainer container, int tail, Predicate<String> lines);
 
     Set<ImageDigest> registryDigests(ManagedContainer container);
+
+    TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
+            Predicate<String> lines);
 }

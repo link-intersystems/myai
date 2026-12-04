@@ -31,6 +31,12 @@ class OllamaPluginComponentTest {
             List.of("/dev/dri/card2", "/dev/dri/renderD129"), false);
     private static final LlmDevice CPU = new LlmDevice("cpu", LlmDeviceKind.CPU, "CPU", List.of(), false);
 
+    private static final String DIGEST = "ab".repeat(32);
+    private static final String BLOB = "/root/.ollama/models/blobs/sha256-" + "cd".repeat(32);
+    private static final String SHOWN_BF16 = "{\"modelfile\":\"# Modelfile\\nFROM " + BLOB + "\\nTEMPLATE x\\n\","
+            + "\"template\":\"{{ .Prompt }}\",\"parser\":\"qwen3\","
+            + "\"parameters\":\"stop                           \\\"<|im_end|>\\\"\\ntemperature                    0.6\"}";
+
     private final List<LlmServiceType> types = new OllamaPlugin().llmServiceTypes();
     private final ManagedLlmServiceType rocm = type("ollama-rocm");
     private final ManagedLlmServiceType vulkan = type("ollama-vulkan");
@@ -137,15 +143,81 @@ class OllamaPluginComponentTest {
         await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 3);
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "qwen3:8b-128k", "context-length", "131072")).success()).isTrue();
         await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 4);
-        assertThat(act("variant", Map.of("model", "qwen3:8b-fp16", "name", "qwen3:8b-q4", "quantize", "q4_K_M")).success()).isTrue();
-        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 5);
 
         assertThat(ollama.requests()).containsExactly(
                 "DELETE /api/delete {\"model\":\"qwen3:8b\"}",
                 "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":0}",
                 "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":\"30m\"}",
-                "POST /api/create {\"model\":\"qwen3:8b-128k\",\"from\":\"qwen3:8b\",\"stream\":true,\"parameters\":{\"num_ctx\":131072}}",
-                "POST /api/create {\"model\":\"qwen3:8b-q4\",\"from\":\"qwen3:8b-fp16\",\"stream\":true,\"quantize\":\"q4_K_M\"}");
+                "POST /api/create {\"model\":\"qwen3:8b-128k\",\"from\":\"qwen3:8b\",\"stream\":true,\"parameters\":{\"num_ctx\":131072}}");
+    }
+
+    @Test
+    void quantizesAVariantWithLlamaCppAndCreatesItFromTheQuantizedFile() {
+        ollama.respond("POST /api/show", SHOWN_BF16);
+        ollama.respond("POST /api/create", "{\"status\":\"success\"}");
+        page.answerTasks(0, List.of("[   1/   2]  blk.0.attn_k.weight - converting to q8_0", "myai-hashing", "myai-quantized sha256:" + DIGEST));
+
+        assertThat(act("variant", Map.of("model", "qwen4:35b-a3b-bf16", "name", "qwen4:35b-q8", "quantize", "q8_0",
+                "context-length", "65536")).success()).isTrue();
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 2);
+
+        ContainerSpec task = page.tasks().getFirst();
+        assertThat(task.image()).isEqualTo("ghcr.io/ggml-org/llama.cpp:full");
+        assertThat(task.entrypoint()).startsWith("sh", "-c").contains(BLOB, "Q8_0", "/root/.ollama/models/blobs");
+        assertThat(task.entrypoint().get(2)).contains("--allow-requantize");
+        assertThat(task.volumes()).extracting(volume -> volume.name() + ":" + volume.target()).containsExactly("models:/root/.ollama/models");
+        assertThat(ollama.requests()).containsExactly(
+                "POST /api/show {\"model\":\"qwen4:35b-a3b-bf16\"}",
+                "POST /api/create {\"model\":\"qwen4:35b-q8\",\"stream\":true,\"files\":{\"model.gguf\":\"sha256:" + DIGEST + "\"},"
+                        + "\"parser\":\"qwen3\",\"template\":\"{{ .Prompt }}\",\"parameters\":{\"stop\":[\"<|im_end|>\"],"
+                        + "\"temperature\":0.6,\"num_ctx\":65536}}");
+    }
+
+    @Test
+    void quantizesWithTheConfiguredLlamaCppImageIntoTheModelsHostPath() {
+        ollama.respond("POST /api/show", SHOWN_BF16);
+        ollama.respond("POST /api/create", "{\"status\":\"success\"}");
+        page.answerTasks(0, List.of("myai-quantized sha256:" + DIGEST));
+        Settings settings = rocm.defaultSettings().with("quantize-image", "ghcr.io/ggml-org/llama.cpp:full-b9000")
+                .with("models-path", "/srv/ollama");
+
+        ((ServicePanel) rocm).act(config(settings), "variant",
+                actionForm(Map.of("model", "qwen4:35b-a3b-bf16", "name", "small", "quantize", "q4_K_M")), ollama, page);
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 2);
+
+        ContainerSpec task = page.tasks().getFirst();
+        assertThat(task.image()).isEqualTo("ghcr.io/ggml-org/llama.cpp:full-b9000");
+        assertThat(task.entrypoint()).contains("Q4_K_M");
+        assertThat(task.hostMounts()).extracting(mount -> mount.hostPath() + ":" + mount.target()).containsExactly("/srv/ollama:/root/.ollama/models");
+    }
+
+    @Test
+    void reportsAFailedQuantizationWithLlamaCppsLastLines() {
+        ollama.respond("POST /api/show", SHOWN_BF16);
+        page.answerTasks(1, List.of("llama_model_quantize: failed to quantize: unknown model architecture: 'qwen4'"));
+
+        act("variant", Map.of("model", "qwen4:35b-a3b-bf16", "name", "small", "quantize", "q8_0"));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
+            assertThat(page.variables().get("pulls")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                    .extractingByKey("create small").asString().contains("unknown model architecture: 'qwen4'").contains("failed=true");
+        });
+        assertThat(ollama.requests()).noneMatch(request -> request.startsWith("POST /api/create"));
+    }
+
+    @Test
+    void refusesToQuantizeAModelWithoutALocalGgufFile() {
+        ollama.respond("POST /api/show", "{\"modelfile\":\"FROM qwen4:35b\\n\"}");
+
+        act("variant", Map.of("model", "qwen4:35b", "name", "small", "quantize", "q8_0"));
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+            ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
+            assertThat(page.variables().get("pulls")).asInstanceOf(InstanceOfAssertFactories.MAP)
+                    .extractingByKey("create small").asString().contains("has no local GGUF file");
+        });
+        assertThat(page.tasks()).isEmpty();
     }
 
     @Test
@@ -180,7 +252,7 @@ class OllamaPluginComponentTest {
     @Test
     void refusesVariantsWithoutChangeOrWithAnUnknownOrSwitchedOffQuantization() {
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "same")).success()).isFalse();
-        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "quantize", "q2_K")).success()).isFalse();
+        assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "quantize", "iq2_xxs")).success()).isFalse();
         ActionResult switchedOff = ((ServicePanel) rocm).act(config(rocm.defaultSettings().with("quantized-variants", "false")),
                 "variant", actionForm(Map.of("model", "qwen3:8b", "name", "small", "quantize", "q4_K_M")), ollama, page);
 

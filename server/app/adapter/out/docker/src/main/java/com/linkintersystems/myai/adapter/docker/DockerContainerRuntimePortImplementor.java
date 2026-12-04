@@ -1,19 +1,11 @@
 package com.linkintersystems.myai.adapter.docker;
 
 import com.github.dockerjava.api.DockerClient;
-import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.CreateContainerCmd;
 import com.github.dockerjava.api.command.PullImageCmd;
 import com.github.dockerjava.api.exception.DockerException;
 import com.github.dockerjava.api.exception.NotFoundException;
-import com.github.dockerjava.api.model.AccessMode;
-import com.github.dockerjava.api.model.Bind;
 import com.github.dockerjava.api.model.Container;
-import com.github.dockerjava.api.model.Device;
-import com.github.dockerjava.api.model.Frame;
-import com.github.dockerjava.api.model.HostConfig;
-import com.github.dockerjava.api.model.Ulimit;
-import com.github.dockerjava.api.model.Volume;
 import com.linkintersystems.myai.domain.image.ImageDigest;
 import com.linkintersystems.myai.domain.image.ImageReference;
 import com.linkintersystems.myai.domain.registry.RegistryCredential;
@@ -21,15 +13,13 @@ import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
-import com.linkintersystems.myai.plugin.api.ContainerVolume;
-import com.linkintersystems.myai.plugin.api.HostMount;
+import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ImageBuildFailedException;
 import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,21 +27,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public final class DockerContainerRuntimePortImplementor implements ContainerRuntimePort, AutoCloseable {
 
-    private static final String NAME_PREFIX = "myai-";
     private static final String RUNNING = "running";
 
     private final DockerClient docker;
     private final String network;
-    private final List<String> deviceGroups;
+    private final ContainerHostConfig hostConfig;
 
     public DockerContainerRuntimePortImplementor(String dockerHost, String network, List<String> deviceGroups) {
         this.docker = new DockerClients().connect(Objects.requireNonNull(dockerHost, "dockerHost"));
         this.network = Objects.requireNonNull(network, "network");
-        this.deviceGroups = List.copyOf(Objects.requireNonNull(deviceGroups, "deviceGroups"));
+        this.hostConfig = new ContainerHostConfig(Objects.requireNonNull(deviceGroups, "deviceGroups"));
     }
 
     @Override
@@ -117,6 +105,16 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
     }
 
     @Override
+    public TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
+            Predicate<String> lines) {
+        Objects.requireNonNull(lines, "lines");
+        return docker(() -> {
+            ensureImage(task, pullCredential);
+            return new TaskContainer(docker, hostConfig).run(service, task, lines);
+        });
+    }
+
+    @Override
     public void close() throws IOException {
         docker.close();
     }
@@ -164,7 +162,7 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
                 .withLabels(new ContainerLabels().of(service, fingerprint, spec))
                 .withEnv(spec.environment().entrySet().stream().map(variable -> variable.getKey() + "=" + variable.getValue()).toList())
                 .withStopTimeout(Math.toIntExact(spec.stopTimeout().toSeconds()))
-                .withHostConfig(hostConfig(service, spec));
+                .withHostConfig(hostConfig.of(service, spec, network));
         if (!spec.entrypoint().isEmpty()) {
             command.withEntrypoint(spec.entrypoint());
         }
@@ -176,36 +174,6 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
 
     private List<String> aliases(List<LlmServiceHostName> hostNames) {
         return hostNames.stream().map(LlmServiceHostName::value).toList();
-    }
-
-    private HostConfig hostConfig(LlmServiceId service, ContainerSpec spec) {
-        HostConfig host = HostConfig.newHostConfig()
-                .withNetworkMode(network)
-                .withDevices(spec.deviceNodes().stream().map(node -> new Device("rwm", node, node)).toList())
-                .withGroupAdd(groups(spec))
-                .withBinds(Stream.concat(spec.volumes().stream().map(volume -> bind(service, volume)),
-                        spec.hostMounts().stream().map(this::bind)).toList());
-        if (spec.shmSizeBytes() > 0) {
-            host.withShmSize(spec.shmSizeBytes());
-        }
-        if (spec.unlimitedMemlock()) {
-            host.withUlimits(List.of(new Ulimit("memlock", -1L, -1L)));
-        }
-        return host;
-    }
-
-    private List<String> groups(ContainerSpec spec) {
-        Stream<String> deviceAccess = spec.deviceNodes().isEmpty() ? Stream.empty() : deviceGroups.stream();
-        return Stream.concat(spec.groups().stream(), deviceAccess).distinct().toList();
-    }
-
-    private Bind bind(HostMount mount) {
-        return new Bind(mount.hostPath(), new Volume(mount.target()), mount.readOnly() ? AccessMode.ro : AccessMode.rw);
-    }
-
-    private Bind bind(LlmServiceId service, ContainerVolume volume) {
-        String name = NAME_PREFIX + service.value() + "-" + volume.name();
-        return new Bind(name, new Volume(volume.target()), volume.readOnly() ? AccessMode.ro : AccessMode.rw);
     }
 
     private <T> T docker(DockerCall<T> call) {
@@ -233,30 +201,5 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
     private interface DockerCall<T> {
 
         T run() throws InterruptedException;
-    }
-
-    private static final class LogLines extends ResultCallback.Adapter<Frame> {
-
-        private final Predicate<String> lines;
-
-        LogLines(Predicate<String> lines) {
-            this.lines = Objects.requireNonNull(lines, "lines");
-        }
-
-        @Override
-        public void onNext(Frame frame) {
-            String payload = new String(frame.getPayload(), StandardCharsets.UTF_8);
-            if (!payload.lines().allMatch(lines)) {
-                closeStream();
-            }
-        }
-
-        private void closeStream() {
-            try {
-                close();
-            } catch (IOException e) {
-                throw new ContainerRuntimeException("Cannot close the log stream", e);
-            }
-        }
     }
 }

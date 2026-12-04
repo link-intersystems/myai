@@ -124,7 +124,7 @@ final class LlmServiceFixture {
 
     ServicePanelPortImplementor panel() {
         return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http,
-                new TemplateRenderingPortMock());
+                new TemplateRenderingPortMock(), registryCredentials);
     }
 
     LlmServiceLifecyclePortImplementor lifecycle() {

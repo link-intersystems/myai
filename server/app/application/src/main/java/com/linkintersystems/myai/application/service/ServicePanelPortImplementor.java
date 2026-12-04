@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
+import com.linkintersystems.myai.application.plugin.ServiceTasks;
 import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ActionResult;
@@ -16,6 +17,7 @@ import com.linkintersystems.myai.port.in.service.PanelActionOutcome;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
+import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
@@ -34,10 +36,11 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     private final ContainerRuntimePort runtime;
     private final ServiceHttpPort http;
     private final TemplateRenderingPort renderer;
+    private final PullCredentials pullCredentials;
 
     public ServicePanelPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
-            TemplateRenderingPort renderer) {
+            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -45,6 +48,7 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.http = Objects.requireNonNull(http, "http");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
+        this.pullCredentials = new PullCredentials(Objects.requireNonNull(registryCredentials, "registryCredentials"));
     }
 
     @Override
@@ -111,8 +115,9 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     private Optional<RunningPanel> runningPanel(LlmService service, ProvidedLlmServiceType type) {
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service, devices.devices());
         Map<String, String> headers = new ServiceCredentials().headersFor(type.type(), config);
+        ServiceTasks tasks = new ContainerServiceTasks(service.id(), runtime, pullCredentials);
         return new ServiceAddresses(runtime).addressOf(service, type, config).map(address -> new RunningPanel(
-                (ServicePanel) type.type(), config, new HttpServiceConnection(address, headers, http), type));
+                (ServicePanel) type.type(), config, new HttpServiceConnection(address, headers, http), type, tasks));
     }
 
     private String escaped(String text) {
@@ -120,10 +125,10 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     }
 
     private record RunningPanel(ServicePanel panel, LlmServiceConfig config, ServiceConnection connection,
-            ProvidedLlmServiceType type) {
+            ProvidedLlmServiceType type, ServiceTasks tasks) {
 
         PageContext pageContext(TemplateRenderingPort renderer) {
-            return type.pageContext(renderer);
+            return type.pageContext(renderer, tasks);
         }
     }
 }

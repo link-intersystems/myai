@@ -162,8 +162,8 @@ public class ServiceConfiguration {
     @Bean
     ServicePanelPort servicePanelPort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
-            TemplateRenderingPort renderer) {
-        return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http, renderer);
+            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials) {
+        return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http, renderer, registryCredentials);
     }
 
     @Bean

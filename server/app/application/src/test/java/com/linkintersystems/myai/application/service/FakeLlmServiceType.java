@@ -13,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
+import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
@@ -20,6 +21,7 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import com.linkintersystems.myai.plugin.api.WebInterfaceDefinition;
 import com.linkintersystems.myai.plugin.api.WebInterfaces;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,6 +94,11 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
             PageContext context) {
         String model = form.first("model").orElse("");
+        if (action.equals("task")) {
+            List<String> lines = new ArrayList<>();
+            TaskResult result = context.runTask(new ContainerSpec.Builder("busybox", 80).build(), lines::add);
+            return new ActionResult(result.succeeded(), String.join(",", lines));
+        }
         boolean pulled = connection.post("/" + action, "{\"model\":\"" + model + "\"}").isSuccess();
         return new ActionResult(pulled, action + " " + model);
     }

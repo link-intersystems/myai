@@ -131,6 +131,9 @@ legend { padding: 6px 10px; font-weight: 600; }
 .reading.throttle.throttled .icon { stroke: var(--warn); }
 .icon { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 button.icon-button { padding: 4px 6px; line-height: 0; }
+button.copy-button { padding: 2px 4px; margin-left: 4px; vertical-align: middle; }
+button.copy-button.copied .icon { stroke: var(--accent); }
+button.copy-button.copy-failed .icon { stroke: var(--warn); }
 button.icon-button .icon { width: 16px; height: 16px; stroke: currentColor; }
 button.icon-button.on { color: var(--online); }
 a.icon-button { display: inline-flex; align-items: center; padding: 4px 6px; border-radius: var(--radius); vertical-align: middle; }

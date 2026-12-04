@@ -1,14 +1,16 @@
 package com.linkintersystems.myai.plugins.ollama;
 
-import java.util.Locale;
 import java.util.Objects;
 
-public record JobProgress(String status, long completed, long total, boolean failed) {
-
-    private static final double GIGABYTE = 1024.0 * 1024 * 1024;
+public record JobProgress(String status, long completed, long total, boolean failed, ProgressUnit unit) {
 
     public JobProgress {
         Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(unit, "unit");
+    }
+
+    JobProgress(String status, long completed, long total, boolean failed) {
+        this(status, completed, total, failed, ProgressUnit.BYTES);
     }
 
     JobProgress(String status) {
@@ -24,6 +26,6 @@ public record JobProgress(String status, long completed, long total, boolean fai
     }
 
     public String size() {
-        return String.format(Locale.ROOT, "%.1f / %.1f GB", completed / GIGABYTE, total / GIGABYTE);
+        return unit.format(completed, total);
     }
 }

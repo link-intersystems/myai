@@ -1,0 +1,2 @@
+ ^C
+=== Ollama loaded models ===

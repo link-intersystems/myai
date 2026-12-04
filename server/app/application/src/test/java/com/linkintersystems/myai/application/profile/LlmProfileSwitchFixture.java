@@ -155,7 +155,7 @@ final class LlmProfileSwitchFixture {
 
     ServicePanelPortImplementor panel() {
         return new ServicePanelPortImplementor(services, types, new ListLlmDevicesPortImplementor(discovery), new SecretStorePortMock(),
-                runtime, http, new TemplateRenderingPortMock());
+                runtime, http, new TemplateRenderingPortMock(), new RegistryCredentialStorePortMock());
     }
 
     EditLlmServicePortImplementor edit() {

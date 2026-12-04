@@ -7,6 +7,7 @@ import com.linkintersystems.myai.domain.registry.RegistryHost;
 import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
+import com.linkintersystems.myai.plugin.api.TaskResult;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,6 +25,9 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private final List<String> logs = new ArrayList<>();
     private final Map<LlmServiceId, Set<ImageDigest>> registryDigests = new LinkedHashMap<>();
     private final Map<LlmServiceId, Optional<RegistryCredential>> pullCredentials = new LinkedHashMap<>();
+    private final Map<LlmServiceId, List<ContainerSpec>> tasks = new LinkedHashMap<>();
+    private List<String> taskLogs = List.of();
+    private int taskExitCode;
     private boolean pullRejected;
     private Optional<String> buildFailure = Optional.empty();
     private int created;
@@ -85,6 +89,38 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     @Override
     public synchronized Set<ImageDigest> registryDigests(ManagedContainer container) {
         return registryDigests.getOrDefault(container.service(), Set.of());
+    }
+
+    @Override
+    public TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
+            Predicate<String> lines) {
+        List<String> taskLines = recordTask(service, task, pullCredential);
+        for (String line : taskLines) {
+            if (!lines.test(line)) {
+                return new TaskResult(137, true);
+            }
+        }
+        return new TaskResult(taskExitCode(), false);
+    }
+
+    public synchronized void answerTasks(int exitCode, List<String> logLines) {
+        taskExitCode = exitCode;
+        taskLogs = List.copyOf(logLines);
+    }
+
+    public synchronized List<ContainerSpec> tasksOf(LlmServiceId service) {
+        return List.copyOf(tasks.getOrDefault(service, List.of()));
+    }
+
+    private synchronized List<String> recordTask(LlmServiceId service, ContainerSpec task,
+            Optional<RegistryCredential> pullCredential) {
+        tasks.computeIfAbsent(service, ignored -> new ArrayList<>()).add(task);
+        pullCredentials.put(service, pullCredential);
+        return taskLogs;
+    }
+
+    private synchronized int taskExitCode() {
+        return taskExitCode;
     }
 
     public synchronized void putRegistryDigest(LlmServiceId service, ImageDigest digest) {

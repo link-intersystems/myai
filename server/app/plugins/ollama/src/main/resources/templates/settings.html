@@ -11,7 +11,9 @@
     <p><label>Keep alive <input name="keep-alive" th:value="${#ctx.getVariable('keep-alive')}"></label> <span class="muted">-1 forever, 0 unload at once, or e.g. 30m</span></p>
     <p><label><input type="checkbox" name="flash-attention" th:checked="${flashAttentionOn}"> Flash attention</label></p>
     <p><label><input type="checkbox" name="quantized-variants" th:checked="${quantizedVariantsOn}"> Quantized variants</label>
-        <span class="muted">offer a quantization (q4_K_M, q4_K_S, q8_0) when creating a variant of an F16/F32 model</span></p>
+        <span class="muted">offer a quantization (q2_K to q8_0) when creating a variant of a BF16/F16/F32 model, done by llama.cpp in a task container; needs disk space for the quantized copy</span></p>
+    <p><label>llama.cpp image <input name="quantize-image" th:value="${#ctx.getVariable('quantize-image')}" size="40" th:placeholder="${defaultQuantizeImage}"></label>
+        <span class="muted">quantizes the variants; a newer one knows newer model architectures</span></p>
     <p><label>KV cache
         <select name="kv-cache-type">
             <option th:each="t : ${kvCacheTypes}" th:value="${t}" th:text="${t}" th:selected="${t == #ctx.getVariable('kv-cache-type')}"></option>

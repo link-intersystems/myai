@@ -11,6 +11,7 @@ import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
+import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
 import com.linkintersystems.myai.plugin.api.ImageBuildContext;
 import java.io.ByteArrayInputStream;
@@ -101,6 +102,36 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
 
         runtime.remove(created);
         assertThat(managed()).isEmpty();
+    }
+
+    @Test
+    void runsATaskWithTheServicesVolumesWithoutNetworkAndRemovesIt() {
+        ContainerVolume models = new ContainerVolume("models", "/models", false);
+        ContainerSpec writer = new ContainerSpec.Builder(IMAGE, 80).volume(models)
+                .entrypoint(List.of("/bin/sh", "-c", "echo quantized > /models/out; echo written; exit 3")).build();
+        ContainerSpec reader = new ContainerSpec.Builder(IMAGE, 80).volume(models)
+                .entrypoint(List.of("/bin/sh", "-c", "cat /models/out; ls /sys/class/net")).build();
+        List<String> lines = new ArrayList<>();
+
+        TaskResult written = runtime.runTask(service, writer, Optional.empty(), lines::add);
+        TaskResult read = runtime.runTask(service, reader, Optional.empty(), lines::add);
+
+        assertThat(written).isEqualTo(new TaskResult(3, false));
+        assertThat(read.succeeded()).isTrue();
+        assertThat(lines).containsExactly("written", "quantized", "lo");
+        assertThat(runtime.containers()).isEmpty();
+        assertThat(docker.listContainersCmd().withShowAll(true).withNameFilter(List.of("myai-" + service.value())).exec()).isEmpty();
+    }
+
+    @Test
+    void stopsATaskWhenItsLogLinesAreNoLongerWanted() {
+        ContainerSpec endless = new ContainerSpec.Builder(IMAGE, 80).stopTimeout(Duration.ofSeconds(1))
+                .entrypoint(List.of("/bin/sh", "-c", "trap 'exit 143' TERM; while true; do echo tick; sleep 0.2; done")).build();
+
+        TaskResult result = runtime.runTask(service, endless, Optional.empty(), line -> false);
+
+        assertThat(result.cancelled()).isTrue();
+        assertThat(docker.listContainersCmd().withShowAll(true).withNameFilter(List.of("myai-" + service.value())).exec()).isEmpty();
     }
 
     @Test

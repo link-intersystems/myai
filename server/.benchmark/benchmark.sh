@@ -9,7 +9,8 @@ MODEL=""
 THINK="medium"
 BENCHMARK="$SCRIPT_DIR/BENCHMARK_PROMPT.md"
 OUTPUT=""
-DOCKER_CONTAINER_NAME=$(docker ps | grep ollama | head -n 1 | awk '{ print $12}')
+DOCKER_CONTAINER_NAME=$(docker ps --filter label=com.linkintersystems.myai.managed=true --format '{{.Names}} {{.Image}}' \
+                          | while read -r n image; do case "$image" in ollama/ollama*) echo "$n"; break;; esac; done)
 
 usage() {
     cat <<EOF

@@ -1,0 +1,319 @@
+ Thinking...
+The user wants an analysis: concurrency bugs, corrected production-quality Java 21 implementation, three JUnit 5 tests including concurrent test, trade-offs.
+
+Let me write a thorough answer.
+
+Bugs:
+1. HashMap not thread-safe — concurrent put can lose entries, infinite loop (in Java 7 resizing; Java 8+ can lose data, size corruption), and `containsKey`/`get` racing with `put` can return null or see corrupted state. Also HashMap.put concurrent may corrupt internal state.
+2. check-then-act race (TOCTOU): two threads may both miss the key and both submit duplicate tasks — duplicate work, and last put wins, so earlier future becomes orphaned; callers holding the orphan future may get results inconsistent with cache (cache-miss coherence problem). Also computeIfAbsent atomicity issue.
+3. Unbounded cache growth → memory leak (no eviction). Also cache holds futures never removed.
+4. No shutdown hook / executor leak; no awaitTermination; executor threads are non-daemon so JVM may not exit if shutdown never called. Also no rejection handling after shutdown → RejectedExecutionException thrown synchronously from process() rather than in future.
+5. InterruptedException handling: wrapping in RuntimeException loses interrupt status; should restore Thread.currentThread().interrupt() and cancel future / throw CompletionException with cause preserved. Actually CompletableFuture wraps in CompletionException — here it wraps in RuntimeException, and interrupt status is not restored, causing the worker thread to terminate the loop... actually the task ends, thread pool continues; but interrupt flag swallowed. Better to catch and cancel the future / rethrow so it's treated as failure.
+6. Executors.newFixedThreadPool uses unbounded LinkedBlockingQueue → unbounded queue → OOM risk under load; no named threads; no backpressure.
+7. No visibility guarantees beyond happens-before of the map? Actually CompletableFuture provides HB; HashMap doesn't. Also the returned future is not immutable/defensive: caller can call future.cancel or exceptionally, corrupting cache semantics (a cancelled future stays cached forever → all subsequent callers get CancelledException). Need to guard with a copy/exceptional handling or remove entry on failure.
+8. `process` doesn't handle null id — HashMap allows null key but NPE elsewhere; validate.
+9. shutdown() doesn't wait / doesn't drain; no idempotency concerns; also should shutdown cache not needed.
+10. Blocking sleep inside supplyAsync ties up pool threads; if a task blocks on another future computed on same pool → deadlock/thread starvation. Also calling process() recursively for dependent ids can deadlock fixed pool of 4.
+11. Missing `close()`/AutoCloseable; no metrics; timeout not supported.
+12. Also `cache.put` after supplyAsync: the future may complete and be observed... fine.
+13. Race: containsKey false → put happens → another thread gets the future and later it fails; the cache entry never removed → permanent poisoned entry.
+
+Corrected implementation: use ConcurrentHashMap<String, CompletableFuture<String>> with computeIfAbsent for atomic single-flight. Handle failures: use `whenComplete` to remove entry on exceptional completion (so retries possible). Or better, use a bounded cache — Caffeine-like, but without external deps we can implement simple eviction using a LinkedHashMap access-order with synchronizedLruMap, or use ConcurrentHashMap + size limit with removal. Provide bounded, eviction policy. Java 21: use virtual threads for the task executor if the work is blocking (Thread.ofVirtual) — but beware of CPU-bound; provide both options. Use StructuredTaskScope? Java 21 preview only, avoid.
+
+Design a production-quality implementation:
+
+- `final class`? Provide `public final class TaskProcessor implements AutoCloseable`.
+- `ConcurrentHashMap<String, CompletableFuture<String>> cache`
+- Bounded: implement bounded with a `ConcurrentLinkedQueue` of keys as insertion order + size cap, evicting oldest completed entries. Or use `LinkedHashMap` accessOrder + Collections.synchronizedMap - that synchronizes everything. Better: simple `ConcurrentHashMap` plus bounded via a `ConcurrentHashMap` + `Deque` LRU with `synchronized` on a small monitor only for eviction bookkeeping (cheap). Trade-off discussion.
+
+Simplify but production quality: implement single-flight with computeIfAbsent, failure removal, bounded capacity via an eviction of completed futures (using a separate concurrent structure), timeouts via `orTimeout` on Java 9+, virtual-thread executor option, graceful shutdown with awaitTermination, named threads.
+
+Let me write code:
+
+```java
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+
+public final class TaskProcessor implements AutoCloseable {
+
+    private final ConcurrentHashMap<String, CompletableFuture<String>> cache;
+    private final ExecutorService executor;
+    private final long maxCacheSize;
+    private final Duration timeout;
+    private final Function<String, String> mapper; // injected work
+    // eviction: bounded, use a simple LRU via ConcurrentLinkedDeque + ConcurrentHashMap
+```
+
+Hmm, injecting the mapper changes API. Original had hardcoded sleep. For production quality, inject a `Function<String,String>` (or `CheckedFunction`). Provide a default constructor that uses the sleep as the simulated work? Better: constructor takes `Function<String,String> work`; plus a convenience constructor defaulting to the sleep. Keep `process(String)` returning CompletableFuture<String>.
+
+Handle failure removal: 
+```java
+CompletableFuture<String> f = cache.computeIfAbsent(id, key -> {
+    CompletableFuture<String> cf = new CompletableFuture<>();
+    ... submit
+});
+```
+Actually cleaner: use `CompletableFuture.supplyAsync(...)` inside computeIfAbsent mapping function — careful: computeIfAbsent's mapping function should not modify the map; calling supplyAsync with a different executor is fine (no reentrancy into the map), but the whenComplete callback that removes the entry must not run inside computeIfAbsent — it runs on another thread but could race with computeIfAbsent → possible deadlock? ConcurrentHashMap.computeIfAbsent holds a bin lock; a concurrent removal on the same bin from another thread just blocks, no deadlock since removal uses different code path (compute/remove) — could block but not deadlock, unless the callback runs synchronously in the same thread (it does if already completed!). whenComplete callbacks run in the completing thread or in the calling thread if already complete. If supplyAsync is already completed before we register whenComplete... but the task is submitted to another executor, it could complete before computeIfAbsent returns? Then whenComplete runs on the current thread (the caller's thread) inside computeIfAbsent → it calls cache.remove(id) → recursive update on same map/bin → IllegalStateException / deadlock risk. ConcurrentHashMap forbids recursive update: "The mapping function must not modify this map during computation" → may throw or deadlock. So avoid: chain via `handle`/`whenComplete` outside computeIfAbsent, and use `thenRun`/`whenComplete` after the computeIfAbsent returns. Also better to use `future.exceptionally`-style removal outside:
+
+```java
+CompletableFuture<String> fut = cache.computeIfAbsent(id, k -> CompletableFuture.supplyAsync(() -> mapper.apply(k), executor)
+    // no map mutation inside
+);
+```
+Hmm the supplyAsync inside computeIfAbsent is fine as long as no map mutation in the mapping fn. Then afterwards:
+
+```java
+CompletableFuture<String> result = fut.whenComplete((v, ex) -> { if (ex != null) cache.remove(id, fut); });
+return result; // or fut
+```
+But returning a derived future means the cache stores a different future than returned — subsequent calls get the cached one, so semantics differ subtly (caller's future has an extra stage). That's fine, but if caller cancels their derived future... whenComplete propagates cancellation? Cancelling the dependent future does not cancel the source. Hmm.
+
+Cleaner approach: store the "master" future in the cache, and remove-on-failure with a guard that ensures it only removes that exact instance: `cache.remove(id, fut)` (2-arg remove, value equality — CompletableFuture equals is identity). Good.
+
+Cancellation: a caller cancelling the master future poisons the cache. Options: document that we return a defensive copy per caller? A common approach: store the master and have cancellation translate into eviction:
+```java
+fut.whenComplete((v, ex) -> {
+    if (ex != null || fut.isCancelled()) cache.remove(id, fut);
+});
+```
+But if the caller cancels the returned master future itself, they get CancellationException, cache is evicted, next call re-does. That's coherent. But if we return the master, cancelling affects all waiters — document: to isolate, provide `processIsolated`? Keep simple: return the master but document cancellation semantics; or wrap in a defensive layer: `return fut.thenApply(Function.identity())`? That doesn't isolate cancellation. Actually to isolate, `fut.handle((v,ex) -> ex==null ? v : ...)`. Simplest: return the cached future and document.
+
+Hmm, but there is a subtlety with whenComplete removal racing with new inserts: thread A's task fails; A removes (id, fut) — 2-arg remove only removes if the current value is fut, so a newer future for the same id inserted meanwhile is preserved. Good. But if the failing future is still the value and callers already hold it, they all see the failure — expected.
+
+Eviction/bound: implement bounded size. Use a simple approach: ConcurrentHashMap + a bounded `ConcurrentLinkedDeque<String>` LRU order maintained by a separate synchronized structure? To avoid unbounded growth, on insert, if size > max, evict entries not in flight? A pragmatic production approach: use Caffeine (mention as recommendation) or implement a bounded "completed cache" with `LinkedHashMap` guarded by a lock for bookkeeping only.
+
+Given the answer should be self-contained without third-party deps, I'll implement bounded caching with an approach:
+
+```java
+private final ConcurrentHashMap<String, CompletableFuture<String>> inFlight = new ConcurrentHashMap<>();
+```
+and after completion move to a bounded `Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true){removeEldestEntry})`? That introduces a lock on every access; but the "avoid unnecessary synchronization" requirement suggests using ConcurrentHashMap + lock-free structures where possible.
+
+Simpler bounded strategy: cap via ConcurrentHashMap and evict by removing an arbitrary entry when over capacity — not LRU but bounded. Or maintain an insertion-ordered `ConcurrentLinkedDeque` for FIFO eviction (lock-free). Evicting in-flight futures is fine because eviction only removes from the map index; the future still completes for existing holders, and it just means re-computation later. That's semantically safe (like a cache).
+
+I'll implement: `ConcurrentHashMap` + `ConcurrentLinkedDeque<String>` (FIFO insertion order) with a size bound and `AtomicInteger`/`ConcurrentLinkedDeque.size()`? size() is O(n) traversal — avoid; maintain a `size` via CHM's `mappingCount()` and use a `synchronized`/lock for the eviction bookkeeping only? Let's keep eviction lock-free-ish:
+
+On each process() call: after ensuring mapping, if `cache.mappingCount() > capacity`, drain oldest keys from the deque head, removing them only if their future is already done (`isDone()`) and the value matches — bounded removal loop until under capacity or deque empty. That avoids evicting in-flight work (which could cause duplicate computation storms? Actually removing in-flight is safe but wasteful). Cap: use `ConcurrentLinkedDeque` which can grow unboundedly if evictions can't keep up... it grows with insertions, and we remove from head when over capacity; each insertion adds one node, so deque size stays ~capacity + concurrency slack. But keys are duplicated in the deque if the same id is re-inserted after eviction → deque grows with duplicates. Handle: when popping head, check if removal was needed; dedupe by checking `cache.get(key)==fut` before removing; if the key was already re-inserted, the deque may contain the key twice — we'd then skip removing? That would leave a stale key in deque forever, but it's just O(1) skip. To keep the deque bounded, only push key when we actually insert a new mapping — but we can't know atomically with computeIfAbsent. Use `compute` returning boolean? Approach: use `cache.compute(id, ...)` to check presence, and record insertion in the deque only when a new future was created. Race: two threads computing same id — only one creates (compute atomic), so we need to know whether we created it. Use a trick:
+
+```java
+var holder = new CompletableFuture<String>[1];
+cache.compute(id, (k, existing) -> existing != null ? existing : createNew());
+```
+Still need to know. Alternative: use `putIfAbsent` and then `if (created == null) deque.add(id)`. Race: thread A putIfAbsent creates new; thread B sees existing. Only the creator pushes to the deque. Duplicates only if the same id is pushed twice after eviction — bounded by usage; deque length bounded roughly by capacity + in-flight. Good enough; document that under adversarial churn the deque could hold duplicates, and offer the Caffeine recommendation for a real LRU/TTL.
+
+Hmm, maybe I'm over-engineering. The question emphasizes: identify concurrency bugs, corrected implementation with thread safety, avoid unnecessary synchronization, handle failures correctly. Bounded cache is a bonus (memory leak). I'll implement bounded capacity using CHM + optional TTL? Let me include capacity bound with the deque approach but keep it clean and explain. Actually simpler and elegant: since futures are results, we can bound by using a `ConcurrentHashMap` and evicting *completed* futures lazily, i.e., an "evict if over capacity" helper that samples the map keySet with `forEachDelayed`-like sampling (concurrentHashMap.keySet().removeIf with a budget). Removing arbitrary completed entries when over capacity is O(n) traversal though. `CHM.forEachValue` is O(n) — expensive per call.
+
+I'll go with the ConcurrentLinkedDeque FIFO approach + AtomicBoolean-ish guard: to avoid duplicate deque entries, wrap each entry in an `Entry` object holding the future, and check identity when popping. Duplicate keys in deque: when we pop a stale key (whose future no longer matches), we can push the current key to the tail if it's still cached... Let me do: pop head key k; fut = cache.get(k); if fut != null && fut.isDone() and cache.remove(k, fut) succeeded → we freed a slot; continue until under capacity. If not removed (because it's in-flight or already replaced), skip and continue to next head. That naturally discards stale deque entries — but then the deque might drop a key that is still cached, causing the key to be absent from the ordering (fine, just not evicted; on next insert we push it again). Deque length stays bounded ~ capacity * small factor + duplicates. Acceptable; document.
+
+Simplify: use `ConcurrentLinkedDeque<Entry>` where Entry(key, future). Pop; if entry.future isDone() and cache.remove(key, entry.future) → count freed. If entry.future is not done, we can't evict (avoid losing in-flight) — but then we could loop forever if many in-flight. Cap the loop: pop up to N (say capacity*2) or until under capacity. Fine.
+
+I think for the answer, keep the eviction simple and honest: a bounded FIFO ("admission control") with a note that production should use Caffeine (bounded, TTL, W-TinyLFU, async) — that's the pragmatic senior-dev answer. Maybe provide two constructors: bounded capacity.
+
+Executor: For blocking I/O, use `Executors.newVirtualThreadPerTaskExecutor()` in Java 21? But unbounded task submission with virtual threads means unbounded concurrency of the blocking work → downstream overload. Original was fixed pool of 4 providing backpressure. I'll provide a fixed platform-thread pool for CPU-bound / downstream protection, and mention virtual threads option (constructor flag `useVirtualThreads`). Maybe simpler: single executor created via `Executors.newFixedThreadPool(n, threadFactory)` with named daemon? Daemon threads: if shutdown never called, daemon threads let JVM exit — but the original had non-daemon. Provide named non-daemon threads plus `close()`/shutdown with awaitTermination.
+
+Graceful shutdown: `shutdown()` → executor.shutdown(); `awaitTermination(timeout)`; `close()` calls shutdown and then `shutdownNow` on timeout, restoring interrupt. Handle rejection: catch `RejectedExecutionException` and return a failed future (`CompletableFuture.failedFuture`) rather than throwing synchronously — actually throwing synchronously is also defensible; but for consistency of the "always returns a future" contract, better to return a failed future? Hmm: rejecting after shutdown is arguably a programming error; a failed future with a clear cause is friendlier for callers. I'll do: check `isShutdown`, and on REE complete the future exceptionally and don't cache it. Actually if we don't cache a rejected task, retry after restart works.
+
+Failure handling details:
+- Restore interrupt status when InterruptedException occurs, cancel/complete exceptionally so waiters don't hang:
+```java
+catch (InterruptedException e) {
+    Thread.currentThread().interrupt();
+    throw new CompletionException("Task interrupted", e) // or IllegalStateException
+}
+```
+supplyAsync wraps thrown RuntimeException in CompletionException automatically; if we throw a CompletionException it's nested. Use `throw new java.util.concurrent.CompletionException(e)` — CF wraps? `CompletableFuture` when the supplier throws, the exceptional completion becomes the thrown exception itself (not double wrapped) — supplyAsync: `if (result == null) ... screenExecutionException` which unwraps CompletionException. So throwing `new CompletionException(e)` yields cause = InterruptedException directly. Good.
+- Also cancel the future if interrupted: `Thread.currentThread().interrupt()` and throw; also the CF that was being completed... Let's also handle the outer: `fut.whenComplete((v, ex) -> { if (ex != null) evict; })`.
+
+Timeout: `orTimeout(timeout)` on the master future — note orTimeout completes the master exceptionally with TimeoutException, and our whenComplete evicts. But careful: orTimeout returns a *new* future (this) — actually `orTimeout` returns `this` (the same CompletableFuture)? javadoc: "Returns a new CompletableFuture that is completed ... " Let me recall: `public CompletableFuture<T> orTimeout(long timeout, TimeUnit unit)` — implementation returns `this` after scheduling. Yes, orTimeout/delayExecutor... `orTimeout` returns `this` (it uses `this.timeout(newTimeoutFuture(...))` where timeout returns this). So safe. But applying orTimeout to a shared master future means all callers share the deadline — fine.
+
+Where to apply: inside computeIfAbsent when creating the future, apply orTimeout so cached future has it. But if the timeout fires and we evict, subsequent calls recompute — good.
+
+Careful with `orTimeout` + whenComplete ordering: attach whenComplete before orTimeout, doesn't matter.
+
+Also: "avoid unnecessary synchronization" — use CHM.computeIfAbsent (atomic single-flight, no explicit locks), no synchronized blocks on hot path. Note computeIfAbsent's mapping function must be short and non-blocking: we only submit to an executor (non-blocking) — good, avoids the classic "long-running computeIfAbsent blocks other keys in the same bin" issue. Mention that if the work were inline (e.g., `cache.computeIfAbsent(id, k -> expensiveWork())`) we'd serialize unrelated keys hashed to the same bin and risk deadlock with reentrancy.
+
+Also mention: `containsKey`+`get`+`put` → 3 lookups and a race; single `computeIfAbsent` = 1 lookup + atomic.
+
+Also `null` id → NullPointerException via `Objects.requireNonNull`. Empty string allowed? Validate max length maybe.
+
+Also note: CompletableFuture.supplyAsync with the executor: if executor is shut down → RejectedExecutionException thrown synchronously from supplyAsync → propagate. Handle.
+
+Let me also add `Optional`-free API, metrics counters (LongAdder) for hits/misses/evictions/failures — nice production touch, cheap.
+
+Now the tests: JUnit 5, three tests:
+1. `processIsIdempotentAndCachesResult` — same id → same future instance / single computation (count invocations with AtomicInteger), different ids distinct.
+2. `failedTasksAreEvictedAndRetried` — mapper throws for first invocation, succeeds later → future fails then retried succeeds; also interruption handling test maybe. Also test shutdown rejects with failed future.
+3. `concurrentCallsComputeOncePerId` — 32 threads × many ids, CyclicBarrier/CountDownLatch, executor, verify mapper invocation count per id == 1, all futures complete with expected value, no exceptions; plus bounded cache test asserting map size ≤ capacity (need an accessor: `cacheSize()` method / `metrics`).
+
+Write tests using JUnit 5 with @Timeout to avoid hangs, and assert.
+
+I should give code that compiles conceptually. Let me write the final implementation carefully.
+
+```java
+package com.example.task;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Function;
+
+public final class TaskProcessor implements AutoCloseable {
+
+    /** The unit of work; must be thread-safe and must not call back into this processor. */
+    public interface Work { String apply(String id) throws Exception; }
+```
+Simpler: use `Function<String,String>` but allow checked → wrap. I'll define a small functional interface `TaskWork { String call(String id) throws Exception; }`.
+
+Implementation:
+
+```java
+public final class TaskProcessor implements AutoCloseable {
+
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(5);
+
+    private final ConcurrentHashMap<String, CompletableFuture<String>> cache = new ConcurrentHashMap<>();
+    private final ConcurrentLinkedDeque<String> admissionOrder = new ConcurrentLinkedDeque<>();
+    private final ExecutorService executor;
+    private final TaskWork work;
+    private final int maxCacheEntries;
+    private final Duration timeout;
+    private final boolean virtualThreads; // not needed if executor given
+
+    // metrics
+    private final LongAdder hits = new LongAdder(), misses = new LongAdder(), evictions = new LongAdder(), failures = new LongAdder();
+
+    public TaskProcessor(TaskWork work) { this(work, 4, 10_000, DEFAULT_TIMEOUT); }
+
+    public TaskProcessor(TaskWork work, int poolSize, int maxCacheEntries, Duration timeout) {
+        this.work = Objects.requireNonNull(work);
+        if (poolSize <= 0) throw new IllegalArgumentException(...);
+        if (maxCacheEntries <= 0) ...
+        this.timeout = Objects.requireNonNull(timeout);
+        this.executor = new ThreadPoolExecutor(poolSize, poolSize, 0L, MILLISECONDS,
+              new ArrayBlockingQueue<>(queueCapacity), threadFactory);
+        RejectedExecutionHandler: AbortPolicy default; we catch REE.
+    }
+```
+
+Executor: fixed pool with a bounded queue to get backpressure; queueCapacity configurable. Threads named "task-processor-%d". Use `Executors.defaultThreadFactory()`? Provide custom factory naming and daemon=false, and uncaught exception handler? Keep simple: custom ThreadFactory.
+
+process:
+
+```java
+    public CompletableFuture<String> process(String id) {
+        Objects.requireNonNull(id, "id");
+        // 1. single-flight lookup + creation
+        CompletableFuture<String> future = cache.computeIfAbsent(id, this::submit);
+        // 2. eviction happens outside the compute to keep the bin lock short
+        if (cache.mappingCount() > maxCacheEntries) evict();
+        return future;
+    }
+
+    private CompletableFuture<String> submit(String id) {
+        misses.increment();
+        CompletableFuture<String> f;
+        try {
+            f = CompletableFuture.supplyAsync(() -> work.apply(id), executor);
+        } catch (RejectedExecutionException rxe) {
+            // don't cache; give every caller the same terminal failure
+            f = CompletableFuture.failedFuture(new TaskRejectedException("shutdown or saturated", rxe));
+        }
+        if (f.isDone() && f.isCompletedExceptionally()) ... hmm
+        admissionOrder.addLast(id);
+        f.whenComplete((v, ex) -> { if (ex != null) onFailure(id, f); });
+        return f;
+    }
+```
+Wait: attaching `whenComplete` here creates a dependent future we discard; that's fine (the dependent completes and is garbage). But careful: the whenComplete action runs on the completing thread (or the caller thread if already complete). `onFailure` calls `cache.remove(id, f)` and `cache.computeIfPresent` — is there a risk it runs inside `computeIfAbsent`'s mapping function? The mapping function is `this::submit`; if supplyAsync's task completes before we attach whenComplete, then `whenComplete` runs the action synchronously on the current thread — but that's *after* computeIfAbsent's mapping function has returned? No: whenComplete is attached inside submit, which IS the mapping function. So the action could execute synchronously during computeIfAbsent → calling `cache.remove` inside computeIfAbsent → CHM throws IllegalStateException? Actually ConcurrentHashMap explicitly documents: "Some attempted update operations on this map by other threads may be blocked while computation is in progress, so the computation should be short and simple, and must not attempt to update any other mappings of this map." It may deadlock or throw. So I must NOT touch the cache inside computeIfAbsent.
+
+Solution: do the failure-attachment outside computeIfAbsent, and make the removal action never run synchronously: use `whenCompleteAsync(action, executor)`? That requires executor alive; or use a `ForkJoinPool.commonPool`-independent executor. Alternatively detach with a flag: in `process`, after computeIfAbsent, check if the future is already completed exceptionally and handle removal outside:
+
+```java
+CompletableFuture<String> f = cache.computeIfAbsent(id, this::submit);
+if (f.isCompletedExceptionally()) onFailure(id, f);   // outside the bin lock? 
+```
+Hmm but computeIfAbsent already returned, so we're outside the mapping fn — calling cache.remove there is safe (different bin lock acquisition, no recursion). But is it outside? computeIfAbsent returned to process, so yes, mapping function completed. Good.
+
+But also async failures happen later on other threads — those call `cache.remove(id, f)` from arbitrary threads; that's a normal concurrent update, fine (no recursion). The only special case was synchronous execution inside the mapping function, which we now handle by checking after computeIfAbsent returns. But wait: could a future fail on another thread while our thread is inside computeIfAbsent → that thread's action calls cache.remove concurrently with our computeIfAbsent on the same key. Is that a problem? The removal happens on a different thread; CHM handles concurrent remove vs compute (blocks on the bin). The removed future is a *previous* generation for that id, or the very one we're computing — could our computeIfAbsent remove... no, we don't remove inside. If another thread removes the mapping we just created, we then have a future not in the map — fine, callers still hold it; a later call recomputes. Acceptable and documented.
+
+Actually simpler and cleaner: attach the cleanup with a dedicated approach: since we want "don't keep failed entries", handle in `process` both after computeIfAbsent (sync case) and via whenComplete attached to a *separate* thread... I'll just do the two-branch approach: attach whenComplete inside submit but make the action guard against reentrancy? Can't easily know. Use `f.whenComplete(...)` where the action only does `cache.remove(id, f)` — if it runs synchronously inside computeIfAbsent's mapping fn, that's the forbidden recursive update. To be safe: don't attach inside submit. Instead, in process:
+
+```java
+CompletableFuture<String> f = cache.computeIfAbsent(id, this::submit);
+if (f.isCompletedExceptionally()) drop(id, f);
+else f.whenComplete((v, ex) -> { if (ex != null) drop(id, f); });
+```
+Hmm, but then the else-branch attaches a new dependent future on every call for in-flight entries → allocation per call and a chain of dependent futures? `whenComplete` on the same f multiple times is fine (independent dependents, not chained) — just small allocations per duplicate call. Acceptable? For a hot path with many duplicate callers, that's garbage. Optimization: attach the cleanup exactly once when the future is created, but ensure the action cannot run synchronously during computeIfAbsent: attach it *after* computeIfAbsent returns, guarded by a per-future flag... Use a ConcurrentHashMap keySet? Overkill.
+
+Alternative clean solution: store an `Entry` wrapper and use `cache.putIfAbsent`/`compute` semantics with a mutable holder to know whether we created it, then attach cleanup outside:
+
+```java
+CompletableFuture<String>[] holder = new CompletableFuture[1];
+cache.compute(id, (k, existing) -> existing != null ? existing : (holder[0] = create(id)));
+CompletableFuture<String> f = holder[0] != null ? holder[0] : ...
+```
+Ugly with generics arrays. Better: use a small record holder class:
+
+```java
+private static final class Created { CompletableFuture<String> f; }
+```
+Or use `compute` returning the future plus a separate AtomicBoolean. Hmm.
+
+Actually, cleanest: don't attach cleanup via whenComplete on the master future. Instead, make the *cleanup itself* lazy — i.e., evict failed entries at admission time. That is: when we're about to use/insert, if the existing future is done-exceptionally, replace it. Implement in process:
+
+```java
+CompletableFuture<String> f = cache.compute(id, (k, existing) -> {
+    if (existing == null || existing.isCompletedExceptionally()) { misses++; return createFuture(id); }
+    hits++; return existing;
+});
+```
+Careful: `compute` mapping function must not modify the map — createFuture only submits to the executor, no map mutation. Good. `isCompletedExceptionally()` is cheap. This gives self-healing: failed entries are replaced on next access, bounded memory. But if nobody accesses a failed key, it lingers until eviction — that's fine since the cache is bounded and eviction removes entries; but eviction only evicts... my evict() pops head keys and removes done ones — should remove failed ones too (yes, "done" includes exceptional). Good.
+
+This design avoids the recursion hazard entirely and avoids per-call allocation. 
+
+But one subtlety: replacing a failed entry inside `compute` is a "self-healing" behavior; concurrent threads that already hold the failed future see failure (fine); threads that arrive after get a fresh attempt. Good.
+
+Also, when createFuture is called inside compute and the executor rejects, we return `failedFuture` → not cached? With the compute approach, we'd cache the failed future, but since failed entries are replaced on next access, it's self-healing. Slight difference: a rejected task caches a failed future forever until eviction... but next access replaces it. Fine and coherent. But `isCompletedExceptionally` on a failedFuture is true → replaced. 
+
+Now the interruption case: a task that's interrupted (e.g., shutdownNow) throws → future completes exceptionally → replaced on next access. Good.
+
+Eviction: implement `evict()` that trims when over capacity:
+
+```java
+private void evictIfNeeded() {
+    // amortize: only when we exceeded capacity
+    while (cache.mappingCount() > maxCacheEntries) {
+        String oldest = admissionOrder.pollFirst();
+        if (oldest == null) break;
+        cache.computeIfPresent(oldest, (k, f) -> f.isDone() ? null : f); // keep in-flight entries
+        evictions.increment();
+    }
+}
+```
+Problem: if we keep in-flight entries, the deque may lose the ordering key and the deque could shrink below actual map size → map grows unbounded when all entries are in-flight? In-flight is bounded by concurrency + queue capacity... Actually in-flight count is bounded by the executor's queue + running threads, so total cached = in-flight (bounded) + evictable; if we can't evict in-flight ones, the map size stays bounded by maxCacheEntries + inFlightBound + duplicates. Wait: we pop a key from the deque and don't remove it (in-flight) → map size unchanged → loop continues popping → deque empties → break, leaving map over capacity but all entries in-flight or the deque is empty. Then subsequent inserts push new keys and the loop retries. So the map size is bounded by maxCacheEntries + (in-flight) + deque duplicates. Reasonable. Document.
+
+Also to keep deque from unbounded growth due to duplicates: each `createFuture` pushes one key; the evict loop pops them. If the deque is empty and the map is over capacity, we break — bounded slack. Fine. But note the deque can grow if creates happen faster than evictions; evictions are triggered per process() call when over capacity, so it self-corrects. Good enough. I'll mention Caffeine as the real answer.
+
+Also, `mappingCount()` is O(1)-ish (sums counts). Fine.
+
+Now, timeouts: apply `orTimeout` to the created future inside createFuture. Then a timeout → exceptionally completed with TimeoutException → replaced on next access. Good.
+
+Shutdown:
+
+```java
+public void shutdown() { executor.shutdown(); }
+public void awaitTermination(Duration d) throws InterruptedException { ... }
+public void close() { // graceful
+    executor.shutdown();
+    try { if (!executor.awaitTermination(shutdownGrace, MILLISECONDS)) executor.shutdownNow(); }
+    catch (InterruptedException e) { executor.shutdownNow(); Thread.currentThread().interrupt(); }
+    finally { cache.clear(); } // or complete outstanding with CancellationException
+}
+```
+On close, should we cancel in-flight futures? Document that close() drains or force-cancels; in-flight futures fail with RejectedExecutionException/InterruptedException. Perhaps `close()` cancels outstanding futures to unblock waiters. Let's implement `close()` that shuts down, awaits, then cancels all outstanding futures (`cache.values().forEach(f -> f.cancel(false))`) — actually after shutdownNow, tasks that never started are dropped → their futures never complete → waiters hang forever! That's a real production bug class: dropping queued tasks without completing their futures. So on close/shutdownNow, we must fail those futures. Handle: in^C
+=== Ollama loaded models ===

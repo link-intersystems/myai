@@ -2,6 +2,7 @@ package com.linkintersystems.myai.application.service;
 
 import com.linkintersystems.myai.application.plugin.PluginPageContext;
 import com.linkintersystems.myai.application.plugin.ServiceDirectory;
+import com.linkintersystems.myai.application.plugin.ServiceTasks;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
@@ -22,5 +23,9 @@ record ProvidedLlmServiceType(LoadedPlugin plugin, LlmServiceType type) {
 
     PageContext pageContext(TemplateRenderingPort renderer) {
         return new PluginPageContext(plugin.resources(), renderer, ServiceDirectory.NONE);
+    }
+
+    PageContext pageContext(TemplateRenderingPort renderer, ServiceTasks tasks) {
+        return new PluginPageContext(plugin.resources(), renderer, ServiceDirectory.NONE, tasks);
     }
 }

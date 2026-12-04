@@ -3,9 +3,7 @@ package com.linkintersystems.myai.plugins.ollama;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
-import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.FormData;
-import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.HttpResult;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
@@ -30,7 +28,6 @@ import java.util.regex.Pattern;
 final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel {
 
     private static final int API_PORT = 11434;
-    private static final String MODELS_TARGET = "/root/.ollama/models";
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
 
     private final OllamaBackend backend;
@@ -88,9 +85,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
                 .environment("OLLAMA_KV_CACHE_TYPE", settings.value(OllamaSettings.KV_CACHE_TYPE))
                 .environment("OLLAMA_LOAD_TIMEOUT", "15m")
                 .stopTimeout(Duration.ofSeconds(30));
-        settings.modelsPath().ifPresentOrElse(
-                path -> spec.hostMount(new HostMount(path, MODELS_TARGET, false)),
-                () -> spec.volume(new ContainerVolume("models", MODELS_TARGET, false)));
+        new ModelsStorage(settings).mountInto(spec);
         backend.passAssignedDevices(spec, config.devices());
         return spec.build();
     }
@@ -147,7 +142,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
             case "delete" -> result(api.delete(model), "Deleted " + model);
             case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
             case "unload" -> result(api.unload(model), "Unloaded " + model);
-            case "variant" -> variant(config, api, model, form);
+            case "variant" -> variant(config, api, model, form, context);
             default -> new ActionResult(false, "Unknown action " + action);
         };
     }
@@ -167,7 +162,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
                 : new ActionResult(false, job + " is already running");
     }
 
-    private ActionResult variant(LlmServiceConfig config, OllamaApi api, String from, FormData form) {
+    private ActionResult variant(LlmServiceConfig config, OllamaApi api, String from, FormData form, PageContext context) {
         String name = form.first("name").orElse("").strip();
         Optional<String> contextLength = form.first("context-length").map(String::strip).filter(text -> !text.isEmpty());
         Optional<String> batchSize = form.first("batch-size").map(String::strip).filter(text -> !text.isEmpty());
@@ -188,6 +183,11 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         VariantChanges changes = new VariantChanges(contextLength.map(Integer::parseInt), batchSize.map(Integer::parseInt), quantization);
         if (changes.isEmpty()) {
             return new ActionResult(false, "A variant needs another context length, prompt batch size or quantization");
+        }
+        if (changes.quantization().isPresent()) {
+            QuantizedVariant quantized = new QuantizedVariant(api, context, new OllamaSettings(config.settings()));
+            return cancellableBackground(config, "create " + name, status -> quantized.create(name, from, changes, status),
+                    "Quantizing " + from + " to " + changes.quantization().get() + " as " + name);
         }
         return cancellableBackground(config, "create " + name, status -> api.createVariant(name, from, changes, status),
                 "Creating " + name + " from " + from);

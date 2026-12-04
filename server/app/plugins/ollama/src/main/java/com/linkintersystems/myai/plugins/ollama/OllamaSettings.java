@@ -21,7 +21,9 @@ final class OllamaSettings {
     static final String KV_CACHE_TYPE = "kv-cache-type";
     static final String MODELS_PATH = "models-path";
     static final String QUANTIZED_VARIANTS = "quantized-variants";
-    static final List<String> QUANTIZATIONS = List.of("q4_K_M", "q4_K_S", "q8_0");
+    static final String QUANTIZE_IMAGE = "quantize-image";
+    static final String DEFAULT_QUANTIZE_IMAGE = "ghcr.io/ggml-org/llama.cpp:full";
+    static final List<String> QUANTIZATIONS = List.of("q2_K", "q3_K_S", "q3_K_M", "q3_K_L", "q4_K_S", "q4_K_M", "q5_K_S", "q5_K_M", "q6_K", "q8_0");
 
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
     private static final Pattern KEEP_ALIVE_FORMAT = Pattern.compile("-1|0|\\d+[smh]");
@@ -37,6 +39,10 @@ final class OllamaSettings {
 
     String image() {
         return value(IMAGE);
+    }
+
+    String quantizeImage() {
+        return settings.get(QUANTIZE_IMAGE).filter(image -> !image.isBlank()).orElse(DEFAULT_QUANTIZE_IMAGE);
     }
 
     String value(String key) {
@@ -60,6 +66,7 @@ final class OllamaSettings {
         variables.put("kvCacheTypes", KV_CACHE_TYPES);
         variables.put("contextLengths", CONTEXT_LENGTHS);
         variables.put("quantizedVariantsOn", quantizedVariants());
+        variables.put("defaultQuantizeImage", DEFAULT_QUANTIZE_IMAGE);
         variables.put("flashAttentionOn", flashAttention());
         return variables;
     }
@@ -75,6 +82,8 @@ final class OllamaSettings {
                 .with(KV_CACHE_TYPE, checked(form, KV_CACHE_TYPE, KV_CACHE_TYPES::contains, "Unknown KV cache type", errors))
                 .with(FLASH_ATTENTION, String.valueOf(form.first(FLASH_ATTENTION).isPresent()))
                 .with(QUANTIZED_VARIANTS, String.valueOf(form.first(QUANTIZED_VARIANTS).isPresent()))
+                .with(QUANTIZE_IMAGE, checked(form, QUANTIZE_IMAGE, text -> text.isEmpty() || IMAGE_FORMAT.matcher(text).matches(),
+                        "The llama.cpp image must be a Docker image name", errors))
                 .with(MODELS_PATH, checked(form, MODELS_PATH, text -> text.isEmpty() || (text.startsWith("/") && !text.contains("..")),
                         "Models path must be empty or an absolute host path", errors));
         return new Validated(parsed, errors);

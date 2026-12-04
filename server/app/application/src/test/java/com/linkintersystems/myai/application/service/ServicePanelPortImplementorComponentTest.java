@@ -55,6 +55,17 @@ class ServicePanelPortImplementorComponentTest {
     }
 
     @Test
+    void runsThePluginsTaskContainerForTheService() {
+        fixture.lifecycle().start(ollama, ConflictResolution.ASK);
+        fixture.runtime.answerTasks(0, List.of("quantizing", "done"));
+
+        PanelActionOutcome outcome = panels.act(ollama, "task", Map.of());
+
+        assertThat(outcome).isEqualTo(new PanelActionOutcome(true, "quantizing,done"));
+        assertThat(fixture.runtime.tasksOf(ollama)).extracting(task -> task.image()).containsExactly("busybox");
+    }
+
+    @Test
     void authenticatesWithThePluginsBearerToken() {
         fixture.edit().submit(ollama, new LlmServiceChanges(new LlmServiceName("Ollama"), Set.of(),
                 Map.of("context", List.of("4096"), "token", List.of("s3cret"))));

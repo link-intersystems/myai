@@ -50,7 +50,7 @@ Scripts use built-in commands wherever possible, so they need nothing installed 
 ## Other tools
 
 - `tools/idea/formatter/` — Dockerized IntelliJ IDEA command-line formatter for batch-formatting the repo using `.idea/codeStyles/Project.xml`; see `tools/idea/formatter/README.md` for build/run invocations and flag details.
-- `scripts/check-gpus.sh` — run on the myai server to list the host's GPU device nodes and those inside the running service containers.
+- `scripts/check-gpus.sh` — run on the myai server to list the host's GPU device nodes, each GPU's VRAM use and load by PCI address (the kernel's view, to compare with the devices page), and the device nodes Docker passed into each running service container.
 
 ## Agent skills
 
