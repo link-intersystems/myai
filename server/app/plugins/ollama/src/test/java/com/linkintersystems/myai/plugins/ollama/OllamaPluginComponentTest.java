@@ -197,6 +197,7 @@ class OllamaPluginComponentTest {
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
             ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
             assertThat(page.variables().get("pulls")).isEqualTo(Map.of("pull nope:1b", new JobProgress("error: model not found", 0, 0, true)));
+            assertThat(page.variables().get("live")).isEqualTo(false);
         });
     }
 

@@ -54,6 +54,8 @@ class OllamaPluginSemiIntegrationTest {
             assertThat(page).contains("qwen3:8b").contains("5.0 GB").contains("0%").contains("4096")
                     .contains("action=\"" + service.substring("/services/".length()) + "/actions/unload\"");
 
+            assertThat(myai.get(service + "/panel").body()).contains("qwen3:8b").doesNotContain("data-live");
+
             HttpResponse<String> unloaded = myai.post(service + "/actions/unload", Map.of("model", List.of("qwen3:8b")));
             assertThat(unloaded.statusCode()).isEqualTo(302);
             assertThat(http.requests()).contains("POST http://c1:11434/api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":0}");

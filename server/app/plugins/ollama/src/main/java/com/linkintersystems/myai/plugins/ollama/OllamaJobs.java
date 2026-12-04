@@ -24,6 +24,10 @@ final class OllamaJobs {
         return new TreeMap<>(progressByService.getOrDefault(service, Map.of()));
     }
 
+    boolean anyRunning(String service) {
+        return progressOf(service).values().stream().anyMatch(progress -> !progress.failed());
+    }
+
     void dismiss(String service, String key) {
         progressByService.getOrDefault(service, Map.of()).remove(key);
     }

@@ -1,4 +1,4 @@
-<div class="ollama-panel">
+<div class="ollama-panel" th:attr="data-live=${live} ? 'true'">
     <h3>Loaded models</h3>
     <p class="muted" th:if="${loaded.isEmpty()}">None.</p>
     <table class="trailing-actions" th:unless="${loaded.isEmpty()}">

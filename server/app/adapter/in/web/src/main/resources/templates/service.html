@@ -19,7 +19,8 @@
     <p class="saved" th:if="${param.saved}">Saved.</p>
     <p class="saved" th:if="${notice}" th:text="${notice}"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
-    <section class="panel" th:if="${panel}" th:utext="${panel}"></section>
+    <section class="panel" th:if="${panel}" th:utext="${panel}" th:data-source="@{/services/{id}/panel(id=${service.id().value()})}"></section>
+    <script th:if="${panel}" th:src="@{/myai-assets/live-panel.js}" defer></script>
     <form method="post" th:action="@{/services/{id}(id=${service.id().value()})}">
         <fieldset class="form-grid">
             <legend>General</legend>

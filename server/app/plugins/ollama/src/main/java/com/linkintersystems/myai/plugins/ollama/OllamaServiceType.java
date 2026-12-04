@@ -110,7 +110,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
         OllamaApi api = new OllamaApi(connection);
         return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
-                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
+                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "live", jobs.anyRunning(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
                 "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
     }
 
