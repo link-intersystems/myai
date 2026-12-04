@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -110,7 +109,8 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     public Html renderPanel(LlmServiceConfig config, ServiceConnection connection, PageContext context) {
         OllamaApi api = new OllamaApi(connection);
         return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
-                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "live", jobs.anyRunning(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
+                "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "live", jobs.anyRunning(config.id()),
+                "cancellable", jobs.cancellableJobs(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
                 "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
     }
 
@@ -127,6 +127,11 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     @Override
     public ActionResult act(LlmServiceConfig config, String action, FormData form, ServiceConnection connection,
             PageContext context) {
+        if (action.equals("cancel")) {
+            String job = form.first("job").orElse("");
+            return jobs.cancel(config.id(), job) ? new ActionResult(true, "Cancelling " + job)
+                    : new ActionResult(false, job + " cannot be cancelled");
+        }
         if (action.equals("dismiss")) {
             jobs.dismiss(config.id(), form.first("job").orElse(""));
             return new ActionResult(true, "Dismissed");
@@ -138,7 +143,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         OllamaApi api = new OllamaApi(connection);
         KeepAlive keepAlive = new KeepAlive(new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE));
         return switch (action) {
-            case "pull" -> background(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
+            case "pull" -> cancellableBackground(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
             case "delete" -> result(api.delete(model), "Deleted " + model);
             case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
             case "unload" -> result(api.unload(model), "Unloaded " + model);
@@ -147,10 +152,18 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         };
     }
 
-    private ActionResult background(LlmServiceConfig config, String job, Function<Consumer<JobProgress>, HttpResult> work,
+    private ActionResult background(LlmServiceConfig config, String job, Function<JobStatus, HttpResult> work,
             String started) {
-        return jobs.start(config.id(), job, work)
-                ? new ActionResult(true, started + " in the background")
+        return started(jobs.start(config.id(), job, work), job, started);
+    }
+
+    private ActionResult cancellableBackground(LlmServiceConfig config, String job, Function<JobStatus, HttpResult> work,
+            String started) {
+        return started(jobs.startCancellable(config.id(), job, work), job, started);
+    }
+
+    private ActionResult started(boolean launched, String job, String message) {
+        return launched ? new ActionResult(true, message + " in the background")
                 : new ActionResult(false, job + " is already running");
     }
 
@@ -176,7 +189,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         if (changes.isEmpty()) {
             return new ActionResult(false, "A variant needs another context length, prompt batch size or quantization");
         }
-        return background(config, "create " + name, status -> api.createVariant(name, from, changes, status),
+        return cancellableBackground(config, "create " + name, status -> api.createVariant(name, from, changes, status),
                 "Creating " + name + " from " + from);
     }
 

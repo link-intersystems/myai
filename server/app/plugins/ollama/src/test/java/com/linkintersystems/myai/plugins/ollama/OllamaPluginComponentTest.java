@@ -202,6 +202,11 @@ class OllamaPluginComponentTest {
     }
 
     @Test
+    void refusesToCancelAJobThatIsNotRunning() {
+        assertThat(act("cancel", Map.of("job", "pull qwen3:8b")).success()).isFalse();
+    }
+
+    @Test
     void reportsWhatOllamaAnsweredWhenALoadIsRejected() {
         ollama.respond("POST /api/generate", 400, "{\"error\":\"model requires more system memory\"}");
 

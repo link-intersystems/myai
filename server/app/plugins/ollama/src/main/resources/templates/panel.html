@@ -53,6 +53,8 @@
             <span th:classappend="${p.value.failed()} ? 'error' : 'muted'" th:text="${p.value.status()}">status</span>
             <th:block th:if="${p.value.hasSize()}"><progress max="100" th:value="${p.value.percent()}" th:text="|${p.value.percent()}%|"></progress>
                 <span th:text="|${p.value.percent()}% · ${p.value.size()}|"></span></th:block>
+            <form method="post" class="actions" th:action="|${serviceId}/actions/cancel|" th:if="${cancellable.contains(p.key)}">
+                <input type="hidden" name="job" th:value="${p.key}"><button class="icon-button" title="Cancel" aria-label="Cancel"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
             <form method="post" class="actions" th:action="|${serviceId}/actions/dismiss|" th:if="${p.value.failed()}">
                 <input type="hidden" name="job" th:value="${p.key}"><button class="icon-button" title="Dismiss" aria-label="Dismiss"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form>
         </li>

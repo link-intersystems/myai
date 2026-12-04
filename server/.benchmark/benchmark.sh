@@ -9,6 +9,7 @@ MODEL=""
 THINK="medium"
 BENCHMARK="$SCRIPT_DIR/BENCHMARK_PROMPT.md"
 OUTPUT=""
+DOCKER_CONTAINER_NAME=$(docker ps | grep ollama | head -n 1 | awk '{ print $12}')
 
 usage() {
     cat <<EOF
@@ -35,6 +36,11 @@ while [[ $# -gt 0 ]]; do
         -m|--model)
             [[ $# -ge 2 ]] || { echo "Missing model" >&2; exit 1; }
             MODEL="$2"
+            shift 2
+            ;;
+        -c|--container)
+            [[ $# -ge 2 ]] || { echo "Missing container" >&2; exit 1; }
+            DOCKER_CONTAINER_NAME="$2"
             shift 2
             ;;
         -t|--think)
@@ -70,6 +76,12 @@ if [[ -z "$MODEL" ]]; then
     exit 1
 fi
 
+if [[ -z "$DOCKER_CONTAINER_NAME" ]]; then
+    echo "Error: --container is required" >&2
+    usage
+    exit 1
+fi
+
 case "$THINK" in
     low|medium|high|true|false) ;;
     *)
@@ -97,7 +109,7 @@ printf -v MODEL_QUOTED '%q' "$MODEL"
 printf -v PROMPT_QUOTED '%q' "$(cat "$BENCHMARK")"
 printf -v THINK_QUOTED '%q' "$THINK"
 
-COMMAND="myai exec ollama-gpu ollama run --verbose --think=$THINK_QUOTED $MODEL_QUOTED $PROMPT_QUOTED"
+COMMAND="docker exec ${DOCKER_CONTAINER_NAME} ollama run --verbose --think=$THINK_QUOTED $MODEL_QUOTED $PROMPT_QUOTED"
 
 # Use a PTY to preserve Ollama's interactive signal handling.
 # Terminal: original output.
@@ -129,13 +141,13 @@ echo "Ollama loaded models:"
 {
     echo
     echo "=== Ollama loaded models ==="
-    myai exec -T ollama-gpu ollama ps
+    docker exec -T ${DOCKER_CONTAINER_NAME} ollama ps
 } | tee -a "$OUTPUT"
 
 echo
 echo "Benchmark finished (exit code: $EXIT_CODE)"
 echo "Output saved to: $OUTPUT"
 
-myai exec -T ollama-gpu ollama stop "$MODEL"
+docker exec -T ${DOCKER_CONTAINER_NAME} ollama stop "$MODEL"
 
 exit "$EXIT_CODE"

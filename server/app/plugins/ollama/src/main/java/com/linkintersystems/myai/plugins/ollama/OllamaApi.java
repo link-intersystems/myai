@@ -9,7 +9,6 @@ import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Objects;
-import java.util.function.Consumer;
 import java.util.stream.StreamSupport;
 
 final class OllamaApi {
@@ -34,7 +33,7 @@ final class OllamaApi {
                 .toList();
     }
 
-    HttpResult pull(String model, Consumer<JobProgress> status) {
+    HttpResult pull(String model, JobStatus status) {
         return streamed("/api/pull", json.createObjectNode().put("model", model).put("stream", true), status);
     }
 
@@ -42,8 +41,8 @@ final class OllamaApi {
         return connection.delete("/api/delete", body(json.createObjectNode().put("model", model)));
     }
 
-    HttpResult load(String model, KeepAlive keepAlive, Consumer<JobProgress> status) {
-        status.accept(new JobProgress("loading"));
+    HttpResult load(String model, KeepAlive keepAlive, JobStatus status) {
+        status.report(new JobProgress("loading"));
         ObjectNode request = json.createObjectNode().put("model", model);
         keepAlive.writeTo(request);
         return streamed("/api/generate", request, status);
@@ -53,7 +52,7 @@ final class OllamaApi {
         return connection.post("/api/generate", body(json.createObjectNode().put("model", model).put("keep_alive", 0)));
     }
 
-    HttpResult createVariant(String model, String from, VariantChanges changes, Consumer<JobProgress> status) {
+    HttpResult createVariant(String model, String from, VariantChanges changes, JobStatus status) {
         ObjectNode request = json.createObjectNode().put("model", model).put("from", from).put("stream", true);
         changes.quantization().ifPresent(type -> request.put("quantize", type));
         if (changes.changesParameters()) {
@@ -64,13 +63,13 @@ final class OllamaApi {
         return streamed("/api/create", request, status);
     }
 
-    private HttpResult streamed(String path, ObjectNode request, Consumer<JobProgress> status) {
+    private HttpResult streamed(String path, ObjectNode request, JobStatus status) {
         return connection.postStreaming(path, body(request), line -> {
             JobProgress progress = progressOf(line);
             if (!progress.status().isEmpty() || progress.failed()) {
-                status.accept(progress);
+                status.report(progress);
             }
-            return !progress.failed();
+            return !progress.failed() && !status.cancelled();
         });
     }
 
