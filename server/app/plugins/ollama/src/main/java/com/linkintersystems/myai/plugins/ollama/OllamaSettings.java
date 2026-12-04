@@ -22,6 +22,7 @@ final class OllamaSettings {
     static final String MODELS_PATH = "models-path";
     static final String QUANTIZED_VARIANTS = "quantized-variants";
     static final String QUANTIZE_IMAGE = "quantize-image";
+    static final String LOAD_ON_STARTUP = "load-on-startup";
     static final String DEFAULT_QUANTIZE_IMAGE = "ghcr.io/ggml-org/llama.cpp:full";
     static final List<String> QUANTIZATIONS = List.of("q2_K", "q3_K_S", "q3_K_M", "q3_K_L", "q4_K_S", "q4_K_M", "q5_K_S", "q5_K_M", "q6_K", "q8_0");
 
@@ -47,6 +48,10 @@ final class OllamaSettings {
 
     String value(String key) {
         return settings.get(key).orElse("");
+    }
+
+    StartupModels startupModels() {
+        return new StartupModels(value(LOAD_ON_STARTUP));
     }
 
     boolean quantizedVariants() {

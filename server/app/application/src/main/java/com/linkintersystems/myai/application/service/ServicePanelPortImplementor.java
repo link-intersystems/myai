@@ -21,6 +21,7 @@ import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,10 +38,11 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     private final ServiceHttpPort http;
     private final TemplateRenderingPort renderer;
     private final PullCredentials pullCredentials;
+    private final ServiceEvents events;
 
     public ServicePanelPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
-            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials) {
+            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials, ServiceEvents events) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -49,6 +51,7 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         this.http = Objects.requireNonNull(http, "http");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.pullCredentials = new PullCredentials(Objects.requireNonNull(registryCredentials, "registryCredentials"));
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     @Override
@@ -82,15 +85,28 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     public PanelActionOutcome act(LlmServiceId id, String action, Map<String, List<String>> form) {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(form, "form");
-        RunningPanel panel = running(service(id))
+        LlmService service = service(id);
+        RunningPanel panel = running(service)
                 .orElseThrow(() -> new IllegalStateException("The service is not running"));
         try {
             ActionResult result = panel.panel().act(panel.config(), action, new FormData(form), panel.connection(),
                     panel.pageContext(renderer));
+            saveChangedSettings(service, result.changedSettings());
             return new PanelActionOutcome(result.success(), result.message());
         } catch (ServiceUnavailableException e) {
             return new PanelActionOutcome(false, e.getMessage());
         }
+    }
+
+    private void saveChangedSettings(LlmService service, Map<String, String> changedSettings) {
+        if (changedSettings.isEmpty()) {
+            return;
+        }
+        Map<String, String> settings = new LinkedHashMap<>(service.settings());
+        settings.putAll(changedSettings);
+        LlmService configured = service.configured(service.name(), settings, service.devices());
+        repository.save(configured);
+        events.changed(configured);
     }
 
     private LlmService service(LlmServiceId id) {

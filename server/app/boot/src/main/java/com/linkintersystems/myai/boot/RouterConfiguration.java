@@ -4,6 +4,7 @@ import com.linkintersystems.myai.adapter.file.JsonRouterSettingsRepositoryPortIm
 import com.linkintersystems.myai.adapter.file.JsonWebInterfaceSettingsPortImplementor;
 import com.linkintersystems.myai.adapter.http.JdkForwardingPortImplementor;
 import com.linkintersystems.myai.adapter.json.JacksonInferenceJsonPortImplementor;
+import com.linkintersystems.myai.adapter.json.JacksonTokenUsagePortImplementor;
 import com.linkintersystems.myai.adapter.translation.JacksonApiTranslationPortImplementor;
 import com.linkintersystems.myai.application.audit.AuditRecorder;
 import com.linkintersystems.myai.application.audit.AuditingRouteRequestPort;
@@ -21,6 +22,9 @@ import com.linkintersystems.myai.application.service.ForwardWebInterfacePortImpl
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
 import com.linkintersystems.myai.application.service.WebInterfaceFramingPortImplementor;
+import com.linkintersystems.myai.application.throughput.MeteringRouteRequestPort;
+import com.linkintersystems.myai.domain.service.LlmService;
+import com.linkintersystems.myai.domain.throughput.ThroughputHistory;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.router.CreateRoutingStrategyPort;
 import com.linkintersystems.myai.port.in.router.EditRoutingStrategyPort;
@@ -38,6 +42,7 @@ import com.linkintersystems.myai.port.out.service.ExternalServiceActivationRepos
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
+import com.linkintersystems.myai.port.out.throughput.ThroughputSettingsRepositoryPort;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -87,11 +92,15 @@ public class RouterConfiguration {
 
     @Bean
     RouteRequestPort routeRequestPort(RouterSettingsRepositoryPort settings, RoutingStrategyTypes strategies,
-            ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding, AuditRecorder auditRecorder) {
+            ServiceEndpoints endpoints, ServiceDirectory directory, ForwardingPort forwarding, AuditRecorder auditRecorder,
+            ThroughputSettingsRepositoryPort throughputSettings, ThroughputHistory throughput) {
         RouteRequestPort router = new RouteRequestPortImplementor(settings, strategies, endpoints, directory,
                 new JacksonInferenceJsonPortImplementor(), new JacksonApiTranslationPortImplementor(Clock.systemUTC()),
                 forwarding);
-        return new AuditingRouteRequestPort(router, auditRecorder, Clock.systemUTC());
+        RouteRequestPort metered = new MeteringRouteRequestPort(router,
+                routedService -> endpoints.serviceAt(routedService).map(LlmService::id), throughputSettings,
+                new JacksonTokenUsagePortImplementor(), throughput, Clock.systemUTC());
+        return new AuditingRouteRequestPort(metered, auditRecorder, Clock.systemUTC());
     }
 
     @Bean

@@ -5,6 +5,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import com.linkintersystems.myai.application.device.ListLlmDevicesPortImplementor;
 import com.linkintersystems.myai.application.device.ViewLlmDevicesPortImplementor;
+import com.linkintersystems.myai.application.throughput.ViewThroughputPortImplementor;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.DeviceHistories;
 import com.linkintersystems.myai.domain.device.LlmDevice;
@@ -13,6 +14,9 @@ import com.linkintersystems.myai.domain.device.LlmDeviceKind;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.domain.service.LlmServiceName;
 import com.linkintersystems.myai.domain.service.LlmServiceTypeId;
+import com.linkintersystems.myai.domain.throughput.ModelThroughput;
+import com.linkintersystems.myai.domain.throughput.ThroughputHistory;
+import com.linkintersystems.myai.domain.throughput.TokenRate;
 import com.linkintersystems.myai.port.in.dashboard.DashboardView;
 import com.linkintersystems.myai.port.in.dashboard.ServiceCard;
 import com.linkintersystems.myai.port.in.service.LlmServiceState;
@@ -22,6 +26,7 @@ import com.linkintersystems.myai.port.in.service.PanelActionOutcome;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
 import com.linkintersystems.myai.port.out.device.DeviceMetricsPortMock;
 import com.linkintersystems.myai.port.out.device.LlmDeviceDiscoveryPortMock;
+import com.linkintersystems.myai.port.out.throughput.ThroughputSettingsRepositoryPortMock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -52,9 +57,11 @@ class DashboardComponentTest {
             throw new UnsupportedOperationException();
         }
     };
+    private final ThroughputHistory throughput = new ThroughputHistory(10);
     private final ViewDashboardPortImplementor dashboard = new ViewDashboardPortImplementor(() -> List.of(running, orphan), panels,
             new ViewLlmDevicesPortImplementor(new ListLlmDevicesPortImplementor(discovery), new DeviceMetricsPortMock(),
-                    new DeviceHistories(Duration.ofMinutes(5)), () -> List.of(running, orphan)));
+                    new DeviceHistories(Duration.ofMinutes(5)), () -> List.of(running, orphan)),
+            new ViewThroughputPortImplementor(new ThroughputSettingsRepositoryPortMock(), throughput));
 
     @Test
     void showsEveryServiceWithItsPluginsSummaryExceptForUnknownTypes() {
@@ -66,6 +73,15 @@ class DashboardComponentTest {
     }
 
     @Test
+    void showsTheTokensPerSecondMeasuredForEachService() {
+        throughput.record("ollama", "qwen3:8b", new TokenRate(42));
+
+        assertThat(dashboard.dashboard().services()).extracting(card -> card.service().name().value(), ServiceCard::throughput)
+                .containsExactly(tuple("Gone", List.of()),
+                        tuple("Ollama", List.of(new ModelThroughput("qwen3:8b", new TokenRate(42), new TokenRate(42), 1))));
+    }
+
+    @Test
     void listsOnlineServicesFirstThenStartingStoppedAndExternalOnesEachByName() {
         LlmServiceSummary stoppedA = summary("a", "alpha", LlmServiceState.STOPPED);
         LlmServiceSummary onlineZ = summary("z", "Zeta", LlmServiceState.RUNNING);
@@ -73,7 +89,7 @@ class DashboardComponentTest {
         LlmServiceSummary external = summary("e", "Echo", LlmServiceState.NOT_MANAGED);
         LlmServiceSummary starting = summary("s", "Sigma", LlmServiceState.STARTING);
         ViewDashboardPortImplementor sorted = new ViewDashboardPortImplementor(() -> List.of(stoppedA, onlineZ, external, starting, onlineB),
-                panels, () -> List.of());
+                panels, () -> List.of(), service -> List.of());
 
         assertThat(sorted.dashboard().services()).extracting(card -> card.service().name().value())
                 .containsExactly("beta", "Zeta", "Sigma", "alpha", "Echo");

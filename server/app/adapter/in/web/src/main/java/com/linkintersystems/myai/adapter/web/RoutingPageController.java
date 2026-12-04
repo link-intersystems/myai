@@ -17,6 +17,7 @@ import com.linkintersystems.myai.port.in.router.RoutingStrategyEditor;
 import com.linkintersystems.myai.port.in.router.RoutingStrategyNameTakenException;
 import com.linkintersystems.myai.port.in.router.RoutingStrategyNotFoundException;
 import com.linkintersystems.myai.port.in.router.StrategyEditOutcome;
+import com.linkintersystems.myai.port.in.throughput.ThroughputMeteringPort;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public final class RoutingPageController {
 
+    static final String THROUGHPUT_PATH = "/routing/throughput";
     static final String NAME_FIELD = "strategy-name";
     static final String API_MODE_FIELD = "strategy-api-mode";
     static final String EFFORT_FIELD = "strategy-effort";
@@ -46,23 +48,32 @@ public final class RoutingPageController {
     private final EditRoutingStrategyPort editing;
     private final RemoveRoutingStrategyPort removal;
     private final ActivateRoutingStrategyPort activation;
+    private final ThroughputMeteringPort throughput;
     private final EndedProfileNotice notice;
 
     public RoutingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
             EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation,
-            SwitchLlmProfilePort switcher) {
+            ThroughputMeteringPort throughput, SwitchLlmProfilePort switcher) {
         this.strategies = Objects.requireNonNull(strategies, "strategies");
         this.creation = Objects.requireNonNull(creation, "creation");
         this.editing = Objects.requireNonNull(editing, "editing");
         this.removal = Objects.requireNonNull(removal, "removal");
         this.activation = Objects.requireNonNull(activation, "activation");
+        this.throughput = Objects.requireNonNull(throughput, "throughput");
         this.notice = new EndedProfileNotice(switcher);
     }
 
     @GetMapping("/routing")
     public String page(Model model) {
         model.addAttribute("routing", strategies.strategies());
+        model.addAttribute("throughputMetering", throughput.enabled());
         return "routing";
+    }
+
+    @PostMapping(THROUGHPUT_PATH)
+    public String meterThroughput(@RequestParam(defaultValue = "false") boolean enabled) {
+        throughput.enable(enabled);
+        return "redirect:/routing";
     }
 
     @PostMapping("/routing")

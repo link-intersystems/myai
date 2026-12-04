@@ -42,6 +42,11 @@
                         <div th:replace="~{telemetry-histograms :: small(${d}, ${c.service().status().isRunning()})}"></div>
                     </div>
                 </div>
+                <p class="muted throughput" th:each="t : ${c.throughput()}"
+                   th:title="|Tokens per second generated in the last router response and on average over the last ${t.samples()}|">
+                    <span th:unless="${t.model().isEmpty()}" th:text="|${t.model()}:|">model:</span>
+                    <strong th:text="|${#numbers.formatDecimal(t.last().tokensPerSecond(), 1, 1)} tok/s|">42.0 tok/s</strong>
+                    <span th:text="|(average ${#numbers.formatDecimal(t.average().tokensPerSecond(), 1, 1)} over ${t.samples()})|">(average)</span></p>
                 <details class="plugin-console" th:if="${c.summary().isPresent()}" th:data-console="${sid}" open>
                     <summary>Service messages</summary>
                     <div class="panel console" th:utext="${c.summary().get()}"></div>

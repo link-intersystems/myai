@@ -13,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.ServiceListener;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SubmitResult;
@@ -235,6 +236,37 @@ class OllamaPluginComponentTest {
     void refusesAnInvalidPromptBatchSize() {
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "odd", "batch-size", "0")).success()).isFalse();
         assertThat(ollama.requests()).isEmpty();
+    }
+
+    @Test
+    void marksAndUnmarksModelsToLoadOnStartup() {
+        ActionResult marked = ((ServicePanel) rocm).act(config(rocm.defaultSettings().with("load-on-startup", "llama3")),
+                "load-on-startup", actionForm(Map.of("model", "qwen3:8b", "enabled", "true")), ollama, page);
+        ActionResult unmarked = ((ServicePanel) rocm).act(config(rocm.defaultSettings().with("load-on-startup", "llama3,qwen3:8b")),
+                "load-on-startup", actionForm(Map.of("model", "qwen3:8b", "enabled", "false")), ollama, page);
+
+        assertThat(marked.changedSettings()).isEqualTo(Map.of("load-on-startup", "llama3,qwen3:8b"));
+        assertThat(unmarked.changedSettings()).isEqualTo(Map.of("load-on-startup", "llama3"));
+        assertThat(ollama.requests()).isEmpty();
+    }
+
+    @Test
+    void loadsTheModelsMarkedForStartupOnceTheServiceIsReady() {
+        ollama.respond("POST /api/generate", "{\"done\":true}");
+
+        ((ServiceListener) rocm).ready(config(rocm.defaultSettings().with("load-on-startup", "qwen3:8b,llama3")
+                .with("keep-alive", "-1")), ollama);
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 2);
+        assertThat(ollama.requests()).containsExactlyInAnyOrder("POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":-1}",
+                "POST /api/generate {\"model\":\"llama3\",\"keep_alive\":-1}");
+    }
+
+    @Test
+    void showsWhichModelsLoadOnStartup() {
+        ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings().with("load-on-startup", "qwen3:8b")), withEmptyLists(), page);
+
+        assertThat(page.variables()).containsEntry("startupModels", List.of("qwen3:8b"));
     }
 
     @Test

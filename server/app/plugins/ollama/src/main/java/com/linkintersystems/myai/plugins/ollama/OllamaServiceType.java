@@ -11,6 +11,7 @@ import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
+import com.linkintersystems.myai.plugin.api.ServiceListener;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.Settings;
 import com.linkintersystems.myai.plugin.api.SettingsPage;
@@ -25,7 +26,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel {
+final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel,
+        ServiceListener {
 
     private static final int API_PORT = 11434;
     private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
@@ -106,6 +108,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         return context.render("panel", Map.of("serviceId", config.id(), "installed", api.installed(),
                 "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "live", jobs.anyRunning(config.id()),
                 "cancellable", jobs.cancellableJobs(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
+                "startupModels", new OllamaSettings(config.settings()).startupModels().names(),
                 "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
     }
 
@@ -143,8 +146,23 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
             case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
             case "unload" -> result(api.unload(model), "Unloaded " + model);
             case "variant" -> variant(config, api, model, form, context);
+            case "load-on-startup" -> loadOnStartup(config, model, form.first("enabled").filter("true"::equals).isPresent());
             default -> new ActionResult(false, "Unknown action " + action);
         };
+    }
+
+    @Override
+    public void ready(LlmServiceConfig service, ServiceConnection connection) {
+        OllamaApi api = new OllamaApi(connection);
+        KeepAlive keepAlive = new KeepAlive(new OllamaSettings(service.settings()).value(OllamaSettings.KEEP_ALIVE));
+        new OllamaSettings(service.settings()).startupModels().names()
+                .forEach(model -> jobs.start(service.id(), "load " + model, status -> api.load(model, keepAlive, status)));
+    }
+
+    private ActionResult loadOnStartup(LlmServiceConfig config, String model, boolean enabled) {
+        String changed = new OllamaSettings(config.settings()).startupModels().with(model, enabled);
+        String message = enabled ? model + " is loaded whenever the service starts" : model + " is no longer loaded on startup";
+        return new ActionResult(true, message, Map.of(OllamaSettings.LOAD_ON_STARTUP, changed));
     }
 
     private ActionResult background(LlmServiceConfig config, String job, Function<JobStatus, HttpResult> work,

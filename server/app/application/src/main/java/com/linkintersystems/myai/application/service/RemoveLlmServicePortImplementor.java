@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
+import com.linkintersystems.myai.domain.service.LlmService;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.port.in.service.LlmServiceNotFoundException;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
@@ -21,11 +22,12 @@ public final class RemoveLlmServicePortImplementor implements RemoveLlmServicePo
     private final ImageUpdateCheckRepositoryPort imageUpdateChecks;
     private final ExternalServiceActivationRepositoryPort activations;
     private final LlmProfileRepositoryPort profiles;
+    private final ServiceEvents events;
 
     public RemoveLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             ContainerRuntimePort runtime, LlmServiceRunStatePort runState,
             ImageUpdateCheckRepositoryPort imageUpdateChecks, ExternalServiceActivationRepositoryPort activations,
-            LlmProfileRepositoryPort profiles) {
+            LlmProfileRepositoryPort profiles, ServiceEvents events) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
@@ -33,14 +35,16 @@ public final class RemoveLlmServicePortImplementor implements RemoveLlmServicePo
         this.imageUpdateChecks = Objects.requireNonNull(imageUpdateChecks, "imageUpdateChecks");
         this.activations = Objects.requireNonNull(activations, "activations");
         this.profiles = Objects.requireNonNull(profiles, "profiles");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     @Override
     public void remove(LlmServiceId id) {
-        repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
+        LlmService removed = repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
         new ServiceContainers(runtime).removeIfPresent(id);
         runState.markStopped(id);
         repository.delete(id);
+        events.removed(removed);
         secrets.delete(id);
         imageUpdateChecks.delete(id);
         activations.save(activations.load().activated(id));

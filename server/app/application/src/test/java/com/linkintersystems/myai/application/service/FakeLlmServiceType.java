@@ -12,6 +12,7 @@ import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
+import com.linkintersystems.myai.plugin.api.ServiceListener;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -28,7 +29,9 @@ import java.util.Optional;
 import java.util.Set;
 
 public final class FakeLlmServiceType implements ManagedLlmServiceType, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated, WebInterfaces, ImageVersioning {
+        BearerAuthenticated, WebInterfaces, ImageVersioning, ServiceListener {
+
+    private final List<String> events = new ArrayList<>();
 
     @Override
     public TypeId id() {
@@ -99,6 +102,9 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
             TaskResult result = context.runTask(new ContainerSpec.Builder("busybox", 80).build(), lines::add);
             return new ActionResult(result.succeeded(), String.join(",", lines));
         }
+        if (action.equals("remember")) {
+            return new ActionResult(true, "remembered " + model, Map.of("remembered", model));
+        }
         boolean pulled = connection.post("/" + action, "{\"model\":\"" + model + "\"}").isSuccess();
         return new ActionResult(pulled, action + " " + model);
     }
@@ -127,5 +133,39 @@ public final class FakeLlmServiceType implements ManagedLlmServiceType, Settings
     @Override
     public Settings withImage(Settings settings, String image) {
         return settings.with("image", image);
+    }
+
+    @Override
+    public synchronized void created(LlmServiceConfig service) {
+        events.add("created " + service.name());
+    }
+
+    @Override
+    public synchronized void changed(LlmServiceConfig service) {
+        events.add("changed " + service.name() + " remembered=" + service.settings().get("remembered").orElse(""));
+    }
+
+    @Override
+    public synchronized void started(LlmServiceConfig service) {
+        events.add("started " + service.name());
+    }
+
+    @Override
+    public synchronized void ready(LlmServiceConfig service, ServiceConnection connection) {
+        events.add("ready " + service.name());
+    }
+
+    @Override
+    public synchronized void stopped(LlmServiceConfig service) {
+        events.add("stopped " + service.name());
+    }
+
+    @Override
+    public synchronized void removed(LlmServiceConfig service) {
+        events.add("removed " + service.name());
+    }
+
+    public synchronized List<String> events() {
+        return List.copyOf(events);
     }
 }

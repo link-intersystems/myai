@@ -42,6 +42,15 @@
     <p class="muted" th:if="${routing.strategies().isEmpty()}">No routing strategies yet.</p>
     <p class="warning" th:if="${routing.noneActive()}">No routing strategy is active: every request is rejected.</p>
 
+    <h3>Tokens per second</h3>
+    <form method="post" th:action="@{/routing/throughput}" th:if="${currentUser != null and currentUser.admin()}">
+        <label><input type="checkbox" name="enabled" value="true" th:checked="${throughputMetering}">
+            Measure the tokens per second of router responses and show them on the dashboard</label>
+        <button type="submit">Save</button>
+    </form>
+    <p class="muted" th:unless="${currentUser != null and currentUser.admin()}"
+       th:text="${throughputMetering} ? 'The dashboard shows the tokens per second of router responses.' : 'Measuring tokens per second is switched off.'"></p>
+
     <h3>Add a routing strategy</h3>
     <p class="warning" th:if="${routing.types().isEmpty()}">No plugin provides a routing strategy type.</p>
     <form method="post" th:action="@{/routing}" th:unless="${routing.types().isEmpty()}">

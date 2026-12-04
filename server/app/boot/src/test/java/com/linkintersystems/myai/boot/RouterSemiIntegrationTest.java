@@ -69,6 +69,23 @@ class RouterSemiIntegrationTest {
     }
 
     @Test
+    void showsTheTokensPerSecondOfRouterResponsesOnTheDashboardUntilAnAdminSwitchesItOff() throws Exception {
+        forwarding.respond(200, Map.of("Content-Type", "application/json"), "{\"usage\":{\"output_tokens\":42}}");
+        try (RunningMyai myai = running()) {
+            String service = add(myai);
+            myai.post(service + "/start", Map.of());
+            myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());
+
+            send(myai, "POST", "/router/v1/messages", MESSAGE);
+
+            assertThat(myai.get("/").body()).contains("greeted:").contains("tok/s");
+            assertThat(myai.post("/routing/throughput", Map.of()).statusCode()).isEqualTo(302);
+            assertThat(myai.get("/").body()).doesNotContain("tok/s");
+            assertThat(myai.get("/routing").body()).contains("Measure the tokens per second");
+        }
+    }
+
+    @Test
     void listsTheStrategysModelsInOpenAiFormat() throws Exception {
         try (RunningMyai myai = running()) {
             myai.post(myai.routingStrategy("greeting-routing", "Greeting") + "/activate", Map.of());

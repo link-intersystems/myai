@@ -13,6 +13,7 @@ import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImpl
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RouterClients;
 import com.linkintersystems.myai.application.service.ServiceEndpoints;
+import com.linkintersystems.myai.application.service.ServiceEventsRecorder;
 import com.linkintersystems.myai.domain.plugin.PluginApiVersion;
 import com.linkintersystems.myai.domain.plugin.PluginDescriptor;
 import com.linkintersystems.myai.domain.plugin.PluginId;
@@ -128,12 +129,12 @@ final class RouterFixture {
     }
 
     LlmServiceId managedService(String name, String token, String urlName) {
-        LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
+        LlmServiceId id = new CreateLlmServicePortImplementor(repository, secrets, serviceTypes, new ServiceEventsRecorder())
                 .create(new LlmServiceTypeId("fake"), new LlmServiceName(name));
         new EditLlmServicePortImplementor(repository, secrets, serviceTypes, devices, new TemplateRenderingPortMock(),
                 runtime, routerClients, new ServiceReadinessPortMock(),
                 new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(), new ImageUpdateSettingsRepositoryPortMock(), runtime),
-                activations)
+                activations, new ServiceEventsRecorder())
                 .submit(id, new LlmServiceChanges(new LlmServiceName(name), Set.of(),
                         Map.of("context", List.of("4096"), "token", List.of(token)), Optional.empty(), Optional.empty(),
                         Optional.of(urlName)));
@@ -141,7 +142,7 @@ final class RouterFixture {
     }
 
     LlmServiceId externalService(String name) {
-        return new CreateLlmServicePortImplementor(repository, secrets, serviceTypes)
+        return new CreateLlmServicePortImplementor(repository, secrets, serviceTypes, new ServiceEventsRecorder())
                 .create(new LlmServiceTypeId("fake-external"), new LlmServiceName(name));
     }
 
@@ -151,7 +152,7 @@ final class RouterFixture {
 
     void start(LlmServiceId id) {
         new LlmServiceLifecyclePortImplementor(repository, serviceTypes, devices, secrets, runtime, routerClients,
-                new LlmServiceRunStatePortMock(), new RegistryCredentialStorePortMock())
+                new LlmServiceRunStatePortMock(), new RegistryCredentialStorePortMock(), new ServiceEventsRecorder())
                 .start(id, ConflictResolution.START_ANYWAY);
     }
 }

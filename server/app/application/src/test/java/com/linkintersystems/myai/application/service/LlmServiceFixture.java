@@ -35,6 +35,7 @@ import com.linkintersystems.myai.port.out.service.SecretStorePortMock;
 import com.linkintersystems.myai.port.out.service.ServiceTokenKeyPortMock;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPortMock;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -62,8 +63,11 @@ final class LlmServiceFixture {
     final ServiceReadinessPortMock readiness = new ServiceReadinessPortMock();
     final PluginRegistry plugins = new PluginRegistry();
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
+    final FakeLlmServiceType fake = new FakeLlmServiceType();
     final LlmDeviceDiscoveryPortMock discovery = new LlmDeviceDiscoveryPortMock();
     final ListLlmDevicesPortImplementor devices = new ListLlmDevicesPortImplementor(discovery);
+    final ServiceEvents events = new PluginServiceEvents(types, devices, secrets, runtime, http, readiness,
+            new ReadinessPolling(Duration.ZERO, 3), Runnable::run);
     final LlmDevice gpu0 = device("0000:03:00.0", LlmDeviceKind.DISCRETE_GPU);
     final LlmDevice gpu1 = device("0000:07:00.0", LlmDeviceKind.DISCRETE_GPU);
     final LlmDevice cpu = new LlmDevice(LlmDeviceId.CPU, LlmDeviceKind.CPU, "CPU", List.of());
@@ -76,7 +80,7 @@ final class LlmServiceFixture {
     }
 
     void installFakePlugin() {
-        List<LlmServiceType> fakes = List.of(new FakeLlmServiceType(), new FakeExternalLlmServiceType());
+        List<LlmServiceType> fakes = List.of(fake, new FakeExternalLlmServiceType());
         PluginDescriptor descriptor = new PluginDescriptor(new PluginId("fake"), new PluginVersion("1.0"),
                 new PluginApiVersion("1.0"));
         plugins.register(List.of(new LoadedPlugin(descriptor, (LlmServicePlugin) () -> fakes, new PluginResourcesMock())));
@@ -87,12 +91,12 @@ final class LlmServiceFixture {
     }
 
     CreateLlmServicePortImplementor create() {
-        return new CreateLlmServicePortImplementor(repository, secrets, types);
+        return new CreateLlmServicePortImplementor(repository, secrets, types, events);
     }
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, new TemplateRenderingPortMock(),
-                runtime, routerClients, readiness, imageUpdates, activations);
+                runtime, routerClients, readiness, imageUpdates, activations, events);
     }
 
     ListLlmServicesPortImplementor list() {
@@ -101,7 +105,8 @@ final class LlmServiceFixture {
     }
 
     RemoveLlmServicePortImplementor remove() {
-        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks, activations, profiles);
+        return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks, activations, profiles,
+                events);
     }
 
     ExternalLlmServiceActivationPortImplementor activation() {
@@ -124,12 +129,12 @@ final class LlmServiceFixture {
 
     ServicePanelPortImplementor panel() {
         return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http,
-                new TemplateRenderingPortMock(), registryCredentials);
+                new TemplateRenderingPortMock(), registryCredentials, events);
     }
 
     LlmServiceLifecyclePortImplementor lifecycle() {
         return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                runState, registryCredentials);
+                runState, registryCredentials, events);
     }
 
     LlmServiceSuspensionPortImplementor suspension() {

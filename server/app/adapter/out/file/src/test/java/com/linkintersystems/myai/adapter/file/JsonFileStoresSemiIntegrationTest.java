@@ -139,6 +139,15 @@ class JsonFileStoresSemiIntegrationTest {
     }
 
     @Test
+    void metersThroughputUnlessSwitchedOff() {
+        assertThat(new JsonThroughputSettingsRepositoryPortImplementor(data).enabled()).isTrue();
+
+        new JsonThroughputSettingsRepositoryPortImplementor(data).save(false);
+
+        assertThat(new JsonThroughputSettingsRepositoryPortImplementor(data).enabled()).isFalse();
+    }
+
+    @Test
     void bindsTheServicesToMyaiUnlessSwitchedOff() {
         assertThat(new JsonLlmServiceBindingSettingsPortImplementor(data).bound()).isTrue();
 

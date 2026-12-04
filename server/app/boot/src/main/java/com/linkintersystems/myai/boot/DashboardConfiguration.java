@@ -12,6 +12,7 @@ import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
+import com.linkintersystems.myai.port.in.throughput.ViewThroughputPort;
 import com.linkintersystems.myai.port.out.device.DeviceMetricsPort;
 import java.time.Clock;
 import java.time.Duration;
@@ -45,8 +46,9 @@ public class DashboardConfiguration {
     }
 
     @Bean
-    ViewDashboardPort viewDashboardPort(ListLlmServicesPort services, ServicePanelPort panels, ViewLlmDevicesPort devices) {
-        return new ViewDashboardPortImplementor(services, panels, devices);
+    ViewDashboardPort viewDashboardPort(ListLlmServicesPort services, ServicePanelPort panels, ViewLlmDevicesPort devices,
+            ViewThroughputPort throughput) {
+        return new ViewDashboardPortImplementor(services, panels, devices, throughput);
     }
 
     @Bean

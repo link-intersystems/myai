@@ -10,6 +10,7 @@ final class ServiceCardViews {
     private final DeviceCardViews devices = new DeviceCardViews(new AveragedBars(BARS));
 
     List<ServiceCardView> of(List<ServiceCard> cards) {
-        return cards.stream().map(card -> new ServiceCardView(card.service(), card.summary(), devices.of(card.devices()))).toList();
+        return cards.stream().map(card -> new ServiceCardView(card.service(), card.summary(), devices.of(card.devices()),
+                card.throughput())).toList();
     }
 }

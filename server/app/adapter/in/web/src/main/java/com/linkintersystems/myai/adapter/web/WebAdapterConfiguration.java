@@ -35,6 +35,7 @@ import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPor
 import com.linkintersystems.myai.port.in.containerfile.DownloadContainerFilePort;
 import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
+import com.linkintersystems.myai.port.in.throughput.ThroughputMeteringPort;
 import com.linkintersystems.myai.port.in.user.AuthenticateUserPort;
 import com.linkintersystems.myai.port.in.user.ManageAccountPort;
 import com.linkintersystems.myai.port.in.user.ManageUsersPort;
@@ -131,8 +132,8 @@ public class WebAdapterConfiguration {
     @Bean
     RoutingPageController routingPageController(ListRoutingStrategiesPort strategies, CreateRoutingStrategyPort creation,
             EditRoutingStrategyPort editing, RemoveRoutingStrategyPort removal, ActivateRoutingStrategyPort activation,
-            SwitchLlmProfilePort switcher) {
-        return new RoutingPageController(strategies, creation, editing, removal, activation, switcher);
+            ThroughputMeteringPort throughput, SwitchLlmProfilePort switcher) {
+        return new RoutingPageController(strategies, creation, editing, removal, activation, throughput, switcher);
     }
 
     @Bean

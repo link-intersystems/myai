@@ -19,12 +19,14 @@ public final class CreateLlmServicePortImplementor implements CreateLlmServicePo
     private final LlmServiceRepositoryPort repository;
     private final SecretStorePort secrets;
     private final LlmServiceTypes types;
+    private final ServiceEvents events;
 
     public CreateLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
-            LlmServiceTypes types) {
+            LlmServiceTypes types, ServiceEvents events) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     @Override
@@ -39,6 +41,7 @@ public final class CreateLlmServicePortImplementor implements CreateLlmServicePo
                 defaults.values(), new DeviceAssignment(Set.of()));
         repository.save(service);
         secrets.replace(service.id(), new ServiceSecrets().revealed(defaults.secrets()));
+        events.created(service);
         return service.id();
     }
 }

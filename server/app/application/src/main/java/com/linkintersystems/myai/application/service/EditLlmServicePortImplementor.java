@@ -55,11 +55,12 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final ServiceReadinessPort readiness;
     private final ImageUpdates imageUpdates;
     private final ExternalServiceActivationRepositoryPort activations;
+    private final ServiceEvents events;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
             ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness,
-            ImageUpdates imageUpdates, ExternalServiceActivationRepositoryPort activations) {
+            ImageUpdates imageUpdates, ExternalServiceActivationRepositoryPort activations, ServiceEvents events) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
@@ -70,6 +71,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         this.readiness = Objects.requireNonNull(readiness, "readiness");
         this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
         this.activations = Objects.requireNonNull(activations, "activations");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     @Override
@@ -156,8 +158,10 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     }
 
     private EditOutcome save(LlmService changed, Settings saved) {
-        repository.save(changed.configured(changed.name(), saved.values(), changed.devices()));
+        LlmService configured = changed.configured(changed.name(), saved.values(), changed.devices());
+        repository.save(configured);
         secrets.replace(changed.id(), new ServiceSecrets().afterSave(saved.secrets(), secrets.secretsOf(changed.id())));
+        events.changed(configured);
         return new EditOutcome.Saved();
     }
 

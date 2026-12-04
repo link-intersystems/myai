@@ -22,8 +22,11 @@ import com.linkintersystems.myai.application.service.LlmServiceBindingPortImplem
 import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceSuspensionPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
+import com.linkintersystems.myai.application.service.PluginServiceEvents;
+import com.linkintersystems.myai.application.service.ReadinessPolling;
 import com.linkintersystems.myai.application.service.RemoveLlmServicePortImplementor;
 import com.linkintersystems.myai.application.service.RouterClients;
+import com.linkintersystems.myai.application.service.ServiceEvents;
 import com.linkintersystems.myai.application.service.ServicePanelPortImplementor;
 import com.linkintersystems.myai.port.in.device.ListLlmDevicesPort;
 import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
@@ -49,6 +52,8 @@ import com.linkintersystems.myai.port.out.service.LlmServiceRunStatePort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
 import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +62,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties({ServiceProperties.class, DockerProperties.class})
 public class ServiceConfiguration {
+
+    private static final Duration READINESS_POLL_INTERVAL = Duration.ofSeconds(2);
+    private static final int READINESS_POLL_ATTEMPTS = 900;
 
     @Bean
     LlmServiceTypes llmServiceTypes(PluginRegistry plugins) {
@@ -120,25 +128,25 @@ public class ServiceConfiguration {
 
     @Bean
     CreateLlmServicePort createLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
-            LlmServiceTypes types) {
-        return new CreateLlmServicePortImplementor(repository, secrets, types);
+            LlmServiceTypes types, ServiceEvents events) {
+        return new CreateLlmServicePortImplementor(repository, secrets, types, events);
     }
 
     @Bean
     EditLlmServicePort editLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
             ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness, ImageUpdates imageUpdates,
-            ExternalServiceActivationRepositoryPort activations) {
+            ExternalServiceActivationRepositoryPort activations, ServiceEvents events) {
         return new EditLlmServicePortImplementor(repository, secrets, types, devices, renderer, runtime, routerClients,
-                readiness, imageUpdates, activations);
+                readiness, imageUpdates, activations, events);
     }
 
     @Bean
     RemoveLlmServicePort removeLlmServicePort(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             ContainerRuntimePort runtime, LlmServiceRunStatePort runState, ImageUpdateCheckRepositoryPort imageUpdateChecks,
-            ExternalServiceActivationRepositoryPort activations, LlmProfileRepositoryPort profiles) {
+            ExternalServiceActivationRepositoryPort activations, LlmProfileRepositoryPort profiles, ServiceEvents events) {
         return new RemoveLlmServicePortImplementor(repository, secrets, runtime, runState, imageUpdateChecks, activations,
-                profiles);
+                profiles, events);
     }
 
     @Bean
@@ -162,16 +170,29 @@ public class ServiceConfiguration {
     @Bean
     ServicePanelPort servicePanelPort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
-            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials) {
-        return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http, renderer, registryCredentials);
+            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials, ServiceEvents events) {
+        return new ServicePanelPortImplementor(repository, types, devices, secrets, runtime, http, renderer, registryCredentials,
+                events);
     }
 
     @Bean
     LlmServiceLifecyclePortImplementor llmServiceLifecyclePort(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, RouterClients routerClients,
-            LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials) {
+            LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials, ServiceEvents events) {
         return new LlmServiceLifecyclePortImplementor(repository, types, devices, secrets, runtime, routerClients,
-                runState, registryCredentials);
+                runState, registryCredentials, events);
+    }
+
+    @Bean(destroyMethod = "close")
+    ExecutorService serviceEventDelivery() {
+        return Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("service-events-", 0).factory());
+    }
+
+    @Bean
+    ServiceEvents serviceEvents(LlmServiceTypes types, ListLlmDevicesPort devices, SecretStorePort secrets,
+            ContainerRuntimePort runtime, ServiceHttpPort http, ServiceReadinessPort readiness, ExecutorService serviceEventDelivery) {
+        return new PluginServiceEvents(types, devices, secrets, runtime, http, readiness,
+                new ReadinessPolling(READINESS_POLL_INTERVAL, READINESS_POLL_ATTEMPTS), serviceEventDelivery);
     }
 
     @Bean

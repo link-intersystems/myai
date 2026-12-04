@@ -39,10 +39,12 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     private final RouterClients routerClients;
     private final LlmServiceRunStatePort runState;
     private final RegistryCredentialStorePort registryCredentials;
+    private final ServiceEvents events;
 
     public LlmServiceLifecyclePortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
-            RouterClients routerClients, LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials) {
+            RouterClients routerClients, LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials,
+            ServiceEvents events) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -51,6 +53,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         this.routerClients = Objects.requireNonNull(routerClients, "routerClients");
         this.runState = Objects.requireNonNull(runState, "runState");
         this.registryCredentials = Objects.requireNonNull(registryCredentials, "registryCredentials");
+        this.events = Objects.requireNonNull(events, "events");
     }
 
     @Override
@@ -75,16 +78,17 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         }
         runtime.start(currentContainer(service, type, found));
         runState.markRunning(service.id());
+        events.started(service);
         return new StartOutcome.Started();
     }
 
     @Override
     public synchronized void stop(LlmServiceId id) {
-        LlmServiceId stopped = service(id).id();
-        new ServiceContainers(runtime).of(stopped)
-                .filter(ManagedContainer::isRunning)
-                .ifPresent(runtime::stop);
-        runState.markStopped(stopped);
+        LlmService service = service(id);
+        Optional<ManagedContainer> running = new ServiceContainers(runtime).of(service.id()).filter(ManagedContainer::isRunning);
+        running.ifPresent(runtime::stop);
+        runState.markStopped(service.id());
+        running.ifPresent(container -> events.stopped(service));
     }
 
     @Override

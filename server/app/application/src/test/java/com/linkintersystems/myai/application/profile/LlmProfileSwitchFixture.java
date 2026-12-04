@@ -13,6 +13,7 @@ import com.linkintersystems.myai.application.service.LlmServiceLifecyclePortImpl
 import com.linkintersystems.myai.application.service.LlmServiceSuspensionPortImplementor;
 import com.linkintersystems.myai.application.service.LlmServiceTypes;
 import com.linkintersystems.myai.application.service.RouterClients;
+import com.linkintersystems.myai.application.service.ServiceEventsRecorder;
 import com.linkintersystems.myai.application.service.ServicePanelPortImplementor;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDevice;
@@ -87,7 +88,8 @@ final class LlmProfileSwitchFixture {
     final LlmServiceTypes types = new LlmServiceTypes(plugins);
     final LlmServiceLifecyclePortImplementor lifecycle = new LlmServiceLifecyclePortImplementor(services, types,
             new ListLlmDevicesPortImplementor(discovery), new SecretStorePortMock(), runtime,
-            new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router"), runState, new RegistryCredentialStorePortMock());
+            new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router"), runState, new RegistryCredentialStorePortMock(),
+            new ServiceEventsRecorder());
     final ExternalLlmServiceActivationPortImplementor externalActivation = new ExternalLlmServiceActivationPortImplementor(services, types,
             activations);
     final ActivateRoutingStrategyPortImplementor routing = new ActivateRoutingStrategyPortImplementor(new RoutingStrategyTypes(plugins), router);
@@ -155,14 +157,14 @@ final class LlmProfileSwitchFixture {
 
     ServicePanelPortImplementor panel() {
         return new ServicePanelPortImplementor(services, types, new ListLlmDevicesPortImplementor(discovery), new SecretStorePortMock(),
-                runtime, http, new TemplateRenderingPortMock(), new RegistryCredentialStorePortMock());
+                runtime, http, new TemplateRenderingPortMock(), new RegistryCredentialStorePortMock(), new ServiceEventsRecorder());
     }
 
     EditLlmServicePortImplementor edit() {
         return new EditLlmServicePortImplementor(services, new SecretStorePortMock(), types, new ListLlmDevicesPortImplementor(discovery),
                 new TemplateRenderingPortMock(), runtime, new RouterClients(new ServiceTokenKeyPortMock(), "http://myai:8080/router"),
                 new ServiceReadinessPortMock(), new ImageUpdates(new ImageUpdateCheckRepositoryPortMock(),
-                        new ImageUpdateSettingsRepositoryPortMock(), runtime), activations);
+                        new ImageUpdateSettingsRepositoryPortMock(), runtime), activations, new ServiceEventsRecorder());
     }
 
     void start(LlmServiceId service) {
