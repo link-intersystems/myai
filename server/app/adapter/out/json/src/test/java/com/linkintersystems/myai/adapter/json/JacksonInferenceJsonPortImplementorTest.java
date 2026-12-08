@@ -62,6 +62,28 @@ class JacksonInferenceJsonPortImplementorTest {
     }
 
     @Test
+    void disablesThinkingOfAnthropicRequestsAndDropsTheirEffort() {
+        String fresh = text(json.withEffort(ApiFlavor.ANTHROPIC, bytes("{\"model\":\"a\"}"), Effort.OFF));
+        String replaced = text(json.withEffort(ApiFlavor.ANTHROPIC, bytes("{\"model\":\"a\",\"thinking\":{\"type\":\"adaptive\"},"
+                + "\"output_config\":{\"effort\":\"high\",\"format\":{\"type\":\"json_schema\"}}}"), Effort.OFF));
+        String effortOnly = text(json.withEffort(ApiFlavor.ANTHROPIC, bytes("{\"model\":\"a\",\"output_config\":{\"effort\":\"low\"}}"), Effort.OFF));
+
+        assertThat(fresh).isEqualTo("{\"model\":\"a\",\"thinking\":{\"type\":\"disabled\"}}");
+        assertThat(replaced).isEqualTo("{\"model\":\"a\",\"thinking\":{\"type\":\"disabled\"},\"output_config\":{\"format\":{\"type\":\"json_schema\"}}}");
+        assertThat(effortOnly).isEqualTo("{\"model\":\"a\",\"thinking\":{\"type\":\"disabled\"}}");
+    }
+
+    @Test
+    void disablesThinkingOfOpenAiRequestsForReasoningEffortAndChatTemplates() {
+        String fresh = text(json.withEffort(ApiFlavor.OPENAI, bytes("{\"model\":\"a\"}"), Effort.OFF));
+        String kept = text(json.withEffort(ApiFlavor.OPENAI,
+                bytes("{\"model\":\"a\",\"reasoning_effort\":\"high\",\"chat_template_kwargs\":{\"enable_thinking\":true,\"x\":1}}"), Effort.OFF));
+
+        assertThat(fresh).isEqualTo("{\"model\":\"a\",\"reasoning_effort\":\"none\",\"chat_template_kwargs\":{\"enable_thinking\":false}}");
+        assertThat(kept).isEqualTo("{\"model\":\"a\",\"reasoning_effort\":\"none\",\"chat_template_kwargs\":{\"enable_thinking\":false,\"x\":1}}");
+    }
+
+    @Test
     void leavesBodiesThatAreNoJsonObjectAlone() {
         assertThat(json.model(bytes("not json"))).isEmpty();
         assertThat(json.withModel(bytes("[1]"), "m")).isEqualTo(bytes("[1]"));

@@ -40,7 +40,7 @@ class StrataPluginSemiIntegrationTest {
     void configuresRolesForTheAssignedGpusAndRunsTheChosenModel() throws Exception {
         try (RunningMyai myai = new RunningMyai(root, containers, http)) {
             String service = add(myai);
-            assertThat(myai.get(service).body()).contains("Qwen3.8-Flash-Next IQ3_S (best)").contains("set, leave empty to keep it");
+            assertThat(myai.get(service).body()).contains("name=\"model\"").contains("value=\"qwen/IQ3_S\"").contains("set, leave empty to keep it");
 
             save(myai, service, Map.of("service-devices", List.of(GPU0, GPU1), "model", List.of("coder/IQ1_M")));
             assertThat(myai.get(service).body()).contains("GPU 0: ").contains("– Strata card 0").contains("GPU 1: ").contains("– Strata card 1").contains("name=\"role-" + GPU1 + "\"");

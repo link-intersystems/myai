@@ -16,6 +16,7 @@ final class Efforts {
     private Optional<Effort> of(EffortOverride override) {
         return switch (override) {
             case NONE -> Optional.empty();
+            case OFF -> Optional.of(Effort.OFF);
             case LOW -> Optional.of(Effort.LOW);
             case MEDIUM -> Optional.of(Effort.MEDIUM);
             case HIGH -> Optional.of(Effort.HIGH);

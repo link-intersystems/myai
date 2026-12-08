@@ -59,6 +59,8 @@
             <span class="muted">tokens guessed ahead to speed up answers</span></p>
         <p><label><span>Spec min p<small class="field-source">STRATA_SET: spec-min-p</small></span> <span><input name="spec-min-p" inputmode="decimal" pattern="0(\.\d{1,6})?|1(\.0{1,6})?" th:value="${specMinP}" placeholder="0.5"> <input type="checkbox" name="spec-min-p-enabled" value="true" th:checked="${passed['spec-min-p']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
             <span class="muted">0 to 1: how sure the draft layer must be before a guess is used</span></p>
+        <p><label><span>Undeclared tool calls<small class="field-source">STRATA_SET: STRATA_UNDECLARED_TOOL_CALLS</small></span> <span><select name="STRATA_UNDECLARED_TOOL_CALLS"><option value="" th:selected="${undeclaredToolCalls.isEmpty()}">default</option><option value="text" th:selected="${undeclaredToolCalls == 'text'}">text</option><option value="call" th:selected="${undeclaredToolCalls == 'call'}">call</option></select> <input type="checkbox" name="STRATA_UNDECLARED_TOOL_CALLS-enabled" value="true" th:checked="${passed['STRATA_UNDECLARED_TOOL_CALLS']}" title="Send this setting to Strata"> <small class="muted">passed</small></span></label>
+            <span class="muted">a call of a tool the request did not declare: text keeps it as the model's text (with strata_rejected_tool_calls beside it), call returns it as a tool call for clients with their own policy for unknown tools; default: text</span></p>
     </div>
     <fieldset class="rows">
         <legend>GPU roles</legend>

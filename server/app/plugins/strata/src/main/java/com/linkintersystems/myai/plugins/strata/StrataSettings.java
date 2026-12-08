@@ -76,13 +76,15 @@ final class StrataSettings {
             "Route prior must be empty or a number from 0 to 99.999");
     static final EngineOption ROUTE_TAIL_SKIP = new EngineOption("STRATA_ROUTE_TAIL_SKIP", Pattern.compile("\\d"),
             "Route tail skip must be empty or a rank from 0 to 9");
+    static final EngineOption UNDECLARED_TOOL_CALLS = new EngineOption("STRATA_UNDECLARED_TOOL_CALLS", Pattern.compile("text|call"),
+            "Undeclared tool calls must be empty, text or call");
 
     private static final int PRESET_HASH_BYTES = 4;
     private static final List<EngineOption> ENGINE_OPTIONS = List.of(PROMPT_CACHE, PROMPT_CACHE_EVERY, CONVERSATION_CACHE, CONVERSATION_CACHE_SLOTS,
             CONVERSATION_CACHE_MIN_FREE, CONVERSATION_CACHE_MIN_TOKENS, CONVERSATION_CACHE_PARK_GAIN, CONVERSATION_CACHE_REWIND_KEEP, CONVERSATION_CACHE_SWAP_BLOCK,
             PREFILL, PREFILL_PIPE,
             EXPERT_CACHE, RESIDENT_BUDGET, LAYER_SPLIT, PIPELINE_WINDOWS, SPEC, SPEC_MIN_P,
-            PREFILL_CPU_SHARE, HC_Q8, KVA, ROUTE_PRIOR, ROUTE_TAIL_SKIP);
+            PREFILL_CPU_SHARE, HC_Q8, KVA, ROUTE_PRIOR, ROUTE_TAIL_SKIP, UNDECLARED_TOOL_CALLS);
     private static final Pattern IMAGE_FORMAT = Pattern.compile("[a-z0-9][a-z0-9._/:@-]*");
 
     private final Settings settings;

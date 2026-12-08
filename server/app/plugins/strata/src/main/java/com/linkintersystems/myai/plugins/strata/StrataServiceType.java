@@ -191,6 +191,7 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
         variables.put("routePrior", settings.value(StrataSettings.ROUTE_PRIOR.key()));
         variables.put("routeTailSkip", settings.value(StrataSettings.ROUTE_TAIL_SKIP.key()));
         variables.put("spec", settings.value(StrataSettings.SPEC.key()));
+        variables.put("undeclaredToolCalls", settings.value(StrataSettings.UNDECLARED_TOOL_CALLS.key()));
         variables.put("specMinP", settings.value(StrataSettings.SPEC_MIN_P.key()));
         return context.render("settings", variables);
     }

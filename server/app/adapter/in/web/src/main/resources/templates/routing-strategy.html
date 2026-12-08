@@ -20,7 +20,7 @@
             <label>Effort
                 <select th:name="${effortField}" title="Replaces the effort of every messages and chat completions request; (per route) leaves it to the strategy's routes, else to the client">
                     <option th:each="e : ${efforts}" th:value="${e.name()}" th:selected="${strategy.effort() == e}"
-                            th:text="${e.name() == 'NONE' ? '(per route)' : #strings.capitalize(#strings.toLowerCase(e.name()))}"></option>
+                            th:text="${e.name() == 'NONE' ? '(per route)' : (e.name() == 'OFF' ? 'Thinking off' : #strings.capitalize(#strings.toLowerCase(e.name())))}"></option>
                 </select>
             </label></p>
         <div th:utext="${strategy.settingsHtml()}"></div>

@@ -196,6 +196,20 @@ class RouteRequestPortImplementorComponentTest {
     }
 
     @Test
+    void theStrategyTurnsThinkingOffForTheRoutesRequests() throws IOException {
+        RoutingStrategyId strategy = fixture.fakeStrategy("Fake");
+        fixture.activation().activate(strategy);
+        fixture.editing().submit(strategy, new RoutingStrategyChanges(new RoutingStrategyName("Fake"), Optional.empty(),
+                Optional.of(EffortOverride.OFF), Map.of("level", List.of("1"))));
+        LlmServiceId remote = fixture.externalService("Remote");
+        fixture.strategy.decide(request -> new RoutingDecision.RouteTo(remote.value(), "qwen3", Optional.of(Effort.HIGH)));
+
+        route("POST", "/v1/chat/completions", MESSAGE);
+
+        assertThat(forwardedBody()).endsWith(" effort OPENAI OFF");
+    }
+
+    @Test
     void theStrategysEffortReplacesTheRoutesForEveryInferenceRequest() throws IOException {
         RoutingStrategyId strategy = fixture.fakeStrategy("Fake");
         fixture.activation().activate(strategy);

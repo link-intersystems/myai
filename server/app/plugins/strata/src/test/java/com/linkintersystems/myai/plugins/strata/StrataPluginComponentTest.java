@@ -94,7 +94,8 @@ class StrataPluginComponentTest {
                 entry("prefill", "auto:16384"), entry("prefill-pipe", "1"), entry("expert-cache", "auto"), entry("resident-budget-gib", "47"), entry("layer-split", "24"),
                 entry("pipeline-windows", "2"), entry("spec", "4"), entry("spec-min-p", "0.5"),
                 entry("STRATA_PREFILL_CPU_SHARE", "0"), entry("STRATA_HC_Q8", "1"), entry("STRATA_KVA", "0"),
-                entry("STRATA_ROUTE_PRIOR", "0"), entry("STRATA_ROUTE_TAIL_SKIP", "0")))), page);
+                entry("STRATA_ROUTE_PRIOR", "0"), entry("STRATA_ROUTE_TAIL_SKIP", "0"),
+                entry("STRATA_UNDECLARED_TOOL_CALLS", "call")))), page);
 
         assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
                 strata.containerSpec(config(saved.settings(), GPU0, GPU1)).environment()).containsEntry("KV", "q4_0")
@@ -103,7 +104,7 @@ class StrataPluginComponentTest {
                                 + " conversation-cache-min-free-mib=2560 conversation-cache-min-tokens=1024 conversation-cache-park-gain=512"
                                 + " conversation-cache-rewind-keep=64 conversation-cache-swap-block-mib=256 prefill=auto:16384 prefill-pipe=1 expert-cache=auto resident-budget-gib=47 layer-split=24"
                                 + " pipeline-windows=2 spec=4 spec-min-p=0.5 STRATA_PREFILL_CPU_SHARE=0 STRATA_HC_Q8=1 STRATA_KVA=0"
-                                + " STRATA_ROUTE_PRIOR=0 STRATA_ROUTE_TAIL_SKIP=0"));
+                                + " STRATA_ROUTE_PRIOR=0 STRATA_ROUTE_TAIL_SKIP=0 STRATA_UNDECLARED_TOOL_CALLS=call"));
     }
 
     @Test
@@ -173,6 +174,8 @@ class StrataPluginComponentTest {
                 .isEqualTo(List.of("Route prior must be empty or a number from 0 to 99.999"));
         assertThat(errors(config(settings, GPU0), Map.of("STRATA_ROUTE_TAIL_SKIP", "10")))
                 .isEqualTo(List.of("Route tail skip must be empty or a rank from 0 to 9"));
+        assertThat(errors(config(settings, GPU0), Map.of("STRATA_UNDECLARED_TOOL_CALLS", "reject")))
+                .isEqualTo(List.of("Undeclared tool calls must be empty, text or call"));
         assertThat(errors(config(settings, GPU0), Map.of("pipeline-windows", "3")))
                 .isEqualTo(List.of("Pipeline windows must be empty, 0, 1 or 2"));
         assertThat(errors(config(settings, GPU0), Map.of("kv", "q2")))

@@ -46,8 +46,10 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
     public byte[] withEffort(ApiFlavor api, byte[] body, Effort effort) {
         return object(body).map(request -> {
             ObjectNode object = (ObjectNode) request;
-            if (api == ApiFlavor.ANTHROPIC) {
-                outputConfigOf(object).put("effort", anthropicEffort(effort));
+            if (effort == Effort.OFF) {
+                disableThinking(api, object);
+            } else if (api == ApiFlavor.ANTHROPIC) {
+                objectIn(object, "output_config").put("effort", anthropicEffort(effort));
             } else {
                 object.put("reasoning_effort", openAiEffort(effort));
             }
@@ -55,9 +57,28 @@ public final class JacksonInferenceJsonPortImplementor implements InferenceJsonP
         }).orElse(body);
     }
 
-    private ObjectNode outputConfigOf(ObjectNode request) {
-        JsonNode outputConfig = request.path("output_config");
-        return outputConfig.isObject() ? (ObjectNode) outputConfig : request.putObject("output_config");
+    private void disableThinking(ApiFlavor api, ObjectNode request) {
+        if (api == ApiFlavor.ANTHROPIC) {
+            request.putObject("thinking").put("type", "disabled");
+            removeEffortOfOutputConfig(request);
+        } else {
+            request.put("reasoning_effort", "none");
+            objectIn(request, "chat_template_kwargs").put("enable_thinking", false);
+        }
+    }
+
+    private void removeEffortOfOutputConfig(ObjectNode request) {
+        if (request.path("output_config") instanceof ObjectNode outputConfig) {
+            outputConfig.remove("effort");
+            if (outputConfig.isEmpty()) {
+                request.remove("output_config");
+            }
+        }
+    }
+
+    private ObjectNode objectIn(ObjectNode request, String field) {
+        JsonNode existing = request.path(field);
+        return existing.isObject() ? (ObjectNode) existing : request.putObject(field);
     }
 
     private String anthropicEffort(Effort effort) {
