@@ -14,8 +14,8 @@ final class StrataCatalog {
             new CatalogModel("swift", "IQ2_XS", "Swift 1.5 IQ2_XS"),
             new CatalogModel("coder", "IQ1_M", "Qwen3.8-Flash-Next Coder IQ1_M"));
 
-    List<CatalogModel> models() {
-        return MODELS;
+    List<String> keys() {
+        return MODELS.stream().map(CatalogModel::key).toList();
     }
 
     Optional<CatalogModel> find(String key) {

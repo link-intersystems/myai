@@ -95,8 +95,12 @@ final class StrataSettings {
         return settings.get(key).orElse("");
     }
 
-    CatalogModel model() {
-        return new StrataCatalog().find(value(MODEL)).orElse(new StrataCatalog().models().getFirst());
+    StrataModel model() {
+        return new StrataModel(value(MODEL));
+    }
+
+    String modelLabel() {
+        return new StrataCatalog().find(value(MODEL)).map(CatalogModel::label).orElse(value(MODEL));
     }
 
     int requestsAtOnce() {
@@ -164,7 +168,8 @@ final class StrataSettings {
         List<String> errors = new ArrayList<>();
         Settings parsed = settings
                 .with(IMAGE, checked(form, IMAGE, IMAGE_FORMAT.asMatchPredicate()::test, "Image must be a Docker image name", errors))
-                .with(MODEL, checked(form, MODEL, key -> new StrataCatalog().find(key).isPresent(), "Choose a model of the catalog", errors))
+                .with(MODEL, checked(form, MODEL, StrataModel.FORMAT.asMatchPredicate()::test,
+                        "Model must be a size or family/size, e.g. qwen/IQ3_S", errors))
                 .with(CONTEXT, checked(form, CONTEXT, text -> isBetween(text, 4096, 1_048_576), "Context must be 4096 to 1048576 tokens", errors))
                 .with(PARALLEL, checked(form, PARALLEL, text -> isBetween(text, 0, 7), "Parallel requests beside the first must be 0 to 7", errors))
                 .with(KV, checked(form, KV, text -> text.isEmpty() || KV_FORMATS.contains(text), "Unknown KV format", errors))

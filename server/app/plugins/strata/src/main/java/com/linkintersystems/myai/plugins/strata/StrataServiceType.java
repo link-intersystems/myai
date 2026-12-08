@@ -80,11 +80,10 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
     @Override
     public ContainerSpec containerSpec(LlmServiceConfig config) {
         StrataSettings settings = new StrataSettings(config.settings());
-        CatalogModel model = settings.model();
+        StrataModel model = settings.model();
         ContainerSpec.Builder spec = new ContainerSpec.Builder(settings.value(StrataSettings.IMAGE), API_PORT)
                 .command(List.of("run"))
-                .environment("FAMILY", model.family())
-                .environment("MODEL", model.model())
+                .environment("MODEL", model.size())
                 .environment("CONTEXT", settings.value(StrataSettings.CONTEXT))
                 .environment("PARALLEL", String.valueOf(settings.requestsAtOnce()))
                 .environment("GPU_ROLES", settings.gpuRoles(config.devices()))
@@ -93,6 +92,7 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
                 .shmSizeBytes(SHM_SIZE)
                 .unlimitedMemlock()
                 .stopTimeout(Duration.ofMinutes(2));
+        model.family().ifPresent(family -> spec.environment("FAMILY", family));
         String engineSettings = settings.engineSettings(config.devices());
         if (!engineSettings.isEmpty()) {
             spec.environment("STRATA_SET", engineSettings);
@@ -144,7 +144,7 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
     private Map<String, Object> telemetryVariables(LlmServiceConfig config, ServiceConnection connection) {
         Map<String, Object> variables = new HashMap<>();
         variables.put("telemetry", new StrataApi(connection).telemetry().orElse(null));
-        variables.put("model", new StrataSettings(config.settings()).model().label());
+        variables.put("model", new StrataSettings(config.settings()).modelLabel());
         return variables;
     }
 
@@ -162,7 +162,7 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
                 "parallel", settings.value(StrataSettings.PARALLEL),
                 "dataPath", settings.value(StrataSettings.DATA_PATH),
                 "apiKeySet", settings.apiKey().isPresent(),
-                "catalog", new StrataCatalog().models(),
+                "modelSuggestions", new StrataCatalog().keys(),
                 "gpuRoles", settings.roles(subject.devices()),
                 "roles", StrataSettings.ROLES,
                 "errors", errors));

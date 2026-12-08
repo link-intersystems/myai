@@ -2,7 +2,7 @@
 
 Bundled plugin `strata` with the managed service type `strata` on Strata's published image (`ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x`), started with `run` and configured only through environment, so the entrypoint wrapper in Compose and the `containers/<container>.*` settings files go away.
 
-- Fixed model selection: one model of the catalog (`StrataCatalog`, the `containers.models` of the old app) → `FAMILY` / `MODEL`; changing it takes effect on restart (a model not in Strata's data is downloaded then).
+- Model: `family/size` (or a size alone, Strata then picks the family) → `FAMILY` / `MODEL`, entered freely so that models of newer Strata images can be used; the catalog (`StrataCatalog`, the `containers.models` of the old app) is only offered as suggestions and names the model on the dashboard. Changing it takes effect on restart (a model not in Strata's data is downloaded then).
 - Context → `CONTEXT`; parallel requests beside the first (0–7) → `PARALLEL` (+ 1).
 - GPU roles: one role (main, helper) per assigned GPU, cards numbered in slot order → `GPU_ROLES` (`0=helper,1=main`); at least one GPU and one main are required. Only `/dev/kfd` and the assigned GPUs' render nodes are passed.
 - KV format (int8, q4_0, k8v4, fp16; default int8) → `KV`.

@@ -212,10 +212,35 @@ class StrataPluginComponentTest {
     }
 
     @Test
-    void needsAGpuAMainRoleAndACatalogModel() {
+    void needsAGpuAMainRoleAndAModelName() {
         assertThat(errors(config(settings, CPU), Map.of())).isEqualTo(List.of("Strata needs at least one assigned GPU"));
         assertThat(errors(config(settings, GPU0), Map.of("role-0000:03:00.0", "helper"))).isEqualTo(List.of("One GPU must have the role main"));
-        assertThat(errors(config(settings, GPU0), Map.of("model", "llama/70B"))).isEqualTo(List.of("Choose a model of the catalog"));
+        assertThat(errors(config(settings, GPU0), Map.of("model", "qwen/IQ3 S"))).isEqualTo(List.of("Model must be a size or family/size, e.g. qwen/IQ3_S"));
+        assertThat(errors(config(settings, GPU0), Map.of("model", ""))).isEqualTo(List.of("Model must be a size or family/size, e.g. qwen/IQ3_S"));
+    }
+
+    @Test
+    void runsAModelOutsideItsCatalogForNewerStrataImages() {
+        SubmitResult result = strata.settingsPage().submit(config(settings, GPU0), form(Map.of("model", "hy4-flash/SQ-64")), page);
+
+        assertThat(result).isInstanceOfSatisfying(SubmitResult.Saved.class, saved -> assertThat(
+                strata.containerSpec(config(saved.settings(), GPU0)).environment())
+                .containsEntry("FAMILY", "hy4-flash").containsEntry("MODEL", "SQ-64"));
+    }
+
+    @Test
+    void leavesTheFamilyToStrataForAModelSizeAlone() {
+        ContainerSpec spec = strata.containerSpec(config(settings.with("model", "IQ3_XXS"), GPU0));
+
+        assertThat(spec.environment()).containsEntry("MODEL", "IQ3_XXS").doesNotContainKey("FAMILY");
+    }
+
+    @Test
+    void suggestsTheCatalogModelsOnItsSettingsPage() {
+        strata.settingsPage().render(config(settings, GPU0), page);
+
+        assertThat(page.variables()).containsEntry("modelSuggestions", List.of("qwen/IQ3_S", "qwen/IQ3_XXS", "qwen/IQ2_XS", "qwen/Q2_0",
+                "swift/IQ3_S", "swift/IQ2_XS", "coder/IQ1_M"));
     }
 
     @Test
