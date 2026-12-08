@@ -182,6 +182,8 @@ dialog pre { padding: 8px; border: 1px solid var(--line); border-radius: var(--r
 .form-grid p > label:first-child:has(> input[type=checkbox]:first-child) { display: block; grid-column: 2 / -1; }
 .form-grid p > :not(:first-child) { grid-column: 3; justify-self: start; }
 .form-grid p > label:first-child > :is(input, select) { justify-self: start; }
+.form-grid p > label:first-child > input:not([type=checkbox], [type=radio]) { justify-self: stretch; align-self: start; }
+input.grow { field-sizing: content; min-width: 20ch; }
 .form-grid fieldset.rows { display: block; }
 .form-grid fieldset.rows p { display: block; margin: 0 0 8px; }
 .form-grid fieldset.rows p > label:first-child { display: inline; }
@@ -231,9 +233,21 @@ button.suggest::before {
 }
 
 .suggestions:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.suggestions > input[type=search] { flex: none; }
+
+.suggestion-choices {
     display: grid;
     grid-template-columns: repeat(4, auto);
+    align-content: start;
     gap: 4px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 body.web-interface { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }

@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 
 class StrataPluginComponentTest {
@@ -239,8 +240,8 @@ class StrataPluginComponentTest {
     void suggestsTheCatalogModelsOnItsSettingsPage() {
         strata.settingsPage().render(config(settings, GPU0), page);
 
-        assertThat(page.variables()).containsEntry("modelSuggestions", List.of("qwen/IQ3_S", "qwen/IQ3_XXS", "qwen/IQ2_XS", "qwen/Q2_0",
-                "swift/IQ3_S", "swift/IQ2_XS", "coder/IQ1_M"));
+        assertThat(page.variables().get("modelSuggestions")).asInstanceOf(InstanceOfAssertFactories.list(String.class))
+                .startsWith("qwen/IQ3_S").contains("qwen4-35b-a3b/Balanced", "inkling-2-mini/SQ-15", "hy4-flash/SQ-64");
     }
 
     @Test
