@@ -18,20 +18,19 @@ Source, documentation and issues: [github.com/link-intersystems/myai](https://gi
 
 ## Quick start
 
-myai needs a Docker API to create the service containers, and a Docker network that they share. Pass the Docker API through a socket proxy, so myai can only make the calls it needs (see the project's `server/compose.yaml` for the full allow-list).
-
-```bash
-docker network create myai-llm
-```
+myai creates the service containers through the Docker API, which it reaches through a socket proxy that passes only the calls it needs, and attaches them to the network `myai-llm`.
 
 `compose.yaml`:
 
 ```yaml
+name: myai
+
 services:
   myai:
     image: linkintersystems/myai-app:latest
     container_name: myai
     restart: unless-stopped
+    # myai stops the services when it stops.
     stop_grace_period: 3m
     environment:
       MYAI_DOCKER_HOST: tcp://docker-proxy:2375
@@ -45,24 +44,52 @@ services:
     volumes:
       - myai-data:/data
       - ./myai-plugins:/plugins
+      # The host's GPU name databases (packages pci.ids, libdrm-common).
       - /usr/share:/host/usr/share:ro
-    networks: [default, llm]
+    networks:
+      - default
+      - docker-control
+      - llm
+    security_opt:
+      - no-new-privileges:true
 
+  # Passes only the Docker API calls myai needs.
   docker-proxy:
     image: wollomatic/socket-proxy:1.13.1
     restart: unless-stopped
+    # Reads the Docker socket as the host's docker group: getent group docker
+    user: "65534:999"
+    read_only: true
+    mem_limit: 64M
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=0.0.0.0/0
+      - -allowGET=(/v1\.[0-9]+)?/(_ping|containers/json|containers/[a-zA-Z0-9_.-]+/(json|logs|archive)|exec/[a-zA-Z0-9]+/json|images/[^?]+/json)
+      - -allowHEAD=(/v1\.[0-9]+)?/_ping
+      - -allowPOST=(/v1\.[0-9]+)?/(containers/create|containers/[a-zA-Z0-9_.-]+/(start|stop|restart|exec)|exec/[a-zA-Z0-9]+/start|images/create|build)
+      - -allowDELETE=(/v1\.[0-9]+)?/containers/[a-zA-Z0-9_.-]+
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    # Allow-list: copy the command of docker-proxy from the project's server/compose.yaml.
+    networks:
+      - docker-control
+
+networks:
+  # Only myai and the socket proxy; no route outside.
+  docker-control:
+    internal: true
+  # myai and the service containers (a fixed name: myai attaches them by name).
+  llm:
+    name: myai-llm
 
 volumes:
   myai-data:
-
-networks:
-  llm:
-    name: myai-llm
-    external: true
 ```
+
+Check the group ids in `MYAI_DOCKER_DEVICE_GROUPS` and `user` against `getent group render video docker`, then:
 
 ```bash
 docker compose up -d
@@ -71,7 +98,7 @@ docker exec myai get-pass    # the initial password of the user admin
 
 Open `http://<host>:8080` and log in as `admin`. myai deletes the initial password file once you change the password.
 
-In production, put a TLS-terminating reverse proxy in front of port 8080. The project's `server/compose.yaml` shows the complete stack with nginx.
+In production, put a TLS-terminating reverse proxy in front of port 8080. The project's [`server/compose.yaml`](https://github.com/link-intersystems/myai/blob/main/server/compose.yaml) shows the complete stack with nginx.
 
 ## Configuration
 
