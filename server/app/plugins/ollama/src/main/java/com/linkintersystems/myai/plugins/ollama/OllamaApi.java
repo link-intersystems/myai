@@ -25,9 +25,9 @@ final class OllamaApi {
         this.connection = Objects.requireNonNull(connection, "connection");
     }
 
-    List<InstalledModel> installed() {
+    List<TaggedModel> installed() {
         return models(connection.get("/api/tags")).stream()
-                .map(model -> new InstalledModel(model.path("name").asText(), model.path("size").asLong()))
+                .map(model -> new TaggedModel(model.path("name").asText(), model.path("size").asLong()))
                 .toList();
     }
 
@@ -36,14 +36,6 @@ final class OllamaApi {
                 .map(model -> new LoadedModel(model.path("name").asText(), model.path("size").asLong(),
                         model.path("size_vram").asLong(), model.path("context_length").asLong()))
                 .toList();
-    }
-
-    HttpResult pull(String model, JobStatus status) {
-        return streamed("/api/pull", json.createObjectNode().put("model", model).put("stream", true), status);
-    }
-
-    HttpResult delete(String model) {
-        return connection.delete("/api/delete", body(json.createObjectNode().put("model", model)));
     }
 
     HttpResult load(String model, KeepAlive keepAlive, JobStatus status) {

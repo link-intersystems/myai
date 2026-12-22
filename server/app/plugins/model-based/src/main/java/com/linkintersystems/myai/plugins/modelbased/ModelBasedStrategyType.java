@@ -2,6 +2,7 @@ package com.linkintersystems.myai.plugins.modelbased;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ModelReference;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
@@ -62,6 +63,12 @@ final class ModelBasedStrategyType implements RoutingStrategyType, SettingsPage<
     public Set<String> referencedServices(Settings settings) {
         return new RouteServices(new RouteTable().read(settings.get(ROUTES).orElse("")))
                 .with(List.of(settings.get(DEFAULT_SERVICE).orElse("")));
+    }
+
+    @Override
+    public Set<ModelReference> referencedModels(Settings settings) {
+        return new RouteServices(new RouteTable().read(settings.get(ROUTES).orElse(""))).models(List.of(
+                new ModelReference(settings.get(DEFAULT_SERVICE).orElse(""), settings.get(DEFAULT_MODEL).orElse(""))));
     }
 
     @Override

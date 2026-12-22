@@ -2,6 +2,7 @@ package com.linkintersystems.myai.plugins.passthrough;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ModelReference;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
@@ -57,6 +58,12 @@ final class PassthroughStrategyType implements RoutingStrategyType, SettingsPage
     @Override
     public Set<String> referencedServices(Settings settings) {
         return new RouteServices(List.of()).with(List.of(settings.get(SERVICE).orElse("")));
+    }
+
+    @Override
+    public Set<ModelReference> referencedModels(Settings settings) {
+        return new RouteServices(List.of())
+                .models(List.of(new ModelReference(settings.get(SERVICE).orElse(""), settings.get(MODEL).orElse(""))));
     }
 
     @Override

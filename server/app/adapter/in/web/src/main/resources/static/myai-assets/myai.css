@@ -350,3 +350,19 @@ header form.profile-select + form.user { margin-left: 0; }
 .audit-tool_error > summary { color: var(--warn); }
 .table-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .audit-filters { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin: 8px 0 16px; }
+.model-manager-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.model-manager-head .muted, .model-manager-head .warning { font-size: 0.85em; font-weight: normal; }
+.model-manager-switch { margin-left: auto; font-size: 0.85em; font-weight: normal; }
+.model-bar { display: flex; height: 28px; border-radius: var(--radius); background: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
+.model-bar.low { outline: 2px solid var(--warn); }
+.model-bar .model-segment { padding: 0; border: 0; border-right: 1px solid rgb(255 255 255 / 50%); border-radius: 0; height: 100%; flex: none; }
+.model-bar .model-segment.picked { outline: 2px solid var(--accent); outline-offset: -2px; }
+.model-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.model-legend .model-legend-entry { padding: 2px 4px; border: 0; background: none; color: inherit; font-size: 0.9em; }
+.model-legend .model-legend-entry.picked { outline: 1px solid var(--accent); }
+.model-legend .tag, .model-card .tag { border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 0.85em; }
+.model-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; }
+.model-card form, .model-operation form { display: inline; }
+.model-operation { margin: 6px 0; }
+.model-operation .progress { display: inline-block; vertical-align: middle; width: 160px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.model-operation .progress > span { display: block; height: 100%; background: var(--accent); }

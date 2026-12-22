@@ -40,11 +40,20 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     private final LlmServiceRunStatePort runState;
     private final RegistryCredentialStorePort registryCredentials;
     private final ServiceEvents events;
+    private final ServiceStateChanges stateChanges;
 
     public LlmServiceLifecyclePortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
             RouterClients routerClients, LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials,
             ServiceEvents events) {
+        this(repository, types, devices, secrets, runtime, routerClients, runState, registryCredentials, events,
+                ServiceStateChanges.NONE);
+    }
+
+    public LlmServiceLifecyclePortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime,
+            RouterClients routerClients, LlmServiceRunStatePort runState, RegistryCredentialStorePort registryCredentials,
+            ServiceEvents events, ServiceStateChanges stateChanges) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -54,6 +63,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         this.runState = Objects.requireNonNull(runState, "runState");
         this.registryCredentials = Objects.requireNonNull(registryCredentials, "registryCredentials");
         this.events = Objects.requireNonNull(events, "events");
+        this.stateChanges = Objects.requireNonNull(stateChanges, "stateChanges");
     }
 
     @Override
@@ -76,7 +86,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
         if (resolution == ConflictResolution.STOP_CONFLICTING) {
             conflicts.forEach(conflict -> stop(conflict.id()));
         }
-        runtime.start(currentContainer(service, type, found));
+        startHandingOver(service.id(), currentContainer(service, type, found));
         runState.markRunning(service.id());
         events.started(service);
         return new StartOutcome.Started();
@@ -86,7 +96,7 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     public synchronized void stop(LlmServiceId id) {
         LlmService service = service(id);
         Optional<ManagedContainer> running = new ServiceContainers(runtime).of(service.id()).filter(ManagedContainer::isRunning);
-        running.ifPresent(runtime::stop);
+        running.ifPresent(this::stopHandingOver);
         runState.markStopped(service.id());
         running.ifPresent(container -> events.stopped(service));
     }
@@ -95,6 +105,24 @@ public final class LlmServiceLifecyclePortImplementor implements LlmServiceLifec
     public synchronized void restart(LlmServiceId id) {
         stop(id);
         start(id, ConflictResolution.START_ANYWAY);
+    }
+
+    private void startHandingOver(LlmServiceId id, ManagedContainer container) {
+        stateChanges.changing(id);
+        try {
+            runtime.start(container);
+        } finally {
+            stateChanges.changed(id);
+        }
+    }
+
+    private void stopHandingOver(ManagedContainer container) {
+        stateChanges.changing(container.service());
+        try {
+            runtime.stop(container);
+        } finally {
+            stateChanges.changed(container.service());
+        }
     }
 
     private LlmService service(LlmServiceId id) {

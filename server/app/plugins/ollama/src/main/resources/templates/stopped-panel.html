@@ -1,9 +1,4 @@
 <div class="ollama-panel stopped">
-    <h3>Install a model</h3>
-    <form>
-        <fieldset disabled>
-            <input name="model" placeholder="e.g. qwen3-coder:30b" size="30"> <button>Pull</button>
-        </fieldset>
-    </form>
-    <p class="muted">Start the service to pull, load and manage models.</p>
+    <p class="muted">Start the service to load models and create variants. Install and remove models in the model manager. Suggested:
+        <th:block th:each="s, stat : ${suggestions}"><span th:text="${s}">model</span><span th:if="${installedModels != null and installedModels.contains(s)}"> ✓ installed</span><th:block th:unless="${stat.last}">, </th:block></th:block></p>
 </div>

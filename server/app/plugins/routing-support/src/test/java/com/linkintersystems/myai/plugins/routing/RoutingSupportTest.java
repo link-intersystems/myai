@@ -3,6 +3,7 @@ package com.linkintersystems.myai.plugins.routing;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.linkintersystems.myai.plugin.api.FormData;
+import com.linkintersystems.myai.plugin.api.ModelReference;
 import com.linkintersystems.myai.plugin.api.RoutingTarget;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,15 @@ class RoutingSupportTest {
                 Map.of("name", "c"), Map.of("name", "d", "service", "s2")));
 
         assertThat(services.with(List.of("s1", " ", "s3"))).containsExactlyInAnyOrder("s1", "s2", "s3");
+    }
+
+    @Test
+    void collectsTheModelsOfRoutesWithAServiceAndAModel() {
+        RouteServices services = new RouteServices(List.of(Map.of("service", "s1", "model", " m1 "),
+                Map.of("service", "s2", "model", ""), Map.of("model", "m3")));
+
+        assertThat(services.models(List.of(new ModelReference("s4", "m4"), new ModelReference(" ", "m5"))))
+                .containsExactlyInAnyOrder(new ModelReference("s1", "m1"), new ModelReference("s4", "m4"));
     }
 
     @Test

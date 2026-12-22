@@ -19,6 +19,7 @@ import com.linkintersystems.myai.port.out.container.ContainerRuntimePort;
 import com.linkintersystems.myai.port.out.container.ImageBuildFailedException;
 import com.linkintersystems.myai.port.out.container.ImagePullRejectedException;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
+import com.linkintersystems.myai.port.out.container.TaskNetwork;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
 public final class DockerContainerRuntimePortImplementor implements ContainerRuntimePort, AutoCloseable {
 
     private static final String RUNNING = "running";
+    private static final String NO_NETWORK = "none";
 
     private final DockerClient docker;
     private final String network;
@@ -106,17 +108,39 @@ public final class DockerContainerRuntimePortImplementor implements ContainerRun
 
     @Override
     public TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
-            Predicate<String> lines) {
+            TaskNetwork network, Predicate<String> lines) {
+        Objects.requireNonNull(network, "network");
         Objects.requireNonNull(lines, "lines");
         return docker(() -> {
             ensureImage(task, pullCredential);
-            return new TaskContainer(docker, hostConfig).run(service, task, lines);
+            return new TaskContainer(docker, hostConfig).run(service, task, dockerNetwork(network), lines);
         });
+    }
+
+    @Override
+    public TaskResult exec(ManagedContainer container, List<String> command, Predicate<String> lines) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(lines, "lines");
+        return docker(() -> new StreamingExec(docker, container.containerId()).run(command, lines));
+    }
+
+    @Override
+    public void removeTasks() {
+        docker(() -> docker.listContainersCmd().withShowAll(true)
+                .withLabelFilter(List.of(TaskContainer.TASK)).exec()
+                .forEach(task -> docker.removeContainerCmd(task.getId()).withForce(true).exec()));
     }
 
     @Override
     public void close() throws IOException {
         docker.close();
+    }
+
+    private String dockerNetwork(TaskNetwork network) {
+        return switch (network) {
+            case NONE -> NO_NETWORK;
+            case SERVICES -> this.network;
+        };
     }
 
     private Optional<ManagedContainer> managed(Container container) {

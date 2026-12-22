@@ -23,11 +23,20 @@ public final class RemoveLlmServicePortImplementor implements RemoveLlmServicePo
     private final ExternalServiceActivationRepositoryPort activations;
     private final LlmProfileRepositoryPort profiles;
     private final ServiceEvents events;
+    private final ServiceStateChanges stateChanges;
 
     public RemoveLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             ContainerRuntimePort runtime, LlmServiceRunStatePort runState,
             ImageUpdateCheckRepositoryPort imageUpdateChecks, ExternalServiceActivationRepositoryPort activations,
             LlmProfileRepositoryPort profiles, ServiceEvents events) {
+        this(repository, secrets, runtime, runState, imageUpdateChecks, activations, profiles, events,
+                ServiceStateChanges.NONE);
+    }
+
+    public RemoveLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
+            ContainerRuntimePort runtime, LlmServiceRunStatePort runState,
+            ImageUpdateCheckRepositoryPort imageUpdateChecks, ExternalServiceActivationRepositoryPort activations,
+            LlmProfileRepositoryPort profiles, ServiceEvents events, ServiceStateChanges stateChanges) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.runtime = Objects.requireNonNull(runtime, "runtime");
@@ -36,11 +45,13 @@ public final class RemoveLlmServicePortImplementor implements RemoveLlmServicePo
         this.activations = Objects.requireNonNull(activations, "activations");
         this.profiles = Objects.requireNonNull(profiles, "profiles");
         this.events = Objects.requireNonNull(events, "events");
+        this.stateChanges = Objects.requireNonNull(stateChanges, "stateChanges");
     }
 
     @Override
     public void remove(LlmServiceId id) {
         LlmService removed = repository.find(id).orElseThrow(() -> new LlmServiceNotFoundException(id));
+        stateChanges.removing(id);
         new ServiceContainers(runtime).removeIfPresent(id);
         runState.markStopped(id);
         repository.delete(id);

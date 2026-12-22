@@ -30,6 +30,10 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     private int taskExitCode;
     private boolean pullRejected;
     private Optional<String> buildFailure = Optional.empty();
+    private final Map<LlmServiceId, List<TaskNetwork>> taskNetworks = new LinkedHashMap<>();
+    private final Map<LlmServiceId, List<List<String>>> execs = new LinkedHashMap<>();
+    private Optional<CommandAnswer> commandAnswer = Optional.empty();
+    private int removedTasks;
     private int created;
 
     @Override
@@ -93,14 +97,63 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     @Override
     public TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
-            Predicate<String> lines) {
-        List<String> taskLines = recordTask(service, task, pullCredential);
+            TaskNetwork network, Predicate<String> lines) {
+        List<String> taskLines = recordTask(service, task, pullCredential, network);
+        Optional<CommandAnswer> answer = commandAnswer();
+        if (answer.isPresent()) {
+            return answer.get().run(service, Site.TASK, task.entrypoint(), lines);
+        }
         for (String line : taskLines) {
             if (!lines.test(line)) {
                 return new TaskResult(137, true);
             }
         }
         return new TaskResult(taskExitCode(), false);
+    }
+
+    @Override
+    public TaskResult exec(ManagedContainer container, List<String> command, Predicate<String> lines) {
+        ManagedContainer running = running(container);
+        recordExec(running.service(), command);
+        return commandAnswer().orElseThrow(() -> new IllegalStateException("No command answer set"))
+                .run(running.service(), Site.EXEC, command, lines);
+    }
+
+    @Override
+    public synchronized void removeTasks() {
+        removedTasks++;
+    }
+
+    public synchronized int removedTasks() {
+        return removedTasks;
+    }
+
+    public synchronized void answerCommands(CommandAnswer answer) {
+        commandAnswer = Optional.of(answer);
+    }
+
+    public synchronized List<List<String>> execsOf(LlmServiceId service) {
+        return List.copyOf(execs.getOrDefault(service, List.of()));
+    }
+
+    public synchronized List<TaskNetwork> taskNetworksOf(LlmServiceId service) {
+        return List.copyOf(taskNetworks.getOrDefault(service, List.of()));
+    }
+
+    private synchronized ManagedContainer running(ManagedContainer container) {
+        ManagedContainer existing = existing(container);
+        if (!existing.isRunning()) {
+            throw new ContainerRuntimeException("Container " + container.containerId() + " is not running", null);
+        }
+        return existing;
+    }
+
+    private synchronized Optional<CommandAnswer> commandAnswer() {
+        return commandAnswer;
+    }
+
+    private synchronized void recordExec(LlmServiceId service, List<String> command) {
+        execs.computeIfAbsent(service, ignored -> new ArrayList<>()).add(List.copyOf(command));
     }
 
     public synchronized void answerTasks(int exitCode, List<String> logLines) {
@@ -113,8 +166,9 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
     }
 
     private synchronized List<String> recordTask(LlmServiceId service, ContainerSpec task,
-            Optional<RegistryCredential> pullCredential) {
+            Optional<RegistryCredential> pullCredential, TaskNetwork network) {
         tasks.computeIfAbsent(service, ignored -> new ArrayList<>()).add(task);
+        taskNetworks.computeIfAbsent(service, ignored -> new ArrayList<>()).add(network);
         pullCredentials.put(service, pullCredential);
         return taskLogs;
     }
@@ -171,5 +225,15 @@ public class ContainerRuntimePortMock implements ContainerRuntimePort {
 
     public synchronized Optional<RegistryCredential> pullCredentialOf(LlmServiceId service) {
         return pullCredentials.getOrDefault(service, Optional.empty());
+    }
+
+    public enum Site {
+        EXEC,
+        TASK
+    }
+
+    public interface CommandAnswer {
+
+        TaskResult run(LlmServiceId service, Site site, List<String> command, Predicate<String> lines);
     }
 }

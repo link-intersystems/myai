@@ -3,7 +3,7 @@
         <li th:each="e : ${errors}" th:text="${e}"></li>
     </ul>
     <p><label>Model <input name="model" class="grow" required pattern="([a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*" th:value="${model}" placeholder="qwen/IQ3_S"></label>
-        <span><button type="button" class="suggest" data-suggest="model" th:attr="data-values=${#strings.listJoin(modelSuggestions, ' ')}" title="Known models" aria-label="Known models"></button>
+        <span><button type="button" class="suggest" data-suggest="model" th:attr="data-values=${#strings.listJoin(modelSuggestions, ' ')},data-marked=${installedModels == null ? '' : #strings.listJoin(installedModels, ' ')}" title="Known models" aria-label="Known models"></button>
             <span class="muted">family/size as Strata names them (FAMILY / MODEL), so a newer Strata image's models can be entered too; a model not in Strata's data yet is downloaded on the next start (66-76 GB).</span></span></p>
     <p><label>Context <input name="context" inputmode="numeric" pattern="\d+" th:value="${context}"></label>
         <span><button type="button" class="suggest" data-suggest="context" th:attr="data-values=${#strings.listJoin(contextLengths, ' ')}" title="Default values" aria-label="Default values"></button> tokens</span></p>

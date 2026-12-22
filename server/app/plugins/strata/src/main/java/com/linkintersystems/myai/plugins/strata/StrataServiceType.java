@@ -3,14 +3,18 @@ package com.linkintersystems.myai.plugins.strata;
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
 import com.linkintersystems.myai.plugin.api.BearerAuthenticated;
+import com.linkintersystems.myai.plugin.api.CommandSite;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.HostMount;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
+import com.linkintersystems.myai.plugin.api.InstalledModel;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.ModelManagement;
+import com.linkintersystems.myai.plugin.api.ModelProgress;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.Secret;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
@@ -32,7 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 
 final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel,
-        BearerAuthenticated, WebInterfaces {
+        BearerAuthenticated, WebInterfaces, ModelManagement {
 
     private static final int API_PORT = 8080;
     private static final String DEFAULT_IMAGE = "ghcr.io/niko1221/strata:0.2.2-rocm-gfx120x";
@@ -194,6 +198,56 @@ final class StrataServiceType implements ManagedLlmServiceType, ImageVersioning,
         variables.put("undeclaredToolCalls", settings.value(StrataSettings.UNDECLARED_TOOL_CALLS.key()));
         variables.put("specMinP", settings.value(StrataSettings.SPEC_MIN_P.key()));
         return context.render("settings", variables);
+    }
+
+    @Override
+    public String storagePath() {
+        return StrataModelStorage.PATH;
+    }
+
+    @Override
+    public List<String> listCommand(LlmServiceConfig config, CommandSite site) {
+        return storage().listCommand();
+    }
+
+    @Override
+    public List<InstalledModel> installedModels(String listOutput) {
+        return storage().installedModels(listOutput);
+    }
+
+    @Override
+    public List<String> installCommand(LlmServiceConfig config, CommandSite site, String model) {
+        return storage().installCommand(new StrataModel(model));
+    }
+
+    @Override
+    public Optional<ModelProgress> installProgress(String line) {
+        return new StrataInstallProgress().of(line);
+    }
+
+    @Override
+    public List<String> removeCommand(LlmServiceConfig config, CommandSite site, String model) {
+        return storage().removeCommand(model);
+    }
+
+    @Override
+    public Optional<String> invalidModelName(String model) {
+        return StrataModel.FORMAT.matcher(model).matches() ? Optional.empty()
+                : Optional.of("A Strata model is family/size as Strata names them, e.g. qwen/IQ3_S");
+    }
+
+    @Override
+    public List<String> suggestedModels(LlmServiceConfig config) {
+        return new StrataCatalog().keys();
+    }
+
+    @Override
+    public Optional<String> selectedModel(LlmServiceConfig config) {
+        return Optional.of(new StrataSettings(config.settings()).value(StrataSettings.MODEL));
+    }
+
+    private StrataModelStorage storage() {
+        return new StrataModelStorage(new StrataModelNames(new StrataCatalog()));
     }
 
     @Override

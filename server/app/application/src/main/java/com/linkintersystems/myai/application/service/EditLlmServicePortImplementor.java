@@ -1,5 +1,6 @@
 package com.linkintersystems.myai.application.service;
 
+import com.linkintersystems.myai.application.plugin.ServiceTasks;
 import com.linkintersystems.myai.domain.device.AssignedDevice;
 import com.linkintersystems.myai.domain.device.DeviceAssignment;
 import com.linkintersystems.myai.domain.device.LlmDevice;
@@ -56,11 +57,21 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
     private final ImageUpdates imageUpdates;
     private final ExternalServiceActivationRepositoryPort activations;
     private final ServiceEvents events;
+    private final ServicePageVariables pageVariables;
 
     public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
             LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
             ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness,
             ImageUpdates imageUpdates, ExternalServiceActivationRepositoryPort activations, ServiceEvents events) {
+        this(repository, secrets, types, devices, renderer, runtime, routerClients, readiness, imageUpdates, activations,
+                events, InstalledModelNames.NONE);
+    }
+
+    public EditLlmServicePortImplementor(LlmServiceRepositoryPort repository, SecretStorePort secrets,
+            LlmServiceTypes types, ListLlmDevicesPort devices, TemplateRenderingPort renderer,
+            ContainerRuntimePort runtime, RouterClients routerClients, ServiceReadinessPort readiness,
+            ImageUpdates imageUpdates, ExternalServiceActivationRepositoryPort activations, ServiceEvents events,
+            InstalledModelNames installedModels) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.secrets = Objects.requireNonNull(secrets, "secrets");
         this.types = Objects.requireNonNull(types, "types");
@@ -72,6 +83,7 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         this.imageUpdates = Objects.requireNonNull(imageUpdates, "imageUpdates");
         this.activations = Objects.requireNonNull(activations, "activations");
         this.events = Objects.requireNonNull(events, "events");
+        this.pageVariables = new ServicePageVariables(Objects.requireNonNull(installedModels, "installedModels"));
     }
 
     @Override
@@ -79,7 +91,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
         LlmService service = service(id);
         ProvidedLlmServiceType type = typeOf(service);
         List<LlmDevice> found = devices.devices();
-        Html settings = type.type().settingsPage().render(config(service, found), type.pageContext(renderer));
+        Html settings = type.type().settingsPage().render(config(service, found),
+                type.pageContext(renderer, ServiceTasks.NONE, pageVariables.of(service.id())));
         return editor(service, type, found, settings);
     }
 
@@ -95,7 +108,8 @@ public final class EditLlmServicePortImplementor implements EditLlmServicePort {
                 .reachableAs(urlNameOf(changes, service));
         requireNoActiveUrlNameClash(changed);
         SubmitResult result = type.type().settingsPage()
-                .submit(config(changed, found), new FormData(changes.form()), type.pageContext(renderer));
+                .submit(config(changed, found), new FormData(changes.form()),
+                        type.pageContext(renderer, ServiceTasks.NONE, pageVariables.of(changed.id())));
         return switch (result) {
             case SubmitResult.Saved saved -> save(changed, withPickedImage(type, saved.settings(), changes.pickedImage()));
             case SubmitResult.Invalid invalid -> new EditOutcome.Invalid(editor(changed, type, found, invalid.page()));

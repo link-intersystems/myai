@@ -10,6 +10,7 @@ import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.port.out.plugin.PluginResources;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ public final class PluginPageContext implements PageContext {
     private final TemplateRenderingPort renderer;
     private final ServiceDirectory directory;
     private final ServiceTasks tasks;
+    private final Map<String, Object> pageVariables;
 
     public PluginPageContext(PluginResources resources, TemplateRenderingPort renderer, ServiceDirectory directory) {
         this(resources, renderer, directory, ServiceTasks.NONE);
@@ -32,10 +34,16 @@ public final class PluginPageContext implements PageContext {
 
     public PluginPageContext(PluginResources resources, TemplateRenderingPort renderer, ServiceDirectory directory,
             ServiceTasks tasks) {
+        this(resources, renderer, directory, tasks, Map.of());
+    }
+
+    public PluginPageContext(PluginResources resources, TemplateRenderingPort renderer, ServiceDirectory directory,
+            ServiceTasks tasks, Map<String, Object> pageVariables) {
         this.resources = Objects.requireNonNull(resources, "resources");
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.directory = Objects.requireNonNull(directory, "directory");
         this.tasks = Objects.requireNonNull(tasks, "tasks");
+        this.pageVariables = Map.copyOf(Objects.requireNonNull(pageVariables, "pageVariables"));
     }
 
     @Override
@@ -62,7 +70,9 @@ public final class PluginPageContext implements PageContext {
     public Html render(String template, Map<String, Object> variables) {
         Objects.requireNonNull(template, "template");
         Objects.requireNonNull(variables, "variables");
-        return new Html(renderer.render(templateSource(template), variables));
+        Map<String, Object> all = new LinkedHashMap<>(pageVariables);
+        all.putAll(variables);
+        return new Html(renderer.render(templateSource(template), all));
     }
 
     private String templateSource(String template) {

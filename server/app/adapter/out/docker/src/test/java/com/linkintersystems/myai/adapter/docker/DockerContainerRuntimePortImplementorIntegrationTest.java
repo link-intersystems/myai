@@ -11,9 +11,10 @@ import com.linkintersystems.myai.domain.service.LlmServiceHostName;
 import com.linkintersystems.myai.domain.service.LlmServiceId;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.ContainerVolume;
+import com.linkintersystems.myai.plugin.api.ImageBuildContext;
 import com.linkintersystems.myai.plugin.api.TaskResult;
 import com.linkintersystems.myai.port.out.container.ManagedContainer;
-import com.linkintersystems.myai.plugin.api.ImageBuildContext;
+import com.linkintersystems.myai.port.out.container.TaskNetwork;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -22,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -132,6 +134,61 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
 
         assertThat(result.cancelled()).isTrue();
         assertThat(docker.listContainersCmd().withShowAll(true).withNameFilter(List.of("myai-" + service.value())).exec()).isEmpty();
+    }
+
+    @Test
+    void runsATaskOnTheServicesNetworkWhenAsked() {
+        ContainerSpec interfaces = new ContainerSpec.Builder(IMAGE, 80)
+                .entrypoint(List.of("/bin/sh", "-c", "ls /sys/class/net")).build();
+        List<String> lines = new ArrayList<>();
+
+        TaskResult result = runtime.runTask(service, interfaces, Optional.empty(), TaskNetwork.SERVICES, lines::add);
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(lines).contains("lo").anySatisfy(line -> assertThat(line).startsWith("eth"));
+    }
+
+    @Test
+    void execStreamsTheOutputLinesOfACommandInARunningContainer() {
+        ManagedContainer running = startedSleeper();
+        List<String> lines = new ArrayList<>();
+
+        TaskResult result = runtime.exec(running, List.of("/bin/sh", "-c", "echo one; echo two >&2; printf 'three'; exit 4"),
+                lines::add);
+
+        assertThat(result).isEqualTo(new TaskResult(4, false));
+        assertThat(lines).containsExactlyInAnyOrder("one", "two", "three");
+    }
+
+    @Test
+    void execTerminatesTheCommandWhenItsLinesAreNoLongerWanted() {
+        ManagedContainer running = startedSleeper();
+
+        TaskResult result = runtime.exec(running,
+                List.of("/bin/sh", "-c", "trap 'exit 143' TERM; while true; do echo tick; sleep 0.2; done"), line -> false);
+
+        assertThat(result).isEqualTo(new TaskResult(143, true));
+    }
+
+    @Test
+    void removesLeftoverTaskContainers() {
+        String leftover = docker.createContainerCmd(IMAGE).withCmd("sleep", "300")
+                .withName("myai-" + service.value() + "-task-leftover")
+                .withLabels(Map.of(TaskContainer.TASK, service.value())).exec().getId();
+        foreignContainers.add(leftover);
+
+        runtime.removeTasks();
+
+        assertThat(docker.listContainersCmd().withShowAll(true).withIdFilter(List.of(leftover)).exec()).isEmpty();
+        foreignContainers.remove(leftover);
+    }
+
+    private ManagedContainer startedSleeper() {
+        ContainerSpec spec = new ContainerSpec.Builder(IMAGE, 8000).command(List.of("sleep", "300"))
+                .stopTimeout(Duration.ofSeconds(1)).build();
+        ManagedContainer created = runtime.create(service, List.of(), "abc123", spec, Optional.empty());
+        runtime.start(created);
+        return created;
     }
 
     @Test

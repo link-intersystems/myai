@@ -8,6 +8,7 @@ import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.port.out.plugin.LoadedPlugin;
 import com.linkintersystems.myai.port.out.template.TemplateRenderingPort;
+import java.util.Map;
 import java.util.Objects;
 
 record ProvidedLlmServiceType(LoadedPlugin plugin, LlmServiceType type) {
@@ -27,5 +28,9 @@ record ProvidedLlmServiceType(LoadedPlugin plugin, LlmServiceType type) {
 
     PageContext pageContext(TemplateRenderingPort renderer, ServiceTasks tasks) {
         return new PluginPageContext(plugin.resources(), renderer, ServiceDirectory.NONE, tasks);
+    }
+
+    PageContext pageContext(TemplateRenderingPort renderer, ServiceTasks tasks, Map<String, Object> variables) {
+        return new PluginPageContext(plugin.resources(), renderer, ServiceDirectory.NONE, tasks, variables);
     }
 }

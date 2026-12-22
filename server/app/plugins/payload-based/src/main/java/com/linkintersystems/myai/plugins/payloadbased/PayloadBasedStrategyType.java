@@ -2,6 +2,7 @@ package com.linkintersystems.myai.plugins.payloadbased;
 
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
+import com.linkintersystems.myai.plugin.api.ModelReference;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ReferencedServices;
 import com.linkintersystems.myai.plugin.api.RoutingContext;
@@ -70,6 +71,13 @@ final class PayloadBasedStrategyType implements RoutingStrategyType, SettingsPag
     public Set<String> referencedServices(Settings settings) {
         PayloadSettings payload = new PayloadSettings(settings);
         return new RouteServices(payload.routes()).with(List.of(payload.classifierService()));
+    }
+
+    @Override
+    public Set<ModelReference> referencedModels(Settings settings) {
+        PayloadSettings payload = new PayloadSettings(settings);
+        return new RouteServices(payload.routes())
+                .models(List.of(new ModelReference(payload.classifierService(), payload.classifierModel())));
     }
 
     @Override

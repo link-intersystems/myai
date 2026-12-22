@@ -28,6 +28,15 @@ public interface ContainerRuntimePort {
 
     Set<ImageDigest> registryDigests(ManagedContainer container);
 
+    default TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
+            Predicate<String> lines) {
+        return runTask(service, task, pullCredential, TaskNetwork.NONE, lines);
+    }
+
     TaskResult runTask(LlmServiceId service, ContainerSpec task, Optional<RegistryCredential> pullCredential,
-            Predicate<String> lines);
+            TaskNetwork network, Predicate<String> lines);
+
+    TaskResult exec(ManagedContainer container, List<String> command, Predicate<String> lines);
+
+    void removeTasks();
 }

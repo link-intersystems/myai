@@ -17,7 +17,6 @@ import java.util.function.Predicate;
 final class TaskContainer {
 
     static final String TASK = "com.linkintersystems.myai.task";
-    private static final String NO_NETWORK = "none";
     private static final Duration EXIT_POLL = Duration.ofMillis(200);
 
     private final DockerClient docker;
@@ -28,8 +27,9 @@ final class TaskContainer {
         this.hostConfig = Objects.requireNonNull(hostConfig, "hostConfig");
     }
 
-    TaskResult run(LlmServiceId service, ContainerSpec task, Predicate<String> lines) throws InterruptedException {
-        String id = createCommand(service, task).exec().getId();
+    TaskResult run(LlmServiceId service, ContainerSpec task, String network, Predicate<String> lines)
+            throws InterruptedException {
+        String id = createCommand(service, task, network).exec().getId();
         try {
             docker.startContainerCmd(id).exec();
             boolean cancelled = !followUntilExit(id, lines);
@@ -69,12 +69,12 @@ final class TaskContainer {
         return Math.toIntExact(Objects.requireNonNullElse(state.getExitCodeLong(), -1L));
     }
 
-    private CreateContainerCmd createCommand(LlmServiceId service, ContainerSpec task) {
+    private CreateContainerCmd createCommand(LlmServiceId service, ContainerSpec task, String network) {
         CreateContainerCmd command = docker.createContainerCmd(task.image())
                 .withName("myai-" + service.value() + "-task-" + UUID.randomUUID().toString().substring(0, 8))
                 .withLabels(Map.of(TASK, service.value()))
                 .withEnv(task.environment().entrySet().stream().map(variable -> variable.getKey() + "=" + variable.getValue()).toList())
-                .withHostConfig(hostConfig.of(service, task, NO_NETWORK));
+                .withHostConfig(hostConfig.of(service, task, network));
         if (!task.entrypoint().isEmpty()) {
             command.withEntrypoint(task.entrypoint());
         }

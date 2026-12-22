@@ -2,13 +2,17 @@ package com.linkintersystems.myai.plugins.ollama;
 
 import com.linkintersystems.myai.plugin.api.ActionResult;
 import com.linkintersystems.myai.plugin.api.ApiFlavor;
+import com.linkintersystems.myai.plugin.api.CommandSite;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.plugin.api.FormData;
 import com.linkintersystems.myai.plugin.api.Html;
 import com.linkintersystems.myai.plugin.api.HttpResult;
 import com.linkintersystems.myai.plugin.api.ImageVersioning;
+import com.linkintersystems.myai.plugin.api.InstalledModel;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.ModelManagement;
+import com.linkintersystems.myai.plugin.api.ModelProgress;
 import com.linkintersystems.myai.plugin.api.PageContext;
 import com.linkintersystems.myai.plugin.api.ServiceConnection;
 import com.linkintersystems.myai.plugin.api.ServiceListener;
@@ -20,17 +24,16 @@ import com.linkintersystems.myai.plugin.api.TypeId;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning, SettingsPage<LlmServiceConfig>, ServicePanel,
-        ServiceListener {
+        ServiceListener, ModelManagement {
 
     private static final int API_PORT = 11434;
-    private static final Pattern MODEL_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}");
 
     private final OllamaBackend backend;
     private final OllamaJobs jobs;
@@ -99,7 +102,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
 
     @Override
     public List<String> availableModels(LlmServiceConfig config, ServiceConnection connection) {
-        return new OllamaApi(connection).installed().stream().map(InstalledModel::name).toList();
+        return new OllamaApi(connection).installed().stream().map(TaggedModel::name).toList();
     }
 
     @Override
@@ -109,6 +112,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
                 "loaded", api.loaded(), "pulls", jobs.progressOf(config.id()), "live", jobs.anyRunning(config.id()),
                 "cancellable", jobs.cancellableJobs(config.id()), "contextLengths", OllamaSettings.CONTEXT_LENGTHS,
                 "startupModels", new OllamaSettings(config.settings()).startupModels().names(),
+                "suggestions", new ModelSuggestions().names(),
                 "quantizations", new OllamaSettings(config.settings()).quantizedVariants() ? OllamaSettings.QUANTIZATIONS : List.of()));
     }
 
@@ -119,7 +123,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
 
     @Override
     public Optional<Html> renderStoppedPanel(LlmServiceConfig config, PageContext context) {
-        return Optional.of(context.render("stopped-panel", Map.of()));
+        return Optional.of(context.render("stopped-panel", Map.of("suggestions", new ModelSuggestions().names())));
     }
 
     @Override
@@ -135,14 +139,12 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
             return new ActionResult(true, "Dismissed");
         }
         String model = form.first("model").orElse("").strip();
-        if (!MODEL_NAME.matcher(model).matches()) {
+        if (!new ModelName(model).isValid()) {
             return new ActionResult(false, "Invalid model name: " + model);
         }
         OllamaApi api = new OllamaApi(connection);
         KeepAlive keepAlive = new KeepAlive(new OllamaSettings(config.settings()).value(OllamaSettings.KEEP_ALIVE));
         return switch (action) {
-            case "pull" -> cancellableBackground(config, "pull " + model, status -> api.pull(model, status), "Pulling " + model);
-            case "delete" -> result(api.delete(model), "Deleted " + model);
             case "load" -> background(config, "load " + model, status -> api.load(model, keepAlive, status), "Loading " + model);
             case "unload" -> result(api.unload(model), "Unloaded " + model);
             case "variant" -> variant(config, api, model, form, context);
@@ -185,7 +187,7 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
         Optional<String> contextLength = form.first("context-length").map(String::strip).filter(text -> !text.isEmpty());
         Optional<String> batchSize = form.first("batch-size").map(String::strip).filter(text -> !text.isEmpty());
         Optional<String> quantization = form.first("quantize").map(String::strip).filter(text -> !text.isEmpty());
-        if (!MODEL_NAME.matcher(name).matches()) {
+        if (!new ModelName(name).isValid()) {
             return new ActionResult(false, "A variant needs a model name");
         }
         if (contextLength.isPresent() && !contextLength.get().matches("\\d{3,7}")) {
@@ -226,5 +228,50 @@ final class OllamaServiceType implements ManagedLlmServiceType, ImageVersioning,
     @Override
     public Set<ApiFlavor> apis() {
         return Set.of(ApiFlavor.ANTHROPIC, ApiFlavor.OPENAI);
+    }
+
+    @Override
+    public String storagePath() {
+        return ModelsStorage.TARGET;
+    }
+
+    @Override
+    public List<String> listCommand(LlmServiceConfig config, CommandSite site) {
+        return new ModelCommands(site).list();
+    }
+
+    @Override
+    public List<InstalledModel> installedModels(String listOutput) {
+        return new ModelList(listOutput).models();
+    }
+
+    @Override
+    public List<String> installCommand(LlmServiceConfig config, CommandSite site, String model) {
+        return new ModelCommands(site).install(model);
+    }
+
+    @Override
+    public Optional<ModelProgress> installProgress(String line) {
+        return new PullProgress(line).progress();
+    }
+
+    @Override
+    public List<String> removeCommand(LlmServiceConfig config, CommandSite site, String model) {
+        return new ModelCommands(site).remove(model);
+    }
+
+    @Override
+    public Optional<String> invalidModelName(String model) {
+        return new ModelName(model).problem();
+    }
+
+    @Override
+    public List<String> suggestedModels(LlmServiceConfig config) {
+        return new ModelSuggestions().names();
+    }
+
+    @Override
+    public Set<String> loadedModels(ServiceConnection connection) {
+        return new OllamaApi(connection).loaded().stream().map(LoadedModel::name).collect(Collectors.toUnmodifiableSet());
     }
 }

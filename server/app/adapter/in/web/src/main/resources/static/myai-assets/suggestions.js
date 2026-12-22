@@ -11,12 +11,13 @@
     choices.className = 'suggestion-choices';
     overlay.append(search, choices);
     let field = null;
+    let marked = new Set();
     const label = value => Number(value) % 1024 === 0 ? `${Number(value) / 1024}k` : value;
     const choiceFor = value => {
         const choice = document.createElement('button');
         choice.type = 'button';
         choice.value = value;
-        choice.textContent = label(value);
+        choice.textContent = marked.has(value) ? `${label(value)} ✓ installed` : label(value);
         choice.title = value;
         return choice;
     };
@@ -35,6 +36,7 @@
     const open = button => {
         field = button.form.elements.namedItem(button.dataset.suggest);
         const values = button.dataset.values.split(' ');
+        marked = new Set((button.dataset.marked ?? '').split(' ').filter(value => value));
         choices.replaceChildren(...values.map(choiceFor));
         search.value = '';
         search.hidden = values.length < SEARCHABLE_FROM;

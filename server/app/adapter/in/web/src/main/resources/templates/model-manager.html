@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="section" th:with="mm=${modelManager}, base=|/services/${modelManager.serviceId()}/models|">
+<div th:if="${mm.supported()}" th:attr="data-live=${mm.live() ? 'true' : null}">
+    <h3 class="model-manager-head">Models
+        <span class="muted" th:if="${mm.on() and mm.space().isPresent()}" th:classappend="${mm.low()} ? 'warning'"
+              th:text="${mm.space().get()}">400 GB free of 1 TB</span>
+        <span class="warning" th:if="${mm.on() and mm.low()}">· less than 10 % free</span>
+        <form method="post" class="model-manager-switch" th:action="@{|${base}/switch|}"
+              th:attr="data-confirm=${mm.on() and !mm.operations().isEmpty() ? 'Switching the model manager off cancels its running and queued operations.' : null}">
+            <label><input type="checkbox" name="on" value="true" th:checked="${mm.on()}" th:disabled="${!mm.admin()}"
+                          data-submit-on-change> model manager</label>
+        </form>
+    </h3>
+    <th:block th:if="${mm.on()}">
+        <div class="model-bar" th:classappend="${mm.low()} ? 'low'">
+            <button type="button" th:each="s : ${mm.segments()}" class="model-segment" th:attr="data-pick=${s.model()}"
+                    th:style="|width:${s.widthPercent()}%;background:hsl(${s.hue()} 50% 50%)|"
+                    th:title="|${s.model()} · ${s.size()}|" th:aria-label="${s.model()}"></button>
+        </div>
+        <p class="model-legend">
+            <button type="button" class="model-legend-entry" th:each="m : ${mm.models()}" th:attr="data-pick=${m.name()}">
+                <b th:style="|color:hsl(${m.hue()} 50% 45%)|">■</b> <span th:text="${m.name()}">model</span>
+                <span class="muted" th:text="${m.size()}">4 GB</span>
+                <span class="tag" th:if="${!m.complete() and !m.busy()}">incomplete</span>
+                <span class="tag" th:if="${m.selected()}">selected</span>
+                <span class="tag" th:if="${m.loaded()}">loaded</span>
+            </button>
+            <span class="muted" th:if="${mm.otherData().isPresent()}" th:text="${mm.otherData().get()}">other data</span>
+        </p>
+        <p class="muted" th:if="${mm.listing()}"><span class="spinner"></span>
+            <th:block th:text="${mm.running() ? 'listing…' : 'listing… (in a task container)'}">listing…</th:block></p>
+        <div class="model-card" th:each="m : ${mm.models()}" th:attr="data-card=${m.name()}"
+             th:hidden="${mm.confirmation().isEmpty() or mm.confirmation().get().model() != m.name()}">
+            <p><b th:text="${m.name()}">model</b> · <span th:text="${m.size()}">4 GB</span>
+                <span class="tag" th:if="${!m.complete()}">incomplete</span>
+                <span class="tag" th:if="${m.selected()}">selected</span>
+                <span class="tag" th:if="${m.loaded()}">loaded</span></p>
+            <form method="post" th:action="@{|${base}/install|}" th:if="${!m.complete() and !m.busy()}">
+                <input type="hidden" name="name" th:value="${m.name()}"><button type="submit">Resume</button>
+            </form>
+            <form method="post" th:action="@{|${base}/remove|}">
+                <input type="hidden" name="name" th:value="${m.name()}">
+                <button type="submit" th:disabled="${m.selected() or m.busy()}">Remove</button>
+                <span class="muted" th:if="${m.selected()}">selected; choose another model first</span>
+            </form>
+            <form method="post" class="warning" th:action="@{|${base}/remove|}"
+                  th:if="${mm.confirmation().isPresent() and mm.confirmation().get().model() == m.name()}"
+                  th:with="c=${mm.confirmation().get()}">
+                <input type="hidden" name="name" th:value="${m.name()}"><input type="hidden" name="confirmed" value="true">
+                <span th:if="${c.loaded()}">Loaded right now.</span>
+                <span th:unless="${c.routes().isEmpty()}" th:text="|Used by the routes ${#strings.listJoin(c.routes(), ', ')}; they fail until it is installed again.|">Used by routes</span>
+                <button type="submit">Remove anyway</button> <button type="button" data-close-card>Keep</button>
+            </form>
+        </div>
+        <form method="post" class="model-install" th:action="@{|${base}/install|}">
+            <input name="name" th:attr="list=|models-${mm.serviceId()}|" size="32" placeholder="Install a model…" autocomplete="off" required>
+            <datalist th:id="|models-${mm.serviceId()}|">
+                <option th:each="s : ${mm.suggestions()}" th:value="${s.name()}" th:label="${s.mark()}"></option>
+            </datalist>
+            <button type="submit">Install</button>
+            <span class="error" th:if="${mm.message().isPresent()}" th:text="${mm.message().get()}">Already installed.</span>
+        </form>
+        <p class="muted" th:unless="${mm.running()}">The service is stopped: installs and removals run in a task container.</p>
+        <div class="model-operation" th:each="o : ${mm.operations()}">
+            <th:block th:unless="${o.failed()}">
+                <span th:text="${o.kind()}">install</span> <b th:text="${o.model()}">model</b>
+                <span class="progress" th:unless="${o.waiting()}"><span th:style="|width:${o.percent().orElse(0.0)}%|"></span></span>
+                <span class="muted" th:text="${o.text()}">waiting</span>
+                <span class="muted" th:if="${!o.detail().isEmpty()}" th:text="|· ${o.detail()}|">detail</span>
+                <span class="muted" th:text="|by ${o.startedBy()}|">by alice</span>
+                <form method="post" th:action="@{|${base}/operations/${o.id()}/cancel|}"><button type="submit">Cancel</button></form>
+            </th:block>
+            <th:block th:if="${o.failed()}">
+                <span class="error"><span th:text="|${o.kind()} of|">install of</span> <b th:text="${o.model()}">model</b> failed</span>
+                <span class="muted" th:text="|by ${o.startedBy()}|">by alice</span>
+                <form method="post" th:action="@{|${base}/operations/${o.id()}/dismiss|}"><button type="submit">Dismiss</button></form>
+                <pre class="logs" th:text="${#strings.listJoin(o.lastLines(), '&#10;')}">output</pre>
+            </th:block>
+        </div>
+    </th:block>
+</div>
+</th:block>
+</body>
+</html>

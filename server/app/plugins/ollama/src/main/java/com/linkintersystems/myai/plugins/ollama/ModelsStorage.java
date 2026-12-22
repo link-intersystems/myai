@@ -7,7 +7,8 @@ import java.util.Objects;
 
 final class ModelsStorage {
 
-    private static final String TARGET = "/root/.ollama/models";
+    static final String TARGET = "/root/.ollama/models";
+    static final String PULLS = TARGET + "/myai-pulls";
     private static final String BLOBS = TARGET + "/blobs";
     private static final String BLOB_PREFIX = BLOBS + "/sha256-";
 

@@ -13,6 +13,7 @@ import com.linkintersystems.myai.plugin.api.LlmDeviceKind;
 import com.linkintersystems.myai.plugin.api.LlmServiceConfig;
 import com.linkintersystems.myai.plugin.api.LlmServiceType;
 import com.linkintersystems.myai.plugin.api.ManagedLlmServiceType;
+import com.linkintersystems.myai.plugin.api.ModelManagement;
 import com.linkintersystems.myai.plugin.api.ServiceListener;
 import com.linkintersystems.myai.plugin.api.ServicePanel;
 import com.linkintersystems.myai.plugin.api.Settings;
@@ -133,20 +134,17 @@ class OllamaPluginComponentTest {
     }
 
     @Test
-    void deletesLoadsUnloadsAndCreatesContextVariants() {
-        ollama.respond("DELETE /api/delete", "{}");
+    void loadsUnloadsAndCreatesContextVariants() {
         ollama.respond("POST /api/generate", "{\"done\":true}");
         ollama.respond("POST /api/create", "{\"status\":\"success\"}");
 
-        assertThat(act("delete", Map.of("model", "qwen3:8b")).success()).isTrue();
         assertThat(act("unload", Map.of("model", "qwen3:8b")).success()).isTrue();
         assertThat(act("load", Map.of("model", "qwen3:8b")).success()).isTrue();
-        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 3);
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 2);
         assertThat(act("variant", Map.of("model", "qwen3:8b", "name", "qwen3:8b-128k", "context-length", "131072")).success()).isTrue();
-        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 4);
+        await().atMost(Duration.ofSeconds(5)).until(() -> ollama.requests().size() == 3);
 
         assertThat(ollama.requests()).containsExactly(
-                "DELETE /api/delete {\"model\":\"qwen3:8b\"}",
                 "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":0}",
                 "POST /api/generate {\"model\":\"qwen3:8b\",\"keep_alive\":\"30m\"}",
                 "POST /api/create {\"model\":\"qwen3:8b-128k\",\"from\":\"qwen3:8b\",\"stream\":true,\"parameters\":{\"num_ctx\":131072}}");
@@ -293,16 +291,19 @@ class OllamaPluginComponentTest {
     }
 
     @Test
-    void pullsInTheBackgroundAndReportsErrors() {
-        ollama.respond("POST /api/pull", "{\"status\":\"pulling\",\"total\":100,\"completed\":50}\n{\"error\":\"model not found\"}");
+    void leavesPullingAndDeletingToTheModelManager() {
+        assertThat(act("pull", Map.of("model", "qwen3:8b")).success()).isFalse();
+        assertThat(act("delete", Map.of("model", "qwen3:8b")).success()).isFalse();
+        assertThat(ollama.requests()).isEmpty();
+    }
 
-        assertThat(act("pull", Map.of("model", "nope:1b")).success()).isTrue();
+    @Test
+    void offersSuggestionsOnThePanelsForTheInstalledMarks() {
+        ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
+        assertThat(page.variables().get("suggestions")).asInstanceOf(InstanceOfAssertFactories.LIST).contains("qwen3-coder:30b");
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            ((ServicePanel) rocm).renderPanel(config(rocm.defaultSettings()), withEmptyLists(), page);
-            assertThat(page.variables().get("pulls")).isEqualTo(Map.of("pull nope:1b", new JobProgress("error: model not found", 0, 0, true)));
-            assertThat(page.variables().get("live")).isEqualTo(false);
-        });
+        ((ServicePanel) rocm).renderStoppedPanel(config(rocm.defaultSettings()), page);
+        assertThat(page.variables().get("suggestions")).isEqualTo(((ModelManagement) rocm).suggestedModels(config(rocm.defaultSettings())));
     }
 
     @Test
@@ -334,7 +335,7 @@ class OllamaPluginComponentTest {
 
     @Test
     void rejectsInvalidModelNamesAndUnknownActions() {
-        assertThat(act("delete", Map.of("model", "../etc")).success()).isFalse();
+        assertThat(act("load", Map.of("model", "../etc")).success()).isFalse();
         assertThat(act("format-disk", Map.of("model", "qwen3:8b")).success()).isFalse();
         assertThat(ollama.requests()).isEmpty();
     }

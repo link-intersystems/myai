@@ -4,11 +4,16 @@ import com.linkintersystems.myai.port.in.audit.AdministerAuditLogPort;
 import com.linkintersystems.myai.port.in.audit.ListAuditSessionsPort;
 import com.linkintersystems.myai.port.in.audit.ViewAuditSessionPort;
 import com.linkintersystems.myai.port.in.backup.BackupPort;
+import com.linkintersystems.myai.port.in.containerfile.BrowseContainerFilesPort;
+import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
+import com.linkintersystems.myai.port.in.containerfile.DownloadContainerFilePort;
 import com.linkintersystems.myai.port.in.dashboard.ViewDashboardPort;
 import com.linkintersystems.myai.port.in.device.ViewLlmDevicesPort;
 import com.linkintersystems.myai.port.in.image.BrowseImageVersionsPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateCheckPort;
 import com.linkintersystems.myai.port.in.image.ImageUpdateSettingsPort;
+import com.linkintersystems.myai.port.in.modelmanager.ModelManagerPort;
+import com.linkintersystems.myai.port.in.modelmanager.ModelManagerSwitchPort;
 import com.linkintersystems.myai.port.in.plugin.ReadPluginAssetPort;
 import com.linkintersystems.myai.port.in.profile.LlmProfilesPort;
 import com.linkintersystems.myai.port.in.profile.SwitchLlmProfilePort;
@@ -22,18 +27,15 @@ import com.linkintersystems.myai.port.in.router.RouteRequestPort;
 import com.linkintersystems.myai.port.in.service.AuthenticateServicePort;
 import com.linkintersystems.myai.port.in.service.CreateLlmServicePort;
 import com.linkintersystems.myai.port.in.service.EditLlmServicePort;
+import com.linkintersystems.myai.port.in.service.ExternalLlmServiceActivationPort;
 import com.linkintersystems.myai.port.in.service.FollowLlmServiceLogsPort;
 import com.linkintersystems.myai.port.in.service.ForwardWebInterfacePort;
 import com.linkintersystems.myai.port.in.service.ListLlmServiceTypesPort;
 import com.linkintersystems.myai.port.in.service.ListLlmServicesPort;
-import com.linkintersystems.myai.port.in.service.ExternalLlmServiceActivationPort;
+import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.LlmServiceLifecyclePort;
 import com.linkintersystems.myai.port.in.service.RemoveLlmServicePort;
 import com.linkintersystems.myai.port.in.service.ServicePanelPort;
-import com.linkintersystems.myai.port.in.containerfile.BrowseContainerFilesPort;
-import com.linkintersystems.myai.port.in.containerfile.ContainerFilesSettingsPort;
-import com.linkintersystems.myai.port.in.containerfile.DownloadContainerFilePort;
-import com.linkintersystems.myai.port.in.service.LlmServiceBindingPort;
 import com.linkintersystems.myai.port.in.service.WebInterfaceFramingPort;
 import com.linkintersystems.myai.port.in.throughput.ThroughputMeteringPort;
 import com.linkintersystems.myai.port.in.user.AuthenticateUserPort;
@@ -186,6 +188,11 @@ public class WebAdapterConfiguration {
     @Bean
     ContainerFilesController containerFilesController(BrowseContainerFilesPort browse, DownloadContainerFilePort download) {
         return new ContainerFilesController(browse, download);
+    }
+
+    @Bean
+    ModelManagerController modelManagerController(ModelManagerPort manager, ModelManagerSwitchPort switches) {
+        return new ModelManagerController(manager, switches);
     }
 
     @Bean

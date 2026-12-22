@@ -39,10 +39,19 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     private final TemplateRenderingPort renderer;
     private final PullCredentials pullCredentials;
     private final ServiceEvents events;
+    private final ServicePageVariables pageVariables;
 
     public ServicePanelPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
             ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
             TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials, ServiceEvents events) {
+        this(repository, types, devices, secrets, runtime, http, renderer, registryCredentials, events,
+                InstalledModelNames.NONE);
+    }
+
+    public ServicePanelPortImplementor(LlmServiceRepositoryPort repository, LlmServiceTypes types,
+            ListLlmDevicesPort devices, SecretStorePort secrets, ContainerRuntimePort runtime, ServiceHttpPort http,
+            TemplateRenderingPort renderer, RegistryCredentialStorePort registryCredentials, ServiceEvents events,
+            InstalledModelNames installedModels) {
         this.repository = Objects.requireNonNull(repository, "repository");
         this.types = Objects.requireNonNull(types, "types");
         this.devices = Objects.requireNonNull(devices, "devices");
@@ -52,6 +61,7 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         this.renderer = Objects.requireNonNull(renderer, "renderer");
         this.pullCredentials = new PullCredentials(Objects.requireNonNull(registryCredentials, "registryCredentials"));
         this.events = Objects.requireNonNull(events, "events");
+        this.pageVariables = new ServicePageVariables(Objects.requireNonNull(installedModels, "installedModels"));
     }
 
     @Override
@@ -118,7 +128,8 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         return types.find(service.type())
                 .filter(type -> type.type() instanceof ServicePanel)
                 .flatMap(type -> ((ServicePanel) type.type()).renderStoppedPanel(
-                        new LlmServiceConfigs(secrets).forPage(service, devices.devices()), type.pageContext(renderer)))
+                        new LlmServiceConfigs(secrets).forPage(service, devices.devices()),
+                        type.pageContext(renderer, ServiceTasks.NONE, pageVariables.of(service.id()))))
                 .map(Html::value);
     }
 
@@ -132,8 +143,9 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
         LlmServiceConfig config = new LlmServiceConfigs(secrets).forContainer(service, devices.devices());
         Map<String, String> headers = new ServiceCredentials().headersFor(type.type(), config);
         ServiceTasks tasks = new ContainerServiceTasks(service.id(), runtime, pullCredentials);
+        Map<String, Object> variables = pageVariables.of(service.id());
         return new ServiceAddresses(runtime).addressOf(service, type, config).map(address -> new RunningPanel(
-                (ServicePanel) type.type(), config, new HttpServiceConnection(address, headers, http), type, tasks));
+                (ServicePanel) type.type(), config, new HttpServiceConnection(address, headers, http), type, tasks, variables));
     }
 
     private String escaped(String text) {
@@ -141,10 +153,10 @@ public final class ServicePanelPortImplementor implements ServicePanelPort {
     }
 
     private record RunningPanel(ServicePanel panel, LlmServiceConfig config, ServiceConnection connection,
-            ProvidedLlmServiceType type, ServiceTasks tasks) {
+            ProvidedLlmServiceType type, ServiceTasks tasks, Map<String, Object> variables) {
 
         PageContext pageContext(TemplateRenderingPort renderer) {
-            return type.pageContext(renderer, tasks);
+            return type.pageContext(renderer, tasks, variables);
         }
     }
 }
