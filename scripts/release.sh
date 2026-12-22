@@ -2,26 +2,29 @@
 # Releases myaiVersion (server/app/gradle.properties), a Maven-style <major>.<minor>.<service>-SNAPSHOT:
 #   1. commits the version without -SNAPSHOT ("Release <version>") and tags that commit v<version>,
 #   2. commits the next service version with -SNAPSHOT ("Prepare <next>"),
-#   3. pushes the current branch and the tag. The tag runs .github/workflows/myai-image.yml,
-#      which builds and pushes the image of the release.
+#   3. asks whether to push the current branch and the tag (-f pushes without asking). The pushed
+#      tag runs .github/workflows/myai-image.yml, which builds and pushes the image of the release.
 #
-#   scripts/release.sh [-n|--dry-run] [-y|--yes] [-r|--remote REMOTE]
+#   scripts/release.sh [-n|--dry-run] [-y|--yes] [-f|--force] [-r|--remote REMOTE]
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 [-n|--dry-run] [-y|--yes] [-r|--remote REMOTE]"
+    echo "Usage: $0 [-n|--dry-run] [-y|--yes] [-f|--force] [-r|--remote REMOTE]"
     echo "  -n, --dry-run   only check and print what would be released"
-    echo "  -y, --yes       do not ask before committing, tagging and pushing"
+    echo "  -y, --yes       do not ask before committing and tagging"
+    echo "  -f, --force     push the branch and the tag without asking"
     echo "  -r, --remote    the remote to push to (default: origin)"
 }
 
 dry_run=false
 assume_yes=false
+force=false
 remote=origin
 while (($#)); do
     case "$1" in
         -n|--dry-run) dry_run=true ;;
         -y|--yes) assume_yes=true ;;
+        -f|--force) force=true ;;
         -r|--remote) shift; remote="${1:?--remote needs a value}" ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
@@ -31,6 +34,12 @@ done
 
 properties=server/app/gradle.properties
 version_key=myaiVersion
+
+confirmed() {
+    local answer
+    read -r -p "$1 [y/N] " answer || return 1
+    [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]]
+}
 
 fail() {
     echo "release: $*" >&2
@@ -96,13 +105,17 @@ if $dry_run; then
     exit 0
 fi
 if ! $assume_yes; then
-    read -r -p "Commit and tag $release, commit $next and push both to $remote? [y/N] " answer
-    [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || fail "cancelled"
+    confirmed "Commit and tag $release and commit $next?" || fail "cancelled"
 fi
 
 commit_version "$release" "Release $release"
 git tag --annotate "$tag" --message "myai $release"
 commit_version "$next" "Prepare $next"
-git push --atomic "$remote" "HEAD:refs/heads/$branch" "refs/tags/$tag" \
-    || fail "push failed: the commits and the tag $tag are only local; push them with: git push --atomic $remote HEAD:refs/heads/$branch refs/tags/$tag"
+push=(git push --atomic "$remote" "HEAD:refs/heads/$branch" "refs/tags/$tag")
+if ! $force && ! confirmed "Push $branch and $tag to $remote now?"; then
+    echo "Committed $release (tagged $tag) and $next locally. To publish the release, push them with:"
+    echo "  ${push[*]}"
+    exit 0
+fi
+"${push[@]}" || fail "push failed: the commits and the tag $tag are only local; push them with: ${push[*]}"
 echo "Released $tag: the workflow myai image builds and pushes the image $release."
