@@ -2,9 +2,9 @@
 # and the repository root as "repository", for LICENSE and NOTICE)
 # and pushes it to Docker Hub.
 #
-#   tag v1.2.3        -> builds version 1.2.3 and pushes <repository>:1.2.3, :1.2 and :latest
-#                        (numbers only: the plugins carry the version, and myai compares it numerically)
-#   push to main, PR  -> tests and builds the image, pushes nothing
+# Every push runs the tests. Only a pushed version tag builds and pushes the image: tag v1.2.3
+# builds version 1.2.3 and pushes <repository>:1.2.3, :1.2 and :latest (numbers only: the
+# plugins carry the version, and myai compares it numerically).
 #
 # Repository settings (Settings > Secrets and variables > Actions):
 #   variable DOCKERHUB_REPOSITORY  e.g. linkintersystems/myai
@@ -14,26 +14,12 @@ name: myai image
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
-    paths:
-      - 'server/app/**'
-      - 'server/mcp/**'
-      - 'LICENSE'
-      - 'NOTICE'
-      - '.github/workflows/myai-image.yml'
-  pull_request:
-    paths:
-      - 'server/app/**'
-      - 'server/mcp/**'
-      - 'LICENSE'
-      - 'NOTICE'
-      - '.github/workflows/myai-image.yml'
-  workflow_dispatch:
 
 concurrency:
   group: myai-image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -57,14 +43,10 @@ jobs:
 
   image:
     needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    env:
-      PUSH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
       - name: Check the version tag
-        if: env.PUSH == 'true'
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -72,8 +54,9 @@ jobs:
             echo "::error::$TAG is no version tag: use v<major>.<minor>.<patch>"
             exit 1
           }
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
       - name: Check the Docker Hub settings
-        if: env.PUSH == 'true'
         env:
           REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
           USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
@@ -88,17 +71,14 @@ jobs:
             exit 1
           fi
       - uses: docker/login-action@v3
-        if: env.PUSH == 'true'
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ vars.DOCKERHUB_REPOSITORY || 'myai' }}
+          images: ${{ vars.DOCKERHUB_REPOSITORY }}
           tags: |
-            type=ref,event=branch
-            type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - uses: docker/build-push-action@v6
@@ -108,8 +88,8 @@ jobs:
             mcp=server/mcp
             repository=.
           platforms: linux/amd64
-          push: ${{ env.PUSH == 'true' }}
-          build-args: MYAI_VERSION=${{ env.PUSH == 'true' && steps.meta.outputs.version || '' }}
+          push: true
+          build-args: MYAI_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
