@@ -33,6 +33,8 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       # true: myai does not start the services that ran before (MYAI_SAFE_START=true docker compose up -d).
       MYAI_SAFE_START: ${MYAI_SAFE_START:-false}
+      # nginx terminates TLS, so the app's own HTTPS port (8443) stays off.
+      MYAI_TLS_ENABLED: "false"
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
     volumes:

@@ -74,6 +74,7 @@ final class RunningMyai implements AutoCloseable {
                     context.getBeanFactory().registerSingleton("registryLoginPortMock", new RegistryLoginPortMock());
                 })
                 .properties("server.port=0",
+                        "myai.tls.enabled=false",
                         "myai.plugins.directory=" + root.resolve("plugins"),
                         "myai.plugins.bundled-directory=" + root.resolve("bundled"),
                         "myai.data-dir=" + root.resolve("data"),

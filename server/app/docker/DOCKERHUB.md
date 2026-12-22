@@ -39,8 +39,11 @@ services:
       MYAI_DOCKER_DEVICE_GROUPS: "992,44"
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
+      # The name of the server certificate myai generates (or set MYAI_TLS_CERTIFICATE and
+      # MYAI_TLS_PRIVATE_KEY to PEM files of your own).
+      MYAI_TLS_COMMON_NAME: ai.fritz.box
     ports:
-      - "8080:8080"
+      - "8443:8443"
     volumes:
       - myai-data:/data
       - ./myai-plugins:/plugins
@@ -96,9 +99,9 @@ docker compose up -d
 docker exec myai get-pass    # the initial password of the user admin
 ```
 
-Open `http://<host>:8080` and log in as `admin`. myai deletes the initial password file once you change the password.
+Open `https://<host>:8443` and log in as `admin`. Without a certificate of your own, myai generates a self-signed one for `MYAI_TLS_COMMON_NAME`; `docker exec myai cat /data/secrets/tls/server.crt` prints it, for clients to trust. myai deletes the initial password file once you change the password.
 
-In production, put a TLS-terminating reverse proxy in front of port 8080. The project's [`server/compose.yaml`](https://github.com/link-intersystems/myai/blob/main/server/compose.yaml) shows the complete stack with nginx.
+Port 8080 serves plain HTTP for the service containers on `myai-llm` (the router URL they get); it needs no host port. The project's [`server/compose.yaml`](https://github.com/link-intersystems/myai/blob/main/server/compose.yaml) shows a stack with nginx in front.
 
 ## Configuration
 
@@ -110,6 +113,11 @@ In production, put a TLS-terminating reverse proxy in front of port 8080. The pr
 | `MYAI_SAFE_START` | `false` | `true`: do not start the services that ran before myai stopped. Use it when a service breaks myai or the host on startup. |
 | `MYAI_DEVICES_AMDGPU_IDS` | `/usr/share/libdrm/amdgpu.ids` | The GPU name database for AMD GPUs. |
 | `MYAI_DEVICES_PCI_IDS` | `/usr/share/misc/pci.ids` | The PCI name database. |
+| `MYAI_TLS_ENABLED` | `true` | Serve HTTPS on `MYAI_TLS_PORT`. HTTP on 8080 stays, for the services. |
+| `MYAI_TLS_PORT` | `8443` | The HTTPS port. |
+| `MYAI_TLS_CERTIFICATE`, `MYAI_TLS_PRIVATE_KEY` | | PEM files of your own server certificate and its key (both or neither). |
+| `MYAI_TLS_COMMON_NAME` | `ai.fritz.box` | Without your own certificate: the name myai generates a self-signed certificate for, in `/data/secrets/tls/` (825 days, renewed 30 days before it expires or when the names change). |
+| `MYAI_TLS_ALTERNATIVE_NAMES` | | More DNS names or IP addresses of the generated certificate, comma separated. |
 
 ## Volumes
 
@@ -122,7 +130,8 @@ In production, put a TLS-terminating reverse proxy in front of port 8080. The pr
 
 | Port | Use |
 |---|---|
-| `8080` | Web UI and router (`/router/`). |
+| `8443` | Web UI and router (`/router/`) over HTTPS. |
+| `8080` | The same over plain HTTP, for the service containers on `myai-llm`. |
 
 ## Tags
 

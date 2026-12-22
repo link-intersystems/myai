@@ -61,8 +61,11 @@ services:
       MYAI_DOCKER_DEVICE_GROUPS: "992,44"
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
+      # The name of the server certificate myai generates (or set MYAI_TLS_CERTIFICATE and
+      # MYAI_TLS_PRIVATE_KEY to PEM files of your own).
+      MYAI_TLS_COMMON_NAME: ai.fritz.box
     ports:
-      - "8080:8080"
+      - "8443:8443"
     volumes:
       - myai-data:/data
       - ./myai-plugins:/plugins
@@ -118,9 +121,9 @@ docker compose up -d
 docker exec myai get-pass    # the initial password of the user admin
 ```
 
-Open `http://<host>:8080` and log in as `admin`. myai deletes the initial password file once you change the password.
+Open `https://<host>:8443` and log in as `admin`. Without a certificate of your own, myai generates a self-signed one for `MYAI_TLS_COMMON_NAME`; `docker exec myai cat /data/secrets/tls/server.crt` prints it, for clients to trust. myai deletes the initial password file once you change the password.
 
-In production, put a TLS-terminating reverse proxy in front of port 8080, as [`server/compose.yaml`](server/compose.yaml) does with nginx.
+Port 8080 serves plain HTTP for the service containers on `myai-llm` and needs no host port. [`server/compose.yaml`](server/compose.yaml) shows a stack with nginx in front instead.
 
 ### From the repository
 

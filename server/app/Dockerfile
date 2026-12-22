@@ -21,5 +21,6 @@ COPY --chmod=755 docker/get-pass /usr/local/bin/get-pass
 ENV MYAI_PLUGINS_BUNDLED_DIRECTORY=/app/bundled-plugins \
     MYAI_PLUGINS_DIRECTORY=/plugins \
     MYAI_DATA_DIR=/data
-EXPOSE 8080
+# 8080: HTTP (the services reach the router there); 8443: HTTPS (myai.tls.*).
+EXPOSE 8080 8443
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
