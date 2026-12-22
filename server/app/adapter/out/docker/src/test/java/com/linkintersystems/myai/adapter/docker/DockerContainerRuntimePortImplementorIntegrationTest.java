@@ -149,6 +149,19 @@ class DockerContainerRuntimePortImplementorIntegrationTest {
     }
 
     @Test
+    void passesALongLineOfATaskWhole() {
+        ContainerSpec longLine = new ContainerSpec.Builder(IMAGE, 80)
+                .entrypoint(List.of("/bin/sh", "-c", "head -c 60000 /dev/zero | tr '\\0' x; echo; echo end")).build();
+        List<String> lines = new ArrayList<>();
+
+        runtime.runTask(service, longLine, Optional.empty(), lines::add);
+
+        assertThat(lines).hasSize(2);
+        assertThat(lines.getFirst()).hasSize(60000);
+        assertThat(lines.getLast()).isEqualTo("end");
+    }
+
+    @Test
     void execStreamsTheOutputLinesOfACommandInARunningContainer() {
         ManagedContainer running = startedSleeper();
         List<String> lines = new ArrayList<>();

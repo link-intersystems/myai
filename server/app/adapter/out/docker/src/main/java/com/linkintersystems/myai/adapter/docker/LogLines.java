@@ -4,22 +4,34 @@ import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.model.Frame;
 import com.linkintersystems.myai.port.out.container.ContainerRuntimeException;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
 final class LogLines extends ResultCallback.Adapter<Frame> {
 
     private final Predicate<String> lines;
+    private final FrameLines frameLines = new FrameLines();
+    private boolean unwanted;
 
     LogLines(Predicate<String> lines) {
         this.lines = Objects.requireNonNull(lines, "lines");
     }
 
     @Override
-    public void onNext(Frame frame) {
-        String payload = new String(frame.getPayload(), StandardCharsets.UTF_8);
-        if (!payload.lines().allMatch(lines)) {
+    public synchronized void onNext(Frame frame) {
+        pass(frameLines.read(frame));
+    }
+
+    @Override
+    public synchronized void onComplete() {
+        pass(frameLines.rest());
+        super.onComplete();
+    }
+
+    private void pass(List<String> read) {
+        if (!unwanted && !read.stream().allMatch(lines)) {
+            unwanted = true;
             closeStream();
         }
     }

@@ -31,6 +31,10 @@
         </p>
         <p class="muted" th:if="${mm.listing()}"><span class="spinner"></span>
             <th:block th:text="${mm.running() ? 'listing…' : 'listing… (in a task container)'}">listing…</th:block></p>
+        <div class="error" th:unless="${mm.listingProblem().isEmpty()}">
+            <p>Listing the models failed:</p>
+            <pre class="logs" th:text="${#strings.listJoin(mm.listingProblem(), '&#10;')}">output</pre>
+        </div>
         <div class="model-card" th:each="m : ${mm.models()}" th:attr="data-card=${m.name()}"
              th:hidden="${mm.confirmation().isEmpty() or mm.confirmation().get().model() != m.name()}">
             <p><b th:text="${m.name()}">model</b> · <span th:text="${m.size()}">4 GB</span>

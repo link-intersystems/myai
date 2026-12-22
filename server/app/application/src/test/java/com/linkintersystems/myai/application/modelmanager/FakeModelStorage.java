@@ -21,6 +21,7 @@ final class FakeModelStorage implements ContainerRuntimePortMock.CommandAnswer {
     private final AtomicInteger mostActive = new AtomicInteger();
     private volatile CountDownLatch gate = new CountDownLatch(0);
     private volatile int failingExitCode;
+    private volatile boolean failingLists;
 
     @Override
     public TaskResult run(LlmServiceId service, ContainerRuntimePortMock.Site site, List<String> command,
@@ -73,7 +74,15 @@ final class FakeModelStorage implements ContainerRuntimePortMock.CommandAnswer {
         commands.add(command);
     }
 
+    void failLists() {
+        failingLists = true;
+    }
+
     private TaskResult listed(Predicate<String> lines) {
+        if (failingLists) {
+            lines.test("connection refused");
+            return new TaskResult(1, false);
+        }
         Map<String, Boolean> listed;
         synchronized (this) {
             listed = Map.copyOf(models);

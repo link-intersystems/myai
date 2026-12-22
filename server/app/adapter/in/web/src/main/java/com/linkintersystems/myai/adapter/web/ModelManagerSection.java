@@ -7,7 +7,7 @@ import java.util.Optional;
 public record ModelManagerSection(String serviceId, boolean supported, boolean on, boolean admin, boolean running,
         boolean listing, boolean live, Optional<String> space, boolean low, Optional<String> otherData,
         List<Segment> segments, List<Entry> models, List<Suggestion> suggestions, List<Operation> operations,
-        Optional<String> message, Optional<Confirmation> confirmation) {
+        Optional<String> message, Optional<Confirmation> confirmation, List<String> listingProblem) {
 
     public ModelManagerSection {
         Objects.requireNonNull(serviceId, "serviceId");
@@ -19,6 +19,7 @@ public record ModelManagerSection(String serviceId, boolean supported, boolean o
         operations = List.copyOf(Objects.requireNonNull(operations, "operations"));
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(confirmation, "confirmation");
+        listingProblem = List.copyOf(Objects.requireNonNull(listingProblem, "listingProblem"));
     }
 
     public record Segment(String model, String size, double widthPercent, int hue) {

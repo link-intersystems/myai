@@ -2,10 +2,6 @@ package com.linkintersystems.myai.adapter.docker;
 
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.model.Frame;
-import com.github.dockerjava.api.model.StreamType;
-import java.nio.charset.StandardCharsets;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -15,7 +11,7 @@ final class ExecLines extends ResultCallback.Adapter<Frame> {
     private static final String PID = "myai-exec-pid ";
 
     private final Predicate<String> lines;
-    private final Map<StreamType, StringBuilder> partials = new EnumMap<>(StreamType.class);
+    private final FrameLines frameLines = new FrameLines();
     private Optional<String> pid = Optional.empty();
     private boolean unwanted;
 
@@ -25,19 +21,12 @@ final class ExecLines extends ResultCallback.Adapter<Frame> {
 
     @Override
     public synchronized void onNext(Frame frame) {
-        StringBuilder partial = partials.computeIfAbsent(frame.getStreamType(), ignored -> new StringBuilder());
-        for (char character : new String(frame.getPayload(), StandardCharsets.UTF_8).toCharArray()) {
-            if (character == '\n' || character == '\r') {
-                endLine(partial);
-            } else {
-                partial.append(character);
-            }
-        }
+        frameLines.read(frame).forEach(this::endLine);
     }
 
     @Override
     public synchronized void onComplete() {
-        partials.values().forEach(this::endLine);
+        frameLines.rest().forEach(this::endLine);
         super.onComplete();
     }
 
@@ -49,9 +38,7 @@ final class ExecLines extends ResultCallback.Adapter<Frame> {
         return unwanted;
     }
 
-    private void endLine(StringBuilder partial) {
-        String line = partial.toString();
-        partial.setLength(0);
+    private void endLine(String line) {
         if (line.isEmpty() || unwanted) {
             return;
         }

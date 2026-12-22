@@ -31,6 +31,7 @@ final class ModelQueue {
 
     private static final Duration HANDOVER_WAIT = Duration.ofSeconds(90);
     private static final Duration SPACE_FRESH = Duration.ofSeconds(45);
+    private static final int KEPT_PROBLEM_LINES = 20;
     private static final TaskResult NOT_RUN = new TaskResult(-1, false);
 
     private final LlmServiceId service;
@@ -46,6 +47,7 @@ final class ModelQueue {
     private boolean closed;
     private boolean listWanted;
     private boolean listing;
+    private List<String> listingProblem = List.of();
     private boolean measuring;
     private List<InstalledModel> installed = List.of();
     private Set<String> loaded = Set.of();
@@ -85,6 +87,10 @@ final class ModelQueue {
 
     synchronized Optional<StorageSpace> space() {
         return space;
+    }
+
+    synchronized List<String> listingProblem() {
+        return listingProblem;
     }
 
     synchronized boolean isListing() {
@@ -242,8 +248,8 @@ final class ModelQueue {
     private void list() {
         try {
             services.find(service).ifPresent(this::list);
-        } catch (RuntimeException listingKeptAsItWas) {
-            listed();
+        } catch (RuntimeException e) {
+            listingFailed(List.of(String.valueOf(e.getMessage())));
         } finally {
             listed();
         }
@@ -256,8 +262,16 @@ final class ModelQueue {
         TaskResult result = managed.run(site, management.listCommand(managed.config(), site), collecting(output));
         if (result.succeeded()) {
             listed(management.installedModels(String.join("\n", output)), loadedIn(managed, site));
+        } else if (!result.cancelled()) {
+            listingFailed(lastLines(output, result));
         }
         measure(managed, site);
+    }
+
+    private List<String> lastLines(List<String> output, TaskResult result) {
+        List<String> last = new ArrayList<>(output.subList(Math.max(0, output.size() - KEPT_PROBLEM_LINES), output.size()));
+        last.add("exit code " + result.exitCode());
+        return last;
     }
 
     private Set<String> loadedIn(ModelManagedService managed, CommandSite site) {
@@ -301,7 +315,12 @@ final class ModelQueue {
         return !paused && !closed;
     }
 
+    private synchronized void listingFailed(List<String> problem) {
+        listingProblem = List.copyOf(problem);
+    }
+
     private synchronized void listed(List<InstalledModel> models, Set<String> loadedModels) {
+        listingProblem = List.of();
         installed = List.copyOf(models);
         loaded = Set.copyOf(loadedModels);
     }

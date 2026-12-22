@@ -157,6 +157,6 @@ public final class ModelManagerPortImplementor implements ModelManagerPort, Inst
                         selected.filter(model.name()::equals).isPresent(), loaded.contains(model.name())))
                 .toList();
         return new ModelManagerView(managed.site() == CommandSite.SERVICE, queue.isListing(), queue.space(), models,
-                management.suggestedModels(managed.config()), queue.operations());
+                management.suggestedModels(managed.config()), queue.operations(), queue.listingProblem());
     }
 }

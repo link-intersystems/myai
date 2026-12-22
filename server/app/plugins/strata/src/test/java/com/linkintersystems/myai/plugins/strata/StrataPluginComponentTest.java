@@ -75,6 +75,14 @@ class StrataPluginComponentTest {
     }
 
     @Test
+    void usesAnotherPresetForAnotherModelSoStrataKeepsTheirLaunchesApart() {
+        String qwen = strata.containerSpec(config(settings, GPU0)).environment().get("PRESET");
+        String nemochonk = strata.containerSpec(config(settings.with("model", "nemochonk/Ultra"), GPU0)).environment().get("PRESET");
+
+        assertThat(nemochonk).matches("myai-[0-9a-f]{8}").isNotEqualTo(qwen);
+    }
+
+    @Test
     void usesAnotherPresetForOtherTuningSoClearedValuesDoNotLinger() {
         String untuned = strata.containerSpec(config(settings, GPU0)).environment().get("PRESET");
         String tuned = strata.containerSpec(config(settings.with("prefill", "4096"), GPU0)).environment().get("PRESET");

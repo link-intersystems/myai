@@ -150,7 +150,8 @@ final class StrataSettings {
     }
 
     String preset(List<LlmDevice> assigned) {
-        return "myai-" + HexFormat.of().formatHex(sha256(engineSettings(assigned)), 0, PRESET_HASH_BYTES);
+        String launch = value(MODEL) + "\n" + engineSettings(assigned);
+        return "myai-" + HexFormat.of().formatHex(sha256(launch), 0, PRESET_HASH_BYTES);
     }
 
     private byte[] sha256(String text) {

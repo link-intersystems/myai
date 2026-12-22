@@ -32,7 +32,7 @@ final class ModelManagerSections {
 
     ModelManagerSection switchedOff(boolean supported) {
         return new ModelManagerSection(serviceId, supported, false, admin, false, false, false, Optional.empty(), false,
-                Optional.empty(), List.of(), List.of(), List.of(), List.of(), Optional.empty(), Optional.empty());
+                Optional.empty(), List.of(), List.of(), List.of(), List.of(), Optional.empty(), Optional.empty(), List.of());
     }
 
     ModelManagerSection of(ModelManagerView view, Optional<String> message,
@@ -42,7 +42,7 @@ final class ModelManagerSections {
                 view.space().map(this::spaceText), view.space().filter(StorageSpace::isLow).isPresent(),
                 view.space().filter(space -> space.otherBytes() > 0).map(space -> "other data " + size(space.otherBytes())),
                 segments(models, view.space()), entries(view), suggestions(view), operations(view.operations()),
-                message, confirmation);
+                message, confirmation, view.listingProblem());
     }
 
     private String spaceText(StorageSpace space) {

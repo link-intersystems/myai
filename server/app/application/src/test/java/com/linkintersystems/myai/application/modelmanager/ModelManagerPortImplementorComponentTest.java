@@ -51,6 +51,15 @@ class ModelManagerPortImplementorComponentTest {
     }
 
     @Test
+    void showsWhyListingFailedUntilItSucceeds() {
+        fixture.storage.failLists();
+
+        fixture.manager.open(fixture.service);
+
+        assertThat(fixture.awaitIdle().listingProblem()).containsExactly("connection refused", "exit code 1");
+    }
+
+    @Test
     void listsByExecWhileTheServiceRuns() {
         fixture.storage.put("selected", true);
         fixture.start();
