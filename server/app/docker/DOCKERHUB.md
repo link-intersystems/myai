@@ -101,7 +101,7 @@ docker exec myai get-pass    # the initial password of the user admin
 
 Open `https://<host>:8443` and log in as `admin`. Without a certificate of your own, myai generates a self-signed one for `MYAI_TLS_COMMON_NAME`; `docker exec myai cat /data/secrets/tls/server.crt` prints it, for clients to trust. myai deletes the initial password file once you change the password.
 
-Port 8080 serves plain HTTP for the service containers on `myai-llm` (the router URL they get); it needs no host port. The project's [`server/compose.yaml`](https://github.com/link-intersystems/myai/blob/main/server/compose.yaml) shows a stack with nginx in front.
+Port 8080 serves plain HTTP for the service containers on `myai-llm` (the router URL they get); it needs no host port. The project's [`server/compose.yaml`](https://github.com/link-intersystems/myai/blob/main/server/compose.yaml) runs it on 443 with port 80 redirecting there (`MYAI_TLS_REDIRECT_PORT`, `MYAI_TLS_REDIRECT_HTTPS_PORT`).
 
 ## Configuration
 
@@ -117,6 +117,7 @@ Port 8080 serves plain HTTP for the service containers on `myai-llm` (the router
 | `MYAI_TLS_PORT` | `8443` | The HTTPS port. |
 | `MYAI_TLS_CERTIFICATE`, `MYAI_TLS_PRIVATE_KEY` | | PEM files of your own server certificate and its key (both or neither). |
 | `MYAI_TLS_COMMON_NAME` | `ai.fritz.box` | Without your own certificate: the name myai generates a self-signed certificate for, in `/data/secrets/tls/` (825 days, renewed 30 days before it expires or when the names change). |
+| `MYAI_TLS_REDIRECT_PORT`, `MYAI_TLS_REDIRECT_HTTPS_PORT` | | A plain HTTP port that redirects every request to HTTPS on the given port (default `MYAI_TLS_PORT`), e.g. 8081 published as 80, and 443. |
 | `MYAI_TLS_ALTERNATIVE_NAMES` | | More DNS names or IP addresses of the generated certificate, comma separated. |
 
 ## Volumes

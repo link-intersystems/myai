@@ -1,5 +1,5 @@
-# The myai stack: one myai app that runs the services itself (SearXNG among them), plus the
-# SearXNG MCP tool and nginx.
+# The myai stack: one myai app that runs the services itself (SearXNG among them) and serves
+# HTTPS on 443 (HTTP on 80 redirects there), plus the Docker socket proxy it creates them through.
 #
 #   docker compose up -d --build
 #
@@ -9,7 +9,8 @@
 name: myai
 
 services:
-  # The myai app: UI, dashboard and the router endpoint (/router/). Reached only through nginx.
+  # The myai app: UI, dashboard and the router endpoint (/router/), on 443 with the certificate
+  # ./tls/myai.crt (./configure.sh); port 80 redirects to it. The services reach it on myai:8080.
   myai:
     # A fixed name, so "docker exec myai get-pass" prints the admin's initial password.
     container_name: myai
@@ -29,14 +30,20 @@ services:
       # Group ids that may use the GPU device nodes (getent group render video), added to every
       # Service container that gets GPUs.
       MYAI_DOCKER_DEVICE_GROUPS: ${RENDER_GID:-992},${VIDEO_GID:-44}
-      # Honour the X-Forwarded-* headers nginx sends (scheme, host).
-      SERVER_FORWARD_HEADERS_STRATEGY: framework
       # true: myai does not start the services that ran before (MYAI_SAFE_START=true docker compose up -d).
       MYAI_SAFE_START: ${MYAI_SAFE_START:-false}
-      # nginx terminates TLS, so the app's own HTTPS port (8443) stays off.
-      MYAI_TLS_ENABLED: "false"
+      MYAI_TLS_CERTIFICATE: /tls/myai.crt
+      MYAI_TLS_PRIVATE_KEY: /tls/myai.key
+      MYAI_TLS_REDIRECT_PORT: 8081
+      MYAI_TLS_REDIRECT_HTTPS_PORT: 443
       MYAI_DEVICES_AMDGPU_IDS: /host/usr/share/libdrm/amdgpu.ids
       MYAI_DEVICES_PCI_IDS: /host/usr/share/misc/pci.ids
+    # HTTPS on 443, and 80 redirecting to it. Port 8080 (plain HTTP) is only for the services.
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:80:8081"
+      - "${HTTP_BIND:-0.0.0.0}:443:8443"
+      - "${HTTP_BIND_V6-[::]}:80:8081"
+      - "${HTTP_BIND_V6-[::]}:443:8443"
     volumes:
       # Services, routing strategies and (owner-only) their secrets.
       - myai-data:/data
@@ -47,6 +54,8 @@ services:
       # The host's GPU name databases (packages pci.ids, libdrm-common); the whole directory, so
       # databases installed later and their relative symlinks are seen without a restart.
       - /usr/share:/host/usr/share:ro
+      # The server certificate and its key (./configure.sh writes them).
+      - ./tls:/tls:ro
     networks:
       - default
       - docker-control
@@ -81,26 +90,6 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - docker-control
-
-  nginx:
-    image: nginx:1.27-alpine
-    restart: unless-stopped
-    depends_on:
-      - myai
-    ports:
-      - "${HTTP_BIND:-0.0.0.0}:80:80"
-      - "${HTTP_BIND:-0.0.0.0}:443:443"
-      - "${HTTP_BIND_V6-[::]}:80:80"
-      - "${HTTP_BIND_V6-[::]}:443:443"
-    volumes:
-      - ./nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro
-      - ./nginx/ssl:/etc/nginx/ssl:ro
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      NGINX_SERVER_NAME: ${NGINX_SERVER_NAME:-ai.fritz.box}
-      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
-      NGINX_ENVSUBST_FILTER: "^NGINX_SERVER_NAME$"
 
 networks:
   # Only the myai app and the Docker socket proxy; no route outside.

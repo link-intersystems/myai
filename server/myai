@@ -4,7 +4,7 @@
 # Any command that is not defined below is passed through to `docker compose`
 # with all its arguments, e.g.:
 #   myai up --build          myai logs -f myai
-#   myai down                myai restart nginx
+#   myai down                myai restart myai
 #   myai ps                  myai exec myai ls /plugins
 #
 # Custom commands: add a function named cmd_<name> below. For tab completion,

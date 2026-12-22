@@ -5,7 +5,7 @@
 A self-hosted platform for local AI inference and coding agents. One web app runs your model servers as Docker containers, assigns GPUs to them and routes Anthropic- and OpenAI-compatible requests to them, so coding agents such as Claude Code and OpenCode can work against local models.
 
 ```
- clients, coding agents ──► nginx (TLS) ──► myai app ──► service containers on the network myai-llm
+ clients, coding agents ──► myai app (HTTPS) ──► service containers on the network myai-llm
                                              │  /           web UI: services, devices, profiles, routing, users
                                              │  /router/    Anthropic + OpenAI API, routed and translated
                                              └─ Docker API (through a socket proxy)
@@ -26,7 +26,7 @@ A self-hosted platform for local AI inference and coding agents. One web app run
 
 | Path | Content |
 |---|---|
-| [`server/`](server/README.md) | The server stack: `compose.yaml` (myai app, Docker socket proxy, nginx), nginx config, `configure.sh` for TLS |
+| [`server/`](server/README.md) | The server stack: `compose.yaml` (myai app, Docker socket proxy), `configure.sh` for the TLS certificate |
 | [`server/app/`](server/app/README.md) | The myai app: Spring Boot, hexagonal modules, bundled plugins in `plugins/` |
 | [`server/ansible/`](server/ansible/README.md) | Turns a plain Ubuntu server into a running myai stack, started at boot |
 | [`server/mcp/`](server/mcp) | The SearXNG MCP server, bundled as the image of the SearXNG MCP service |
@@ -123,7 +123,7 @@ docker exec myai get-pass    # the initial password of the user admin
 
 Open `https://<host>:8443` and log in as `admin`. Without a certificate of your own, myai generates a self-signed one for `MYAI_TLS_COMMON_NAME`; `docker exec myai cat /data/secrets/tls/server.crt` prints it, for clients to trust. myai deletes the initial password file once you change the password.
 
-Port 8080 serves plain HTTP for the service containers on `myai-llm` and needs no host port. [`server/compose.yaml`](server/compose.yaml) shows a stack with nginx in front instead.
+Port 8080 serves plain HTTP for the service containers on `myai-llm` and needs no host port.
 
 ### From the repository
 
@@ -138,7 +138,7 @@ Or by hand, on a Linux host with Docker (see [`server/README.md`](server/README.
 
 ```bash
 cd server
-./configure.sh                    # DNS name and TLS certificate for nginx
+./configure.sh                    # DNS name and TLS certificate (tls/myai.crt)
 docker compose up -d --build
 docker exec myai get-pass         # the initial password of the user admin
 ```

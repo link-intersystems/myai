@@ -3,7 +3,9 @@ package com.linkintersystems.myai.boot;
 import com.linkintersystems.myai.adapter.web.certificate.CertificateFiles;
 import com.linkintersystems.myai.adapter.web.certificate.CertificateSubject;
 import com.linkintersystems.myai.adapter.web.certificate.GeneratedServerCertificate;
+import com.linkintersystems.myai.adapter.web.certificate.HttpRedirectConnector;
 import com.linkintersystems.myai.adapter.web.certificate.HttpsConnector;
+import com.linkintersystems.myai.adapter.web.certificate.HttpsRedirect;
 import com.linkintersystems.myai.adapter.web.certificate.ProvidedServerCertificate;
 import com.linkintersystems.myai.adapter.web.certificate.ServerCertificate;
 import java.time.Clock;
@@ -28,5 +30,20 @@ class TlsConfiguration {
     @Bean
     HttpsConnector httpsConnector(TlsProperties tls, ServerCertificate serverCertificate) {
         return new HttpsConnector(tls.port(), serverCertificate);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "myai.tls.redirect", name = "port")
+    static class RedirectConfiguration {
+
+        @Bean
+        HttpsRedirect httpsRedirect(TlsProperties tls) {
+            return new HttpsRedirect(tls.redirect().port(), tls.redirectHttpsPort());
+        }
+
+        @Bean
+        HttpRedirectConnector httpRedirectConnector(HttpsRedirect httpsRedirect) {
+            return new HttpRedirectConnector(httpsRedirect);
+        }
     }
 }

@@ -62,6 +62,23 @@ class TlsSemiIntegrationTest {
         }
     }
 
+    @Test
+    void redirectsItsHttpRedirectPortToTheHttpsPort() throws Exception {
+        int port = freePort();
+        int redirect = freePort();
+
+        try (RunningMyai myai = new RunningMyai(root, new ContainerRuntimePortMock(), List.of("myai.tls.enabled=true",
+                "myai.tls.port=" + port, "myai.tls.redirect.port=" + redirect, "myai.tls.redirect.https-port=443"))) {
+            HttpResponse<String> redirected = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + redirect + "/services?view=all")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertThat(redirected.statusCode()).isEqualTo(301);
+            assertThat(redirected.headers().firstValue("Location")).hasValue("https://localhost/services?view=all");
+            assertThat(myai.get("/login").statusCode()).isEqualTo(200);
+        }
+    }
+
     private HttpResponse<String> httpsGet(Path trusted, int port, String path) throws Exception {
         HttpClient client = HttpClient.newBuilder().sslContext(trusting(trusted)).build();
         return client.send(HttpRequest.newBuilder(URI.create("https://localhost:" + port + path)).build(),

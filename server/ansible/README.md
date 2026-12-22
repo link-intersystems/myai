@@ -54,7 +54,7 @@ Override these in `group_vars/all.yml` or with `-e name=value`:
 ## Things to know
 
 - **Configuration comes from the repository.** `server/.env` and the TLS certificate in
-  `server/nginx/ssl/` are checked in, so the server gets exactly those. To change them,
+  `server/tls/` are checked in, so the server gets exactly those. To change them,
   commit the change, or edit them on the server and accept that the next playbook run
   stops at "Check out the repository" until you set `myai_repo_force=true` (which
   discards the edit).
@@ -63,7 +63,7 @@ Override these in `group_vars/all.yml` or with `-e name=value`:
   kernel driver itself is not installed by this playbook; `/dev/kfd` and `/dev/dri`
   must exist.
 - **Docker group.** Membership takes effect at the next login.
-- **Firewall.** Nothing is configured. nginx publishes ports 80 and 443.
+- **Firewall.** Nothing is configured. The myai app publishes ports 80 and 443.
 
 ## Extending
 

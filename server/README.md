@@ -1,8 +1,8 @@
 # myai server stack
 
-`compose.yaml` runs the myai app (`app/`), a Docker socket proxy and nginx. The services (Ollama, Strata, Open WebUI, SearXNG, SearXNG MCP, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
+`compose.yaml` runs the myai app (`app/`) and a Docker socket proxy. The app serves HTTPS on port 443 with the certificate in `tls/` (port 80 redirects there) and plain HTTP on `myai:8080` for the services only. The services (Ollama, Strata, Open WebUI, SearXNG, SearXNG MCP, external OpenAI-compatible ones) are not Compose services: they are added and started in the myai app, which creates their containers (`myai-<service id>`) on the network `myai-llm`.
 
-| nginx path | Goes to |
+| Path | Goes to |
 |---|---|
 | `/` | the myai app: dashboard, services, routing (`/myai/…` redirects here) |
 | `/router/` | the router endpoint (Anthropic and OpenAI API) for coding agents and other clients |
@@ -11,15 +11,15 @@
 
 1. Stop and disable any Ollama installed on the host, so it does not compete for the
    GPUs: `sudo systemctl disable --now ollama ollama-cpu`.
-2. Nothing else may listen on ports 80/443, so stop and disable any nginx installed on
-   the host.
+2. Nothing else may listen on ports 80/443, so stop and disable any web server (e.g. nginx)
+   installed on the host.
 3. Check `RENDER_GID` / `VIDEO_GID` in `.env` against `getent group render video`, and
    `DOCKER_GID` against `getent group docker`.
 
 ## First start
 
 ```bash
-./configure.sh       # asks for the DNS name, writes nginx/ssl/myai.{crt,key} and NGINX_SERVER_NAME in .env
+./configure.sh       # asks for the DNS name, writes tls/myai.{crt,key}
 docker compose up -d --build --remove-orphans
 docker compose logs myai | grep 'Loaded plugin'
 ```
@@ -80,14 +80,14 @@ ollama run qwen3-coder-next-128k --verbose \
 
 ```bash
 curl -k https://ai.fritz.box/router/v1/models   # model list of the active routing strategy
-docker compose logs --tail 20 myai nginx
+docker compose logs --tail 20 myai
 ../scripts/check-gpus.sh                         # GPU device nodes on the host and in the service containers
 ```
 
 Troubleshooting:
 
-- **502 Bad Gateway, and the nginx container is only `Created`**: something on the host
-  already holds port 80/443.
+- **The myai container is only `Created`** ("port is already allocated"): something on the
+  host already holds port 80/443.
 - **503 from the router**: no routing strategy is active, or the chosen service is not
   running (the answer says which).
 - **IntelliJ IDEA's Claude agent fails on the first prompt of a session with

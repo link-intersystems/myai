@@ -52,6 +52,11 @@ import org.springframework.context.annotation.Configuration;
 public class WebAdapterConfiguration {
 
     @Bean
+    LegacyPathController legacyPathController() {
+        return new LegacyPathController();
+    }
+
+    @Bean
     DashboardController dashboardController(ViewDashboardPort dashboard) {
         return new DashboardController(dashboard);
     }

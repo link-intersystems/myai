@@ -22,8 +22,8 @@ for label in "${labels[@]}"; do
     fi
 done
 
-mkdir -p nginx/ssl
-if [[ -e nginx/ssl/myai.key || -e nginx/ssl/myai.crt ]]; then
+mkdir -p tls
+if [[ -e tls/myai.key || -e tls/myai.crt ]]; then
     read -r -p 'Replace existing myai.key and myai.crt? [y/N]: ' answer
     [[ "$answer" == [yY] || "$answer" == [yY][eE][sS] ]] || exit 0
 fi
@@ -39,24 +39,8 @@ openssl req -x509 -newkey rsa:3072 -sha256 -nodes \
     -subj "/CN=$server_dns" \
     -addext "subjectAltName=DNS:$server_dns"
 
-# Replace the setting, remove duplicate active entries, or append if absent.
-if [[ -f .env ]]; then
-    awk -v dns="$server_dns" '
-        /^[[:space:]]*(export[[:space:]]+)?NGINX_SERVER_NAME[[:space:]]*=/ {
-            if (!found++) print "NGINX_SERVER_NAME=" dns
-            next
-        }
-        { print }
-        END { if (!found) print "NGINX_SERVER_NAME=" dns }
-    ' .env > "$work_dir/env"
-    chmod --reference=.env "$work_dir/env"
-else
-    printf 'NGINX_SERVER_NAME=%s\n' "$server_dns" > "$work_dir/env"
-fi
-
 chmod 600 "$work_dir/myai.key"
 chmod 644 "$work_dir/myai.crt"
-mv -- "$work_dir/myai.key" nginx/ssl/myai.key
-mv -- "$work_dir/myai.crt" nginx/ssl/myai.crt
-mv -- "$work_dir/env" .env
-printf '\nConfigured %s\nCertificate: nginx/ssl/myai.crt\nPrivate key: nginx/ssl/myai.key\nUpdated: .env\n' "$server_dns"
+mv -- "$work_dir/myai.key" tls/myai.key
+mv -- "$work_dir/myai.crt" tls/myai.crt
+printf '\nConfigured %s\nCertificate: tls/myai.crt\nPrivate key: tls/myai.key\nRestart myai to use them: docker compose up -d --force-recreate myai\n' "$server_dns"
