@@ -1,3 +1,4 @@
+import org.springframework.boot.gradle.tasks.bundling.BootJar
 import org.springframework.boot.gradle.tasks.run.BootRun
 
 plugins {
@@ -42,6 +43,14 @@ dependencies {
     bundledPlugins(project(":myai-plugins-searxng"))
     bundledPlugins(project(":myai-plugins-searxng-mcp"))
     bundledPlugins(project(":myai-plugins-strata"))
+}
+
+springBoot {
+    buildInfo()
+}
+
+tasks.named<BootJar>("bootJar") {
+    archiveFileName.set("myai-boot.jar")
 }
 
 val collectBundledPlugins by tasks.registering(Sync::class) {

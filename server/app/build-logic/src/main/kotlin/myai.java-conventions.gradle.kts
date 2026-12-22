@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.linkintersystems"
-version = "1.0.0"
+version = providers.gradleProperty("myaiVersion").get()
 
 java {
     toolchain {

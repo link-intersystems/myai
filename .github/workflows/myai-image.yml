@@ -2,9 +2,9 @@
 # and the repository root as "repository", for LICENSE and NOTICE)
 # and pushes it to Docker Hub.
 #
-#   push to main  -> <repository>:main and <repository>:sha-<short sha>
-#   tag v1.2.3    -> <repository>:1.2.3, :1.2 and :latest
-#   pull request  -> builds only, pushes nothing
+#   tag v1.2.3        -> builds version 1.2.3 and pushes <repository>:1.2.3, :1.2 and :latest
+#                        (numbers only: the plugins carry the version, and myai compares it numerically)
+#   push to main, PR  -> tests and builds the image, pushes nothing
 #
 # Repository settings (Settings > Secrets and variables > Actions):
 #   variable DOCKERHUB_REPOSITORY  e.g. linkintersystems/myai
@@ -59,10 +59,19 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     env:
-      PUSH: ${{ github.event_name != 'pull_request' }}
+      PUSH: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Check the version tag
+        if: env.PUSH == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::$TAG is no version tag: use v<major>.<minor>.<patch>"
+            exit 1
+          }
       - name: Check the Docker Hub settings
         if: env.PUSH == 'true'
         env:
@@ -90,7 +99,6 @@ jobs:
           tags: |
             type=ref,event=branch
             type=ref,event=pr
-            type=sha
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - uses: docker/build-push-action@v6
@@ -101,6 +109,7 @@ jobs:
             repository=.
           platforms: linux/amd64
           push: ${{ env.PUSH == 'true' }}
+          build-args: MYAI_VERSION=${{ env.PUSH == 'true' && steps.meta.outputs.version || '' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
