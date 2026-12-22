@@ -1,5 +1,7 @@
 # myai
 
+[![Docker Hub](https://img.shields.io/docker/v/linkintersystems/myai-app?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/linkintersystems/myai-app)
+
 A self-hosted platform for local AI inference and coding agents. One web app runs your model servers as Docker containers, assigns GPUs to them and routes Anthropic- and OpenAI-compatible requests to them, so coding agents such as Claude Code and OpenCode can work against local models.
 
 ```
@@ -58,7 +60,13 @@ Then open `https://<server>/` and log in as `admin`.
 
 ### Docker image
 
-Releases are published to Docker Hub as `<major>.<minor>.<service>`, `<major>.<minor>` and `latest`. The image overview ([`server/app/docker/DOCKERHUB.md`](server/app/docker/DOCKERHUB.md)) shows a minimal Compose setup.
+Releases are published on Docker Hub as [`linkintersystems/myai-app`](https://hub.docker.com/r/linkintersystems/myai-app), tagged `<major>.<minor>.<service>`, `<major>.<minor>` and `latest`:
+
+```bash
+docker pull linkintersystems/myai-app:latest
+```
+
+The image overview ([`server/app/docker/DOCKERHUB.md`](server/app/docker/DOCKERHUB.md)) shows a minimal Compose setup.
 
 ### Coding agents
 

@@ -29,7 +29,7 @@ docker network create myai-llm
 ```yaml
 services:
   myai:
-    image: linkintersystems/myai:latest
+    image: linkintersystems/myai-app:latest
     container_name: myai
     restart: unless-stopped
     stop_grace_period: 3m
