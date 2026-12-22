@@ -1,4 +1,5 @@
-# Builds the myai app image (server/app/Dockerfile, with server/mcp as the additional context "mcp")
+# Builds the myai app image (server/app/Dockerfile, with server/mcp as the additional context "mcp"
+# and the repository root as "repository", for LICENSE and NOTICE)
 # and pushes it to Docker Hub.
 #
 #   push to main  -> <repository>:main and <repository>:sha-<short sha>
@@ -18,11 +19,15 @@ on:
     paths:
       - 'server/app/**'
       - 'server/mcp/**'
+      - 'LICENSE'
+      - 'NOTICE'
       - '.github/workflows/myai-image.yml'
   pull_request:
     paths:
       - 'server/app/**'
       - 'server/mcp/**'
+      - 'LICENSE'
+      - 'NOTICE'
       - '.github/workflows/myai-image.yml'
   workflow_dispatch:
 
@@ -91,7 +96,9 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: server/app
-          build-contexts: mcp=server/mcp
+          build-contexts: |
+            mcp=server/mcp
+            repository=.
           platforms: linux/amd64
           push: ${{ env.PUSH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}

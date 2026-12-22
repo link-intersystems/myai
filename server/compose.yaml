@@ -16,8 +16,10 @@ services:
     build:
       context: ./app
       # The searxng-mcp plugin bundles server/mcp as the build context of its image.
+      # The image carries the repository's LICENSE and NOTICE.
       additional_contexts:
         mcp: ./mcp
+        repository: ..
     restart: unless-stopped
     # myai stops the services when it stops (up to 2 minutes each, all at once).
     stop_grace_period: 3m
