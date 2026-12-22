@@ -20,7 +20,15 @@ class PluginVersionTest {
     }
 
     @Test
-    void rejectsNonNumericVersions() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new PluginVersion("1.0-SNAPSHOT"));
+    void ordersASnapshotBeforeItsReleaseAndAfterThePreviousRelease() {
+        assertThat(new PluginVersion("1.0.1").isNewerThan(new PluginVersion("1.0.1-SNAPSHOT"))).isTrue();
+        assertThat(new PluginVersion("1.0.1-SNAPSHOT").isNewerThan(new PluginVersion("1.0.0"))).isTrue();
+        assertThat(new PluginVersion("1.0.1-SNAPSHOT")).isNotEqualTo(new PluginVersion("1.0.1"));
+    }
+
+    @Test
+    void rejectsOtherVersions() {
+        assertThatIllegalArgumentException().isThrownBy(() -> new PluginVersion("1.0-rc1"));
+        assertThatIllegalArgumentException().isThrownBy(() -> new PluginVersion("1.0-snapshot"));
     }
 }

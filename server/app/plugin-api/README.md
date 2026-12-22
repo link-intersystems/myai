@@ -4,7 +4,7 @@ The versioned plugin API that service type and routing strategy type plugins imp
 
 A plugin is a JAR with:
 
-- manifest attributes `Myai-Plugin-Id`, `Myai-Plugin-Version` and `Myai-Plugin-Api-Version` (`PluginManifest`); the app loads it if the API version has the same major and at most the minor of `MyaiPlugin.API_VERSION`;
+- manifest attributes `Myai-Plugin-Id`, `Myai-Plugin-Version` (digits and dots, optionally `-SNAPSHOT`, which is older than its release) and `Myai-Plugin-Api-Version` (`PluginManifest`); the app loads it if the API version has the same major and at most the minor of `MyaiPlugin.API_VERSION`;
 - exactly one `MyaiPlugin` registered in `META-INF/services/com.linkintersystems.myai.plugin.api.MyaiPlugin`, implementing exactly one plugin kind (API 1.12): `LlmServicePlugin` (`llmServiceTypes()`), `RoutingPlugin` (`routingStrategyTypes()`) or `AgentPlugin` (`agentSupports()`); `MyaiPlugin` is sealed to these, and the app rejects a plugin that implements more than one;
 - Thymeleaf templates under `templates/` (rendered via `PageContext.render(name, variables)`) and assets under `static/` (served at `/plugins/{id}/…`).
 

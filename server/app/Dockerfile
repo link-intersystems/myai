@@ -2,14 +2,12 @@
 # additional context "mcp" (the searxng-mcp plugin bundles it as its image's build context) and the
 # repository root as "repository" (only its LICENSE and NOTICE are used).
 FROM eclipse-temurin:25-jdk AS build
-# The version of the jar (myaiVersion); empty: the one in gradle.properties.
-ARG MYAI_VERSION
 WORKDIR /workspace
 COPY . .
 COPY --from=mcp . /mcp
 # Gradle and the dependencies are kept in a build cache, so they are downloaded only once.
 RUN --mount=type=cache,target=/root/.gradle chmod +x gradlew \
-    && ./gradlew --no-daemon ${MYAI_VERSION:+-PmyaiVersion=$MYAI_VERSION} :myai-boot:bootJar :myai-boot:collectBundledPlugins -x test
+    && ./gradlew --no-daemon :myai-boot:bootJar :myai-boot:collectBundledPlugins -x test
 
 # Debian-based JRE (not Alpine): docker-java's Unix socket support needs glibc.
 FROM eclipse-temurin:25-jre

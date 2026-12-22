@@ -50,6 +50,7 @@ Scripts use built-in commands wherever possible, so they need nothing installed 
 ## Other tools
 
 - `tools/idea/formatter/` — Dockerized IntelliJ IDEA command-line formatter for batch-formatting the repo using `.idea/codeStyles/Project.xml`; see `tools/idea/formatter/README.md` for build/run invocations and flag details.
+- `scripts/release.sh` — releases `myaiVersion` (Maven style, `<major>.<minor>.<service>-SNAPSHOT` between releases, `server/app/gradle.properties`): commits it without `-SNAPSHOT`, tags that commit `v<version>`, commits the next service version with `-SNAPSHOT` and pushes branch and tag (`-n` dry run, `-y` no question, `-r` remote); the tag builds and pushes the image.
 - `scripts/check-gpus.sh` — run on the myai server to list the host's GPU device nodes, each GPU's VRAM use and load by PCI address (the kernel's view, to compare with the devices page), and the device nodes Docker passed into each running service container.
 
 ## Agent skills

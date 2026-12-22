@@ -2,9 +2,9 @@
 # and the repository root as "repository", for LICENSE and NOTICE)
 # and pushes it to Docker Hub.
 #
-# Every push runs the tests. Only a pushed version tag builds and pushes the image: tag v1.2.3
-# builds version 1.2.3 and pushes <repository>:1.2.3, :1.2 and :latest (numbers only: the
-# plugins carry the version, and myai compares it numerically).
+# Every push runs the tests. Only a pushed release tag builds and pushes the image: tag v1.2.3,
+# made by scripts/release.sh on the commit whose myaiVersion (server/app/gradle.properties) is
+# 1.2.3, pushes <repository>:1.2.3, :1.2 and :latest.
 #
 # Repository settings (Settings > Secrets and variables > Actions):
 #   variable DOCKERHUB_REPOSITORY  e.g. linkintersystems/myai
@@ -46,15 +46,16 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Check the version tag
+      - uses: actions/checkout@v4
+      - name: Check that the tag is the release of the tagged commit
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo "::error::$TAG is no version tag: use v<major>.<minor>.<patch>"
+          version=$(sed -n 's/^myaiVersion=//p' server/app/gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "v$version" ]] || {
+            echo "::error::Tag $TAG does not release myaiVersion $version of its commit: release with scripts/release.sh"
             exit 1
           }
-      - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - name: Check the Docker Hub settings
         env:
@@ -89,7 +90,6 @@ jobs:
             repository=.
           platforms: linux/amd64
           push: true
-          build-args: MYAI_VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
