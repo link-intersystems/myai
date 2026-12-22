@@ -115,6 +115,13 @@ The situation where a service is to be started while a running service shares on
 **Available model**:
 A model that a service can serve: for an open model selection, every model installed on it; for a fixed model selection, the one model chosen from its model catalog.
 
+**Installed model**:
+A model whose files are in a service's model storage, whether or not the service is running. For a fixed model selection, several models can be installed while only the chosen one is available.
+_Avoid_: Downloaded model, pulled model
+
+**Model manager**:
+The part of a service's page that lists its installed models, installs and removes them, and shows the free disk space of their storage; it works whether or not the service is running.
+
 **Model catalog**:
 The predefined set of models a service type with a fixed model selection can run.
 

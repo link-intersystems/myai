@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Not linked from any page; delete after the "Model manager UI" ticket is resolved.
+  Question: how should the model manager section look and behave on the service page?
+  Plan: three variants of the model manager section on a copy of /services/{id} (real myai.css, stub data, no backend),
+  switchable via ?variant=A|B|C and the bottom bar (← / → keys). Right-hand controls simulate service type,
+  running/stopped (handover), a full disk and a failing install.
+  Open it by double-click (it loads the app's myai.css from the repo).
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Model manager (prototype)</title>
+    <link rel="stylesheet" href="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai.css">
+    <style>
+        .proto-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+            padding: 6px 12px; border-radius: 999px; background: #111; color: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 40%); font: 13px system-ui; z-index: 10; }
+        .proto-bar button { background: #333; color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+        .proto-sim { position: fixed; top: 70px; right: 8px; width: 240px; padding: 8px; border: 2px dashed #c0c; font: 12px system-ui; background: var(--bg, #fff); z-index: 5; }
+        .proto-sim h4 { margin: 0 0 4px; color: #c0c; }
+        .proto-sim label { display: block; margin: 3px 0; }
+        .proto-sim pre { max-height: 240px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+        main { margin-right: 260px; }
+        .mm table { border-collapse: collapse; width: 100%; }
+        .mm th, .mm td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #8884; }
+        .mm td.num, .mm th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .bar { height: 14px; background: #8883; border-radius: 4px; overflow: hidden; display: flex; }
+        .bar > span { display: block; height: 100%; background: #4a8; border-right: 1px solid #fff8; }
+        .bar.warn > span { background: #d84; }
+        .bar > span.other { background: #999; }
+        .bar > span.sel { outline: 2px solid #c0c; outline-offset: -2px; }
+        .progress { height: 8px; background: #8883; border-radius: 4px; overflow: hidden; min-width: 120px; }
+        .progress > span { display: block; height: 100%; background: #48c; }
+        .tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #8883; margin-left: 4px; }
+        .tag.incomplete { background: #d846; } .tag.selected { background: #48c6; } .tag.loaded { background: #4a86; }
+        .err { color: #c33; } .warning-text { color: #d84; }
+        .grid2 { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+        .card { border: 1px solid #8885; border-radius: 6px; padding: 8px 12px; }
+        .ops li { margin: 4px 0; }
+        .failed pre { font-size: 11px; background: #c331; padding: 4px; margin: 4px 0; }
+        .seg-legend span { margin-right: 10px; font-size: 12px; }
+        .combo { position: relative; display: inline-block; }
+        .combo ul { position: absolute; left: 0; top: 100%; margin: 0; padding: 0; list-style: none; background: var(--bg, #fff); border: 1px solid #8886; min-width: 260px; z-index: 3; }
+        .combo li { padding: 3px 8px; cursor: pointer; } .combo li:hover { background: #8882; }
+        .hint { font-size: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1><a class="brand" href="#"><img src="../../../server/app/adapter/in/web/src/main/resources/static/myai-assets/myai-logo.svg" alt="myai" width="36" height="36"></a></h1>
+    <nav><a href="#">Dashboard</a> · <a href="#">Services</a> · <a href="#">Routing</a> · <a href="#">Users</a></nav>
+    <form class="user"><a href="#">admin</a><button type="button">Log out</button></form>
+</header>
+<main>
+    <p><a href="#">Services</a></p>
+    <h2 id="svc-name">Ollama</h2>
+    <p class="muted" id="svc-type">Ollama</p>
+    <section class="lifecycle">
+        <p>State: <span id="state"></span></p>
+        <form><button type="button" id="toggle-run"></button></form>
+        <a href="#">Files</a>
+    </section>
+    <section class="mm" id="mm"></section>
+    <section>
+        <h3>Logs</h3>
+        <pre class="logs">time=2026-12-22T09:12:01 level=INFO msg="Listening on [::]:11434"</pre>
+    </section>
+</main>
+
+<div class="proto-sim">
+    <h4>Prototype controls</h4>
+    <label><input type="radio" name="type" value="ollama" checked> Ollama</label>
+    <label><input type="radio" name="type" value="strata"> Strata</label>
+    <label><input type="checkbox" id="full"> disk almost full</label>
+    <label><input type="checkbox" id="fail"> next install fails</label>
+    <button type="button" id="reset">reset</button>
+    <pre id="state-dump"></pre>
+</div>
+
+<div class="proto-bar"><button id="prev">‹</button><span id="variant-label"></span><button id="next">›</button></div>
+
+<script>
+const GB = 1024 ** 3;
+const VARIANTS = { A: 'A: table with inline jobs', B: 'B: storage card + list + operations', C: 'C: disk bar first, combo install' };
+const SUGGEST = {
+    ollama: ['qwen3-coder:30b', 'qwen3.6:35b-a3b', 'devstral:24b', 'gpt-oss:20b', 'llama3.3:70b', 'phi4-reasoning:14b'],
+    strata: ['qwen/IQ3_S', 'qwen/Q4_K_M', 'glm/IQ3_S', 'deepseek/IQ2_XXS']
+};
+const SIZES = { 'qwen3-coder:30b': 18.6, 'qwen3.6:35b-a3b': 22.1, 'devstral:24b': 14.3, 'gpt-oss:20b': 13.8, 'llama3.3:70b': 42.5, 'phi4-reasoning:14b': 11.1,
+    'qwen/IQ3_S': 41.2, 'qwen/Q4_K_M': 58.0, 'glm/IQ3_S': 47.3, 'deepseek/IQ2_XXS': 61.0 };
+const ROUTES = { 'qwen3-coder:30b': ['coding', 'default'], 'devstral:24b': ['explore'] };
+
+function initial(type) {
+    return type === 'ollama'
+        ? { type, running: true, listing: false, selected: null, loaded: ['qwen3-coder:30b'],
+            models: [{ name: 'qwen3-coder:30b', size: 18.6, complete: true }, { name: 'devstral:24b', size: 14.3, complete: true }, { name: 'gpt-oss:20b', size: 5.2, complete: false }],
+            ops: [], failed: [], total: 3700, other: 2100, error: null, picked: null, confirm: null }
+        : { type, running: false, listing: false, selected: 'qwen/IQ3_S', loaded: [],
+            models: [{ name: 'qwen/IQ3_S', size: 41.2, complete: true }, { name: 'glm/IQ3_S', size: 12.0, complete: false }],
+            ops: [], failed: [], total: 3700, other: 2100, error: null, picked: null, confirm: null };
+}
+let s = initial('ollama');
+let variant = new URLSearchParams(location.search).get('variant') || 'A';
+
+const used = () => s.models.reduce((a, m) => a + m.size, 0);
+const free = () => Math.max(0, s.total - s.other - used() - (document.getElementById('full').checked ? 1560 : 0));
+const warn = () => free() / s.total < 0.10;
+const fmt = gb => gb >= 1000 ? (gb / 1000).toFixed(2) + ' TB' : gb.toFixed(1) + ' GB';
+const installed = n => s.models.find(m => m.name === n);
+const esc = t => String(t).replace(/[&<"]/g, c => ({ '&': '&amp;', '<': '&lt;', '"': '&quot;' }[c]));
+
+function invalid(name) {
+    if (!name) return 'Enter a model name.';
+    if (s.type === 'strata' && !/^[a-z0-9-]+\/[A-Za-z0-9_]+$/.test(name)) return 'Strata models are written family/size, e.g. qwen/IQ3_S.';
+    if (s.type === 'ollama' && !/^[a-z0-9._\/-]+(:[A-Za-z0-9._-]+)?$/.test(name)) return 'Not an Ollama model name, e.g. qwen3-coder:30b.';
+    if (installed(name)?.complete) return 'Already installed.';
+    if (s.ops.some(o => o.name === name)) return 'Already queued.';
+    return null;
+}
+function install(name) {
+    s.error = invalid(name);
+    if (s.error) return render();
+    s.ops.push({ kind: 'install', name, progress: 0, text: 'waiting', state: 'queued' });
+    s.picked = null;
+    render();
+}
+function remove(name) {
+    const r = ROUTES[name] || [];
+    const isLoaded = s.loaded.includes(name);
+    if ((r.length || isLoaded) && s.confirm !== name) { s.confirm = name; return render(); }
+    s.confirm = null;
+    s.ops.push({ kind: 'remove', name, progress: 0, text: 'waiting', state: 'queued' });
+    render();
+}
+function cancel(i) { s.ops.splice(i, 1); render(); }
+function toggleRun() {
+    s.running = !s.running;
+    const cur = s.ops[0];
+    if (cur && cur.state === 'running') { cur.text = 'handing over…'; cur.handover = 3; }
+    if (!s.running) { s.loaded = []; }
+    s.listing = !s.running && s.type === 'ollama';
+    if (s.listing) setTimeout(() => { s.listing = false; render(); }, 1500);
+    render();
+}
+setInterval(() => {
+    const cur = s.ops[0];
+    if (!cur) return;
+    if (cur.state === 'queued') { cur.state = 'running'; cur.text = s.running ? 'running in the service (exec)' : 'running in a task container'; }
+    if (cur.handover) { if (--cur.handover === 0) cur.text = s.running ? 'running in the service (exec)' : 'running in a task container'; return render(); }
+    if (cur.kind === 'remove') {
+        s.models = s.models.filter(m => m.name !== cur.name); s.ops.shift(); return render();
+    }
+    const full = (SIZES[cur.name] || 9);
+    cur.progress = Math.min(1, cur.progress + 0.12);
+    if (document.getElementById('fail').checked && cur.progress > 0.5) {
+        s.failed.push({ name: cur.name, lines: ['pulling 4c0b3f8a… 52%', 'Error: write /root/.ollama/models/blobs/sha256-4c0b…-partial: no space left on device'] });
+        const m = installed(cur.name) || (s.models.push({ name: cur.name, size: 0, complete: false }), installed(cur.name));
+        m.size = full * cur.progress; m.complete = false;
+        document.getElementById('fail').checked = false; s.ops.shift(); return render();
+    }
+    let m = installed(cur.name);
+    if (!m) { m = { name: cur.name, size: 0, complete: false }; s.models.push(m); }
+    m.size = full * cur.progress;
+    cur.text = (s.type === 'ollama' ? 'pulling ' : 'downloading shards ') + Math.round(cur.progress * 100) + ' % · ' + fmt(m.size) + ' of ' + fmt(full);
+    if (cur.progress >= 1) { m.complete = true; m.size = full; s.ops.shift(); }
+    render();
+}, 700);
+
+// ---------- shared pieces ----------
+function tags(m) {
+    let t = '';
+    if (!m.complete && !s.ops.some(o => o.name === m.name && o.kind === 'install')) t += '<span class="tag incomplete">incomplete</span>';
+    if (s.selected === m.name) t += '<span class="tag selected">selected</span>';
+    if (s.loaded.includes(m.name)) t += '<span class="tag loaded">loaded</span>';
+    return t;
+}
+function actions(m) {
+    const busy = s.ops.some(o => o.name === m.name);
+    let a = '';
+    if (!m.complete && !busy) a += `<button type="button" data-install="${esc(m.name)}">Resume</button> `;
+    if (s.selected === m.name) a += `<button type="button" disabled>Remove</button> <span class="muted hint">selected; choose another model first</span>`;
+    else a += `<button type="button" data-remove="${esc(m.name)}" ${busy ? 'disabled' : ''}>Remove</button>`;
+    if (s.confirm === m.name) {
+        const r = ROUTES[m.name] || [];
+        a += `<div class="warning-text hint">${s.loaded.includes(m.name) ? 'Loaded right now. ' : ''}${r.length ? 'Used by the routes ' + r.map(x => '<b>' + x + '</b>').join(', ') + '; they fail until it is installed again. ' : ''}
+            <button type="button" data-remove="${esc(m.name)}">Remove anyway</button> <button type="button" data-noconfirm>Keep</button></div>`;
+    }
+    return a;
+}
+function diskLine() {
+    const f = free();
+    return `<span class="${warn() ? 'warning-text' : ''}">${fmt(f)} free of ${fmt(s.total)}</span>${warn() ? ' <span class="warning-text">· less than 10 % free</span>' : ''}`;
+}
+function plainBar() {
+    const pct = 100 * (s.total - free()) / s.total;
+    return `<div class="bar ${warn() ? 'warn' : ''}"><span style="width:${pct}%"></span></div>`;
+}
+function datalist() {
+    return `<datalist id="mm-suggest">${SUGGEST[s.type].map(n => `<option value="${esc(n)}" label="${installed(n)?.complete ? '✓ installed' : installed(n) ? 'incomplete' : ''}">`).join('')}</datalist>`;
+}
+function installField(label = 'Install') {
+    return `<p><label>Model <input id="mm-name" list="mm-suggest" size="28" placeholder="${s.type === 'ollama' ? 'e.g. qwen3-coder:30b' : 'e.g. qwen/IQ3_S'}"></label>
+        <button type="button" id="mm-install">${label}</button>
+        ${s.error ? `<span class="err hint">${esc(s.error)}</span>` : ''}</p>${datalist()}`;
+}
+function opItem(o, i) {
+    return o.state === 'queued'
+        ? `${o.kind} <b>${esc(o.name)}</b> <span class="muted">waiting</span> <button type="button" data-cancel="${i}">Cancel</button>`
+        : `${o.kind} <b>${esc(o.name)}</b> <span class="progress" style="display:inline-block;vertical-align:middle;width:160px"><span style="width:${o.progress * 100}%"></span></span>
+           <span class="muted hint">${esc(o.text)}</span> <button type="button" data-cancel="${i}">Cancel</button>`;
+}
+function failedList() {
+    return s.failed.map((f, i) => `<div class="failed"><span class="err">Install of <b>${esc(f.name)}</b> failed</span> <button type="button" data-dismiss="${i}">Dismiss</button><pre>${f.lines.map(esc).join('\n')}</pre></div>`).join('');
+}
+function listingNote() { return s.listing ? '<p class="muted">listing… (starting Ollama in a task container)</p>' : ''; }
+function stoppedNote() { return s.running ? '' : '<p class="muted hint">The service is stopped: installs and removals run in a task container.</p>'; }
+
+// ---------- variant A: one table, jobs inline as rows ----------
+function variantA() {
+    const rows = s.models.map(m => {
+        const op = s.ops.findIndex(o => o.name === m.name);
+        const o = s.ops[op];
+        return `<tr><td>${esc(m.name)}${tags(m)}</td><td class="num">${fmt(m.size)}</td>
+            <td>${o ? opItem(o, op) : actions(m)}</td></tr>`;
+    }).join('');
+    const queuedNew = s.ops.map((o, i) => installed(o.name) ? '' : `<tr><td>${esc(o.name)}</td><td class="num">–</td><td>${opItem(o, i)}</td></tr>`).join('');
+    return `<h3>Models</h3>
+        <p>Disk: ${diskLine()}</p>${plainBar()}
+        ${installField()}
+        ${stoppedNote()}${listingNote()}${failedList()}
+        <table><thead><tr><th>Model</th><th class="num">Size</th><th></th></tr></thead><tbody>${s.listing ? '' : rows + queuedNew}</tbody></table>`;
+}
+
+// ---------- variant B: storage card left, list right, operations strip ----------
+function variantB() {
+    const rows = s.models.map(m => `<tr><td>${esc(m.name)}${tags(m)}</td><td class="num">${fmt(m.size)}</td><td>${actions(m)}</td></tr>`).join('');
+    return `<h3>Models</h3>
+        <div class="grid2">
+            <div class="card"><h4>Storage</h4>
+                <p style="font-size:22px;margin:4px 0" class="${warn() ? 'warning-text' : ''}">${fmt(free())} free</p>
+                <p class="muted">of ${fmt(s.total)} · models use ${fmt(used())}</p>
+                ${plainBar()}
+                <p class="muted hint">${s.type === 'ollama' ? '/srv/myai/ollama (host path)' : 'Docker volume strata-data'}</p>
+            </div>
+            <div>
+                ${installField()}
+                ${stoppedNote()}${listingNote()}
+                <table><thead><tr><th>Installed</th><th class="num">Size</th><th></th></tr></thead><tbody>${s.listing ? '' : rows}</tbody></table>
+            </div>
+        </div>
+        <div class="card" style="margin-top:12px"><h4>Operations</h4>
+            ${s.ops.length || s.failed.length ? '<ol class="ops">' + s.ops.map((o, i) => '<li>' + opItem(o, i) + '</li>').join('') + '</ol>' + failedList() : '<p class="muted">none</p>'}
+        </div>`;
+}
+
+// ---------- variant C: disk bar of model segments first, combo install ----------
+function variantC() {
+    const segs = s.models.map((m, i) => `<span title="${esc(m.name)} · ${fmt(m.size)}" data-pick="${esc(m.name)}" class="${s.picked === m.name ? 'sel' : ''}"
+        style="width:${100 * m.size / s.total * 20}%;background:hsl(${i * 70 + 140} 50% 50%)"></span>`).join('');
+    const legend = s.models.map((m, i) => `<span data-pick="${esc(m.name)}" style="cursor:pointer"><b style="color:hsl(${i * 70 + 140} 50% 45%)">■</b> ${esc(m.name)} ${fmt(m.size)}${tags(m)}</span>`).join('');
+    const p = s.picked && installed(s.picked);
+    const combo = `<div class="combo"><input id="mm-name" size="30" placeholder="Install a model…" autocomplete="off">
+        <ul id="mm-combo" hidden>${SUGGEST[s.type].map(n => `<li data-fill="${esc(n)}">${esc(n)} ${installed(n)?.complete ? '<span class="tag loaded">✓ installed</span>' : installed(n) ? '<span class="tag incomplete">incomplete</span>' : ''}</li>`).join('')}</ul></div>
+        <button type="button" id="mm-install">Install</button> ${s.error ? `<span class="err hint">${esc(s.error)}</span>` : ''}`;
+    return `<h3>Models <span class="muted hint">${diskLine()}</span></h3>
+        <p class="muted hint">Bar scaled ×20 to show the models next to the free space; click a model.</p>
+        <div class="bar ${warn() ? 'warn' : ''}" style="height:28px">${s.listing ? '' : segs}</div>
+        <p class="seg-legend">${s.listing ? '' : legend}</p>
+        ${listingNote()}
+        ${p ? `<div class="card"><b>${esc(p.name)}</b> · ${fmt(p.size)} ${tags(p)}<br>${actions(p)}</div>` : ''}
+        <p>${combo}</p>
+        ${stoppedNote()}
+        ${s.ops.map((o, i) => '<p>' + opItem(o, i) + '</p>').join('')}${failedList()}`;
+}
+
+function render() {
+    document.getElementById('svc-name').textContent = s.type === 'ollama' ? 'Ollama' : 'Strata';
+    document.getElementById('svc-type').textContent = s.type === 'ollama' ? 'Ollama' : 'Strata';
+    document.getElementById('state').innerHTML = s.running ? '<span class="running">running</span>' : '<span class="stopped">stopped</span>';
+    document.getElementById('toggle-run').textContent = s.running ? 'Stop' : 'Start';
+    const typed = document.getElementById('mm-name')?.value || '';
+    const hadFocus = document.activeElement?.id === 'mm-name';
+    const comboOpen = document.getElementById('mm-combo') && !document.getElementById('mm-combo').hidden;
+    document.getElementById('mm').innerHTML = { A: variantA, B: variantB, C: variantC }[variant]();
+    const inp = document.getElementById('mm-name');
+    if (inp) inp.value = typed;
+    if (inp && hadFocus) { inp.focus(); inp.setSelectionRange(typed.length, typed.length); }
+    if (comboOpen) document.getElementById('mm-combo').hidden = false;
+    document.getElementById('variant-label').textContent = VARIANTS[variant];
+    document.getElementById('state-dump').textContent = JSON.stringify({ variant, type: s.type, running: s.running, freeGB: +free().toFixed(1),
+        models: s.models.map(m => `${m.name} ${m.size.toFixed(1)}GB${m.complete ? '' : ' (incomplete)'}`), ops: s.ops.map(o => `${o.kind} ${o.name}: ${o.state} ${o.text}`), error: s.error }, null, 1);
+}
+
+document.addEventListener('click', e => {
+    const t = e.target.closest('[data-install],[data-remove],[data-cancel],[data-dismiss],[data-noconfirm],[data-pick],[data-fill],#mm-install,#toggle-run,#prev,#next,#reset');
+    const combo = document.getElementById('mm-combo');
+    if (combo && e.target.id === 'mm-name') { combo.hidden = false; return; }
+    if (combo) combo.hidden = true;
+    if (!t) return;
+    if (t.id === 'mm-install') install(document.getElementById('mm-name').value.trim());
+    else if (t.id === 'toggle-run') toggleRun();
+    else if (t.id === 'prev' || t.id === 'next') {
+        const k = Object.keys(VARIANTS); variant = k[(k.indexOf(variant) + (t.id === 'next' ? 1 : k.length - 1)) % k.length];
+        history.replaceState(null, '', '?variant=' + variant); render();
+    }
+    else if (t.id === 'reset') { s = initial(s.type); render(); }
+    else if (t.dataset.install) install(t.dataset.install);
+    else if (t.dataset.remove) remove(t.dataset.remove);
+    else if (t.dataset.cancel) cancel(+t.dataset.cancel);
+    else if (t.dataset.dismiss) { s.failed.splice(+t.dataset.dismiss, 1); render(); }
+    else if ('noconfirm' in t.dataset) { s.confirm = null; render(); }
+    else if (t.dataset.pick) { s.picked = s.picked === t.dataset.pick ? null : t.dataset.pick; render(); }
+    else if (t.dataset.fill) { document.getElementById('mm-name').value = t.dataset.fill; }
+});
+document.querySelectorAll('input[name=type]').forEach(r => r.addEventListener('change', () => { s = initial(r.value); render(); }));
+document.getElementById('full').addEventListener('change', render);
+document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight') document.getElementById('next').click();
+    if (e.key === 'ArrowLeft') document.getElementById('prev').click();
+});
+render();
+</script>
+</body>
+</html>
