@@ -18,7 +18,17 @@
 <th:block th:fragment="header">
 <header>
     <h1><a class="brand" th:href="@{/}"><img th:src="@{/myai-assets/myai-logo.svg}" alt="myai" width="36" height="36"></a></h1>
-    <nav th:if="${currentUser}"><a th:href="@{/}">Dashboard</a><a th:href="@{/services}">Services</a><a th:href="@{/devices}">Devices</a><a th:href="@{/routing}">Routing</a><a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}">Profiles</a><a th:if="${currentUser.admin()}" th:href="@{/audit}">Audit log</a><a th:if="${currentUser.admin()}" th:href="@{/users}">Users</a><a th:if="${currentUser.admin()}" th:href="@{/secrets}">Secrets</a><a th:if="${currentUser.admin()}" th:href="@{/tools}">Tools</a></nav>
+    <nav th:if="${currentUser}">
+        <a th:href="@{/}" th:classappend="${currentPage == ''} ? 'active'" th:attr="aria-current=${currentPage == ''} ? 'page' : null">Dashboard</a>
+        <a th:href="@{/services}" th:classappend="${currentPage == 'services'} ? 'active'" th:attr="aria-current=${currentPage == 'services'} ? 'page' : null">Services</a>
+        <a th:href="@{/devices}" th:classappend="${currentPage == 'devices'} ? 'active'" th:attr="aria-current=${currentPage == 'devices'} ? 'page' : null">Devices</a>
+        <a th:href="@{/routing}" th:classappend="${currentPage == 'routing'} ? 'active'" th:attr="aria-current=${currentPage == 'routing'} ? 'page' : null">Routing</a>
+        <a th:if="${profilesEnabled == true or currentUser.admin()}" th:href="@{/profiles}" th:classappend="${currentPage == 'profiles'} ? 'active'" th:attr="aria-current=${currentPage == 'profiles'} ? 'page' : null">Profiles</a>
+        <a th:if="${currentUser.admin()}" th:href="@{/audit}" th:classappend="${currentPage == 'audit'} ? 'active'" th:attr="aria-current=${currentPage == 'audit'} ? 'page' : null">Audit log</a>
+        <a th:if="${currentUser.admin()}" th:href="@{/users}" th:classappend="${currentPage == 'users'} ? 'active'" th:attr="aria-current=${currentPage == 'users'} ? 'page' : null">Users</a>
+        <a th:if="${currentUser.admin()}" th:href="@{/secrets}" th:classappend="${currentPage == 'secrets'} ? 'active'" th:attr="aria-current=${currentPage == 'secrets'} ? 'page' : null">Secrets</a>
+        <a th:if="${currentUser.admin()}" th:href="@{/tools}" th:classappend="${currentPage == 'tools'} ? 'active'" th:attr="aria-current=${currentPage == 'tools'} ? 'page' : null">Tools</a>
+    </nav>
     <form class="profile-select" method="post" th:action="@{/profiles/switch}"
           th:if="${currentUser != null and profileSwitching != null and profileSwitching.choices().enabled()}"
           th:with="choices=${profileSwitching.choices()}">

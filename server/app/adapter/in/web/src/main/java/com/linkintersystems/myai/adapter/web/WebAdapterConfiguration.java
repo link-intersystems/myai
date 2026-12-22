@@ -52,6 +52,11 @@ import org.springframework.context.annotation.Configuration;
 public class WebAdapterConfiguration {
 
     @Bean
+    CurrentPageFilter currentPageFilter() {
+        return new CurrentPageFilter();
+    }
+
+    @Bean
     LegacyPathController legacyPathController() {
         return new LegacyPathController();
     }

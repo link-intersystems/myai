@@ -4,7 +4,6 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main th:with="admin=${currentUser.admin()}, switching=${profileSwitching.running()}">
-    <h2>Profiles</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <form method="post" th:if="${admin}" th:action="@{/profiles/feature}">
         <label><input type="checkbox" name="enabled" value="true" th:checked="${profiles.enabled()}">

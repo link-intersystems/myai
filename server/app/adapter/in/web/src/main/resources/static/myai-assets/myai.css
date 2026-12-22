@@ -29,6 +29,7 @@ header h1 a.brand img { display: block; }
 header nav { display: flex; flex-wrap: wrap; gap: 4px; }
 header nav a { padding: 8px 12px; border-radius: var(--radius); color: var(--fg); text-decoration: none; transition: background-color .2s; }
 header nav a:hover { background: var(--surface-hover); }
+header nav a.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 header form.user { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 header form.user a { color: var(--fg); font-weight: 500; text-decoration: none; }
 header .login-timer { font-size: 12px; }

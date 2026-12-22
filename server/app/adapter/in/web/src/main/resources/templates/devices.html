@@ -12,7 +12,6 @@
 <header th:replace="~{layout :: header}"></header>
 <main id="devices" th:data-refresh="@{/devices/cards}">
     <div th:fragment="cards" class="device-cards">
-        <h2>Devices</h2>
         <div class="toolbar" role="toolbar" aria-label="Devices">
             <button type="button" data-cards="expand">Expand all</button>
             <button type="button" data-cards="collapse">Collapse all</button>

@@ -4,7 +4,6 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-    <h2>Routing</h2>
     <p class="muted">Clients use <code>/router</code> as their
         Anthropic or OpenAI base URL. At most one routing strategy is active; it decides where each request goes.</p>
     <p class="error" th:if="${error}" th:text="${error}"></p>

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class LlmProfilesSemiIntegrationTest {
 
-    private static final String NAV_ENTRY = "href=\"/profiles\">Profiles</a>";
+    private static final String NAV_ENTRY = ">Profiles</a>";
     private static final String NO_ACTIVE_PROFILE_SELECTED = "value=\"\" selected=\"selected\">No active profile</option>";
     private static final String NOTICE = "<strong>Cloud</strong> is no longer the active profile.";
 

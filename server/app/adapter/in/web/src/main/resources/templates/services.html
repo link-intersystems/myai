@@ -4,7 +4,6 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-    <h2>Services</h2>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <div class="service-list" th:unless="${services.isEmpty()}">
         <div class="service-head page-title" th:each="s : ${services}">

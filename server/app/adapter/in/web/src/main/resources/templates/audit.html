@@ -4,7 +4,6 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-    <h2>Audit log</h2>
     <p class="saved" th:if="${notice}" th:text="${notice}"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <section id="audit-settings" th:if="${currentUser.admin()}">
