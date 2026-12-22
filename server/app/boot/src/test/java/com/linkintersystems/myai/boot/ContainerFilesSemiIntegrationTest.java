@@ -94,12 +94,12 @@ class ContainerFilesSemiIntegrationTest {
             assertThat(visitor.get(service + "/files").statusCode()).isEqualTo(403);
             assertThat(visitor.get(service + "/files/download?path=/etc/hostname").statusCode()).isEqualTo(403);
             assertThat(visitor.get(service).body()).doesNotContain(service + "/files");
-            assertThat(admin.get("/users").body()).contains("Allow browsing container files");
+            assertThat(admin.get("/users?tab=settings").body()).contains("Allow browsing container files");
 
             assertThat(admin.post("/users/container-files", Map.of("budgetSeconds", List.of("30"), "budgetMegabytes",
                     List.of("2048"), "previewKilobytes", List.of("512"), "maxEntries", List.of("5000"))).statusCode()).isEqualTo(302);
 
-            assertThat(admin.get("/users").body()).contains("value=\"30\"").contains("value=\"2048\"").contains("value=\"512\"")
+            assertThat(admin.get("/users?tab=settings").body()).contains("value=\"30\"").contains("value=\"2048\"").contains("value=\"512\"")
                     .contains("value=\"5000\"");
             assertThat(admin.get(service + "/files").statusCode()).isEqualTo(404);
             assertThat(admin.get(service + "/files/download?path=/etc/hostname").statusCode()).isEqualTo(404);

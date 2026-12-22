@@ -19,6 +19,44 @@ class UsersSemiIntegrationTest {
     private Path root;
 
     @Test
+    void savesAllSettingsWithOneSave() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root)) {
+            assertThat(admin.get("/users").body()).contains(">User settings</a>").contains("aria-current=\"page\" class=\"active\">Users</a>")
+                    .doesNotContain("id=\"settings\"").contains("<table class=\"trailing-actions\">");
+            assertThat(admin.get("/users?tab=settings").body()).contains("id=\"settings\"")
+                    .containsOnlyOnce("<button type=\"submit\">Save</button>").doesNotContain("trailing-actions");
+
+            HttpResponse<String> saved = admin.post("/users/settings", settings("7", "true"));
+
+            assertThat(saved.headers().firstValue("Location")).hasValueSatisfying(location -> assertThat(location).endsWith("/users?tab=settings&saved"));
+            String page = admin.get("/users?tab=settings&saved").body();
+            assertThat(page).contains("Settings saved.").contains("aria-current=\"page\" class=\"active\">User settings</a>")
+                    .contains("value=\"AUTOMATIC_APPROVAL\" selected").contains("name=\"rememberDays\" type=\"number\" min=\"1\" max=\"365\" required value=\"7\"")
+                    .contains("name=\"anonymous\" value=\"true\" checked").contains("name=\"framed\" value=\"true\" checked");
+        }
+    }
+
+    @Test
+    void savesNoSettingWhenOneIsInvalid() throws Exception {
+        try (RunningMyai admin = new RunningMyai(root)) {
+            String page = admin.post("/users/settings", settings("forever", "true")).body();
+
+            assertThat(page).contains("Remember me lasts 1 to 365 days").contains("id=\"settings\"");
+            assertThat(admin.get("/users?tab=settings").body()).doesNotContain("name=\"anonymous\" value=\"true\" checked")
+                    .contains("value=\"DISABLED\" selected");
+        }
+    }
+
+    private Map<String, List<String>> settings(String rememberDays, String anonymous) {
+        return Map.ofEntries(Map.entry("mode", List.of("AUTOMATIC_APPROVAL")), Map.entry("rememberMe", List.of("true")),
+                Map.entry("rememberDays", List.of(rememberDays)), Map.entry("framed", List.of("true")),
+                Map.entry("bound", List.of("true")), Map.entry("containerFiles", List.of("true")),
+                Map.entry("budgetSeconds", List.of("10")), Map.entry("budgetMegabytes", List.of("64")),
+                Map.entry("previewKilobytes", List.of("64")), Map.entry("maxEntries", List.of("1000")),
+                Map.entry("anonymous", List.of(anonymous)));
+    }
+
+    @Test
     void registersUsersOnlyAfterTheAdminOpenedRegistrationAndApprovedThem() throws Exception {
         try (RunningMyai admin = new RunningMyai(root); RunningMyai visitor = admin.anotherBrowser()) {
             assertThat(visitor.get("/register").body()).contains("Registration is closed");
@@ -121,7 +159,7 @@ class UsersSemiIntegrationTest {
         try (RunningMyai myai = new RunningMyai(root)) {
             myai.post("/users/router-access", Map.of("anonymous", List.of("true")));
             assertThat(router(myai, "").statusCode()).isNotEqualTo(401);
-            assertThat(myai.get("/users").body()).contains("name=\"anonymous\" value=\"true\" checked");
+            assertThat(myai.get("/users?tab=settings").body()).contains("name=\"anonymous\" value=\"true\" checked");
 
             myai.post("/users/router-access", Map.of());
 

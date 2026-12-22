@@ -5,82 +5,72 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
     <h2>Users</h2>
+    <nav class="tabs" aria-label="Users">
+        <a th:href="@{/users}" th:classappend="${tab == 'users'} ? 'active'" th:attr="aria-current=${tab == 'users'} ? 'page' : null">Users</a>
+        <a th:href="@{/users(tab='settings')}" th:classappend="${tab == 'settings'} ? 'active'"
+           th:attr="aria-current=${tab == 'settings'} ? 'page' : null">User settings</a>
+    </nav>
     <p class="error" th:if="${error}" th:text="${error}"></p>
-    <form method="post" th:action="@{/users/registration}">
-        <fieldset class="form-grid">
-            <legend>Registration</legend>
-            <p><label>New users
-                <select name="mode">
-                    <option th:each="m : ${modes}" th:value="${m.name()}" th:selected="${m.name() == mode}"
-                            th:text="${m.name() == 'DISABLED'} ? 'cannot register' : (${m.name() == 'MANUAL_APPROVAL'} ? 'register, an admin approves' : 'register and are approved at once')"></option>
-                </select></label></p>
+    <section id="settings" th:if="${tab == 'settings'}">
+        <p class="saved" th:if="${param.saved != null}">Settings saved.</p>
+        <form method="post" class="user-settings" th:action="@{/users/settings}">
+            <fieldset class="form-grid">
+                <legend>Registration</legend>
+                <p><label>New users
+                    <select name="mode">
+                        <option th:each="m : ${modes}" th:value="${m.name()}" th:selected="${m.name() == mode}"
+                                th:text="${m.name() == 'DISABLED'} ? 'cannot register' : (${m.name() == 'MANUAL_APPROVAL'} ? 'register, an admin approves' : 'register and are approved at once')"></option>
+                    </select></label></p>
+            </fieldset>
+            <fieldset class="form-grid">
+                <legend>Remember me</legend>
+                <p><label><input type="checkbox" name="rememberMe" value="true" th:checked="${rememberMe}"> Offer "remember me" on the login page</label>
+                    <span class="muted">switching it off also ends remembered logins</span></p>
+                <p><label>Logins are remembered for <input name="rememberDays" type="number" min="1" max="365" required th:value="${rememberDays}"></label>
+                    <span class="muted">days</span></p>
+                <p><label><input type="checkbox" name="renewOnUse" value="true" th:checked="${renewOnUse}"> Renew on every visit</label>
+                    <span class="muted">the days then count from the last visit instead of the login</span></p>
+            </fieldset>
+            <fieldset>
+                <legend>Web interfaces</legend>
+                <p><label><input type="checkbox" name="framed" value="true" th:checked="${framedWebInterfaces}"> Show a service's web interface inside myai, below the top bar</label>
+                    <span class="muted">otherwise "open web UI" opens it directly</span></p>
+            </fieldset>
+            <fieldset>
+                <legend>Services</legend>
+                <p><label><input type="checkbox" name="bound" value="true" th:checked="${servicesBound}"> Run the services with myai</label>
+                    <span class="muted">myai starts the services that were running when it starts again and stops them all when it stops</span></p>
+            </fieldset>
+            <fieldset id="model-manager">
+                <legend>Model manager</legend>
+                <p class="muted">Lists, installs and removes the models of a service, in the "Models" section of its page.
+                    Switching it off cancels the service's running and queued model operations.</p>
+                <p th:if="${modelManagers.isEmpty()}" class="muted">No service has a model manager.</p>
+                <p th:each="m : ${modelManagers}"><label><input type="checkbox" name="modelManager" th:value="${m.service().value()}"
+                        th:checked="${m.on()}"> <span th:text="${m.name().value()}">Ollama</span></label></p>
+            </fieldset>
+            <fieldset class="form-grid">
+                <legend>Container files</legend>
+                <p><label><input type="checkbox" name="containerFiles" value="true" th:checked="${containerFiles.enabled()}"> Allow browsing container files</label>
+                    <span class="muted">admins can then view and download the files inside the service containers</span></p>
+                <p><label>Stop reading a directory after <input name="budgetSeconds" type="number" min="1" max="300" required th:value="${containerFiles.budget().time().toSeconds()}"></label>
+                    <span class="muted">seconds</span></p>
+                <p><label>or after <input name="budgetMegabytes" type="number" min="16" max="102400" required th:value="${containerFiles.budget().megabytes()}"></label>
+                    <span class="muted">MB, then it shows what it has read</span></p>
+                <p><label>Show the last <input name="previewKilobytes" type="number" min="16" max="4096" required th:value="${containerFiles.previewKilobytes()}"></label>
+                    <span class="muted">KB of a text file</span></p>
+                <p><label>Show at most <input name="maxEntries" type="number" min="100" max="100000" required th:value="${containerFiles.maxEntries()}"></label>
+                    <span class="muted">entries of a directory</span></p>
+            </fieldset>
+            <fieldset>
+                <legend>Router</legend>
+                <p><label><input type="checkbox" name="anonymous" value="true" th:checked="${anonymousRouter}"> Allow requests without an API token</label>
+                    <span class="muted">anyone who reaches <code>/router/</code> can then use the services</span></p>
+            </fieldset>
             <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" th:action="@{/users/remember-me}">
-        <fieldset class="form-grid">
-            <legend>Remember me</legend>
-            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${rememberMe}"> Offer "remember me" on the login page</label>
-                <span class="muted">switching it off also ends remembered logins</span></p>
-            <p><label>Logins are remembered for <input name="days" type="number" min="1" max="365" required th:value="${rememberDays}"></label>
-                <span class="muted">days</span></p>
-            <p><label><input type="checkbox" name="renewOnUse" value="true" th:checked="${renewOnUse}"> Renew on every visit</label>
-                <span class="muted">the days then count from the last visit instead of the login</span></p>
-            <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" th:action="@{/users/web-interfaces}">
-        <fieldset>
-            <legend>Web interfaces</legend>
-            <p><label><input type="checkbox" name="framed" value="true" th:checked="${framedWebInterfaces}"> Show a service's web interface inside myai, below the top bar</label>
-                <span class="muted">otherwise "open web UI" opens it directly</span></p>
-            <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" th:action="@{/users/service-binding}">
-        <fieldset>
-            <legend>Services</legend>
-            <p><label><input type="checkbox" name="bound" value="true" th:checked="${servicesBound}"> Run the services with myai</label>
-                <span class="muted">myai starts the services that were running when it starts again and stops them all when it stops</span></p>
-            <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" id="model-manager" th:action="@{/users/model-manager}">
-        <fieldset>
-            <legend>Model manager</legend>
-            <p class="muted">Lists, installs and removes the models of a service, in the "Models" section of its page.
-                Switching it off cancels the service's running and queued model operations.</p>
-            <p th:if="${modelManagers.isEmpty()}" class="muted">No service has a model manager.</p>
-            <p th:each="m : ${modelManagers}"><label><input type="checkbox" name="on" th:value="${m.service().value()}"
-                    th:checked="${m.on()}"> <span th:text="${m.name().value()}">Ollama</span></label></p>
-            <p th:unless="${modelManagers.isEmpty()}"><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" th:action="@{/users/container-files}">
-        <fieldset class="form-grid">
-            <legend>Container files</legend>
-            <p><label><input type="checkbox" name="enabled" value="true" th:checked="${containerFiles.enabled()}"> Allow browsing container files</label>
-                <span class="muted">admins can then view and download the files inside the service containers</span></p>
-            <p><label>Stop reading a directory after <input name="budgetSeconds" type="number" min="1" max="300" required th:value="${containerFiles.budget().time().toSeconds()}"></label>
-                <span class="muted">seconds</span></p>
-            <p><label>or after <input name="budgetMegabytes" type="number" min="16" max="102400" required th:value="${containerFiles.budget().megabytes()}"></label>
-                <span class="muted">MB, then it shows what it has read</span></p>
-            <p><label>Show the last <input name="previewKilobytes" type="number" min="16" max="4096" required th:value="${containerFiles.previewKilobytes()}"></label>
-                <span class="muted">KB of a text file</span></p>
-            <p><label>Show at most <input name="maxEntries" type="number" min="100" max="100000" required th:value="${containerFiles.maxEntries()}"></label>
-                <span class="muted">entries of a directory</span></p>
-            <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <form method="post" th:action="@{/users/router-access}">
-        <fieldset>
-            <legend>Router</legend>
-            <p><label><input type="checkbox" name="anonymous" value="true" th:checked="${anonymousRouter}"> Allow requests without an API token</label>
-                <span class="muted">anyone who reaches <code>/router/</code> can then use the services</span></p>
-            <p><button type="submit">Save</button></p>
-        </fieldset>
-    </form>
-    <table class="trailing-actions">
+        </form>
+    </section>
+    <table class="trailing-actions" th:if="${tab == 'users'}">
         <thead><tr><th>Name</th><th>Role</th><th>State</th><th>API token</th><th></th></tr></thead>
         <tbody>
         <tr th:each="u : ${users}">

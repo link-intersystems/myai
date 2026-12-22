@@ -103,7 +103,7 @@ class LlmServiceLifecycleSemiIntegrationTest {
     void leavesTheServicesAloneWhenAnAdminUnbindsThemFromMyai() throws Exception {
         String service;
         try (RunningMyai myai = new RunningMyai(root, containers)) {
-            assertThat(myai.get("/users").body()).contains("Run the services with myai");
+            assertThat(myai.get("/users?tab=settings").body()).contains("Run the services with myai");
             assertThat(myai.post("/users/service-binding", Map.of()).statusCode()).isEqualTo(302);
             service = add(myai, "Hello", "Hello");
             myai.post(service + "/start", Map.of());

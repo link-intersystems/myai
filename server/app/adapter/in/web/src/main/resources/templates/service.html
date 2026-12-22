@@ -21,7 +21,7 @@
     <p class="error" th:if="${error}" th:text="${error}"></p>
     <section class="panel" th:if="${panel}" th:utext="${panel}" th:data-source="@{/services/{id}/panel(id=${service.id().value()})}"></section>
     <script th:if="${panel}" th:src="@{/myai-assets/live-panel.js}" defer></script>
-    <details class="model-manager-panel" id="models" th:if="${service.status().isManaged()}" hidden>
+    <details class="model-manager-panel collapsible" id="models" th:if="${service.status().isManaged()}" hidden>
         <summary><h3>Models</h3></summary>
         <section class="model-manager" th:data-source="@{/services/{id}/models(id=${service.id().value()})}"></section>
     </details>

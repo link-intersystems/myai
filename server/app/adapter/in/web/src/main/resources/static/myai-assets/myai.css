@@ -350,11 +350,11 @@ header form.profile-select + form.user { margin-left: 0; }
 .audit-tool_error > summary { color: var(--warn); }
 .table-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .audit-filters { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin: 8px 0 16px; }
-.model-manager-panel > summary { list-style: none; }
-.model-manager-panel > summary::-webkit-details-marker { display: none; }
-.model-manager-panel > summary h3 { display: inline-block; margin: 0.5em 0; }
-.model-manager-panel > summary h3::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); }
-.model-manager-panel[open] > summary h3::before { content: "▾"; }
+.collapsible > summary { list-style: none; }
+.collapsible > summary::-webkit-details-marker { display: none; }
+.collapsible > summary h3 { display: inline-block; margin: 0.5em 0; }
+.collapsible > summary h3::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); }
+.collapsible[open] > summary h3::before { content: "▾"; }
 .model-manager-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 0; }
 .model-bar { display: flex; height: 28px; border-radius: var(--radius); background: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
 .model-bar.low { outline: 2px solid var(--warn); }
@@ -369,3 +369,13 @@ header form.profile-select + form.user { margin-left: 0; }
 .model-operation { margin: 6px 0; }
 .model-operation .progress { display: inline-block; vertical-align: middle; width: 160px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .model-operation .progress > span { display: block; height: 100%; background: var(--accent); }
+.user-settings { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); margin: 0 0 16px; }
+.user-settings > fieldset { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; margin: 0; padding: 4px 16px 16px; }
+.user-settings > fieldset:first-of-type { border-top: 0; }
+.user-settings > fieldset > legend { float: left; width: 100%; padding: 12px 0 8px; }
+.user-settings > fieldset > legend + * { clear: both; }
+.user-settings > p:last-child { border-top: 1px solid var(--line); margin: 0; padding: 12px 16px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 20px; }
+.tabs a { padding: 8px 14px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: inherit; }
+.tabs a.active { color: inherit; font-weight: 600; border-bottom-color: var(--accent, currentColor); }

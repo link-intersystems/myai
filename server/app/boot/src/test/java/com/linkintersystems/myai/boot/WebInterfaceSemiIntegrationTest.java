@@ -41,11 +41,11 @@ class WebInterfaceSemiIntegrationTest {
     @Test
     void letsTheAdminSwitchEmbeddedLinksOff() throws Exception {
         try (RunningMyai myai = new RunningMyai(root)) {
-            assertThat(myai.get("/users").body()).contains("name=\"framed\" value=\"true\" checked");
+            assertThat(myai.get("/users?tab=settings").body()).contains("name=\"framed\" value=\"true\" checked");
             myai.post("/users/web-interfaces", Map.of());
-            assertThat(myai.get("/users").body()).contains("name=\"framed\" value=\"true\">");
+            assertThat(myai.get("/users?tab=settings").body()).contains("name=\"framed\" value=\"true\">");
             myai.post("/users/web-interfaces", Map.of("framed", List.of("true")));
-            assertThat(myai.get("/users").body()).contains("name=\"framed\" value=\"true\" checked");
+            assertThat(myai.get("/users?tab=settings").body()).contains("name=\"framed\" value=\"true\" checked");
         }
     }
 }

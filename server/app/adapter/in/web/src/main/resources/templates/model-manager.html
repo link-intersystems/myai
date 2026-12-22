@@ -8,7 +8,7 @@
         <span class="warning" th:if="${mm.low()}">· less than 10 % free</span>
     </p>
     <p class="muted" th:unless="${mm.on()}">The model manager is off for this service<th:block th:if="${mm.admin()}">:
-        switch it on on the <a th:href="@{/users#model-manager}">Users</a> page</th:block>.</p>
+        switch it on under <a th:href="@{/users?tab=settings#model-manager}">User settings</a></th:block>.</p>
     <th:block th:if="${mm.on()}">
         <div class="model-bar" th:classappend="${mm.low()} ? 'low'">
             <button type="button" th:each="s : ${mm.segments()}" class="model-segment" th:attr="data-pick=${s.model()}"
