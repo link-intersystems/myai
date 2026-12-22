@@ -52,7 +52,7 @@ class ModelManagerSemiIntegrationTest {
             String listed = awaitSection(myai, service, body -> body.contains("data-pick=\"hello\"") && !body.contains("data-live"));
             assertThat(listed).contains("400 KB free of 1000 KB").contains("selected")
                     .contains("selected; choose another model first").contains("value=\"goodbye\"")
-                    .contains("label=\"✓ installed\"").contains("installs and removals run in a task container");
+                    .contains("label=\"✓ installed\"").contains("models are installed and removed in a separate task container");
 
             String queued = myai.post(service + "/models/install", Map.of("name", List.of("goodbye"))).body();
             assertThat(queued).contains("goodbye").contains("data-live");

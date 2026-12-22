@@ -62,7 +62,7 @@
             <button type="submit">Install</button>
             <span class="error" th:if="${mm.message().isPresent()}" th:text="${mm.message().get()}">Already installed.</span>
         </form>
-        <p class="muted" th:unless="${mm.running()}">The service is stopped: installs and removals run in a task container.</p>
+        <p class="muted" th:unless="${mm.running()}">While the service is stopped, models are installed and removed in a separate task container.</p>
         <div class="model-operation" th:each="o : ${mm.operations()}">
             <th:block th:unless="${o.failed()}">
                 <span th:text="${o.kind()}">install</span> <b th:text="${o.model()}">model</b>

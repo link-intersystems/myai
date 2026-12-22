@@ -214,7 +214,7 @@ final class ModelQueue {
         try {
             TaskResult result = managed.run(site, operation.command(management, managed.config(), site),
                     line -> operation.read(line, management));
-            finish(operation, result, List.of());
+            finish(operation, result, List.of("exit code " + result.exitCode()));
         } catch (RuntimeException e) {
             finish(operation, NOT_RUN, List.of(String.valueOf(e.getMessage())));
         }

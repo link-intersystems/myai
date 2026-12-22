@@ -153,7 +153,7 @@ class ModelManagerPortImplementorComponentTest {
         ModelOperationView failed = fixture.awaitView(view -> !view.operations().isEmpty()
                 && view.operations().getFirst().state() == ModelOperationState.FAILED).operations().getFirst();
 
-        assertThat(failed.lastLines()).containsExactly("error: no space left on device");
+        assertThat(failed.lastLines()).containsExactly("error: no space left on device", "exit code 1");
         fixture.manager.dismiss(fixture.service, failed.id());
         assertThat(fixture.manager.status(fixture.service).operations()).isEmpty();
     }
