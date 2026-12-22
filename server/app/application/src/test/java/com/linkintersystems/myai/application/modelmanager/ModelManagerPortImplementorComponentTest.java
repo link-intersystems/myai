@@ -2,11 +2,13 @@ package com.linkintersystems.myai.application.modelmanager;
 
 import static com.linkintersystems.myai.application.modelmanager.ModelManagerFixture.ALICE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.linkintersystems.myai.domain.modelmanager.StorageSpace;
 import com.linkintersystems.myai.plugin.api.ContainerSpec;
 import com.linkintersystems.myai.port.in.modelmanager.InstalledModelView;
+import com.linkintersystems.myai.port.in.modelmanager.ModelManagerSwitchView;
 import com.linkintersystems.myai.port.in.modelmanager.ModelManagerUnavailableException;
 import com.linkintersystems.myai.port.in.modelmanager.ModelManagerView;
 import com.linkintersystems.myai.port.in.modelmanager.ModelOperationId;
@@ -193,6 +195,16 @@ class ModelManagerPortImplementorComponentTest {
 
         fixture.awaitIdle();
         assertThat(fixture.storage.has("small")).isFalse();
+    }
+
+    @Test
+    void listsTheSwitchOfEveryServiceWithAModelManager() {
+        assertThat(fixture.switchPort.switches()).extracting(ModelManagerSwitchView::service, ModelManagerSwitchView::on)
+                .containsExactly(tuple(fixture.service, true));
+
+        fixture.switchPort.switchOff(fixture.service);
+
+        assertThat(fixture.switchPort.switches()).extracting(ModelManagerSwitchView::on).containsExactly(false);
     }
 
     @Test

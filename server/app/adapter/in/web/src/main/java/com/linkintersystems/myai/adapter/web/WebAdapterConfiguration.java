@@ -181,8 +181,9 @@ public class WebAdapterConfiguration {
 
     @Bean
     UsersController usersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
-            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles) {
-        return new UsersController(users, routerAccess, rememberMe, framing, binding, containerFiles);
+            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles,
+            ModelManagerSwitchPort modelManagers) {
+        return new UsersController(users, routerAccess, rememberMe, framing, binding, containerFiles, modelManagers);
     }
 
     @Bean

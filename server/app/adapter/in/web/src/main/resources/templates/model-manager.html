@@ -2,17 +2,13 @@
 <html lang="en" xmlns:th="http://www.thymeleaf.org">
 <body>
 <th:block th:fragment="section" th:with="mm=${modelManager}, base=|/services/${modelManager.serviceId()}/models|">
-<div th:if="${mm.supported()}" th:attr="data-live=${mm.live() ? 'true' : null}">
-    <h3 class="model-manager-head">Models
-        <span class="muted" th:if="${mm.on() and mm.space().isPresent()}" th:classappend="${mm.low()} ? 'warning'"
-              th:text="${mm.space().get()}">400 GB free of 1 TB</span>
-        <span class="warning" th:if="${mm.on() and mm.low()}">· less than 10 % free</span>
-        <form method="post" class="model-manager-switch" th:action="@{|${base}/switch|}"
-              th:attr="data-confirm=${mm.on() and !mm.operations().isEmpty() ? 'Switching the model manager off cancels its running and queued operations.' : null}">
-            <label><input type="checkbox" name="on" value="true" th:checked="${mm.on()}" th:disabled="${!mm.admin()}"
-                          data-submit-on-change> model manager</label>
-        </form>
-    </h3>
+<div th:if="${mm.supported()}" data-supported th:attr="data-live=${mm.live() ? 'true' : null}">
+    <p class="model-manager-head" th:if="${mm.on() and mm.space().isPresent()}">
+        <span class="muted" th:classappend="${mm.low()} ? 'warning'" th:text="${mm.space().get()}">400 GB free of 1 TB</span>
+        <span class="warning" th:if="${mm.low()}">· less than 10 % free</span>
+    </p>
+    <p class="muted" th:unless="${mm.on()}">The model manager is off for this service<th:block th:if="${mm.admin()}">:
+        switch it on on the <a th:href="@{/users#model-manager}">Users</a> page</th:block>.</p>
     <th:block th:if="${mm.on()}">
         <div class="model-bar" th:classappend="${mm.low()} ? 'low'">
             <button type="button" th:each="s : ${mm.segments()}" class="model-segment" th:attr="data-pick=${s.model()}"

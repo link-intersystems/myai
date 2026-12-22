@@ -10,6 +10,7 @@ import com.linkintersystems.myai.port.out.http.ServiceHttpPort;
 import com.linkintersystems.myai.port.out.registry.RegistryCredentialStorePort;
 import com.linkintersystems.myai.port.out.service.LlmServiceRepositoryPort;
 import com.linkintersystems.myai.port.out.service.SecretStorePort;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -33,6 +34,10 @@ public final class ModelManagedServices {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
         this.http = Objects.requireNonNull(http, "http");
         this.registryCredentials = Objects.requireNonNull(registryCredentials, "registryCredentials");
+    }
+
+    public List<ModelManagedService> all() {
+        return repository.findAll().stream().flatMap(service -> managed(service).stream()).toList();
     }
 
     public Optional<ModelManagedService> find(LlmServiceId id) {

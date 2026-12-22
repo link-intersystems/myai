@@ -1,8 +1,10 @@
 (() => {
     const section = document.querySelector('section.model-manager[data-source]');
-    if (!section) {
+    const panel = section && section.closest('details.model-manager-panel');
+    if (!panel) {
         return;
     }
+    const remembered = 'myai-models-open:' + section.dataset.source;
     let picked = null;
     let timer = null;
     const typing = () => section.contains(document.activeElement) && document.activeElement.matches('input[name="name"]');
@@ -11,7 +13,7 @@
         const typed = input ? input.value : '';
         const focused = typing();
         section.innerHTML = html;
-        section.hidden = !section.querySelector('.model-manager-switch');
+        panel.hidden = !section.querySelector('[data-supported]');
         const fresh = section.querySelector('.model-install input[name="name"]');
         if (fresh && typed) {
             fresh.value = typed;
@@ -39,10 +41,18 @@
     };
     const schedule = () => {
         clearTimeout(timer);
-        if (section.querySelector('[data-live]')) {
+        if (panel.open && section.querySelector('[data-live]')) {
             timer = setTimeout(() => typing() ? schedule() : load(section.dataset.source), 2000);
         }
     };
+    panel.addEventListener('toggle', () => {
+        sessionStorage.setItem(remembered, panel.open ? 'true' : 'false');
+        if (panel.open) {
+            load(section.dataset.source + '?open=true');
+        } else {
+            clearTimeout(timer);
+        }
+    });
     section.addEventListener('click', event => {
         const item = event.target.closest('[data-pick]');
         if (item) {
@@ -52,21 +62,14 @@
             pick(null);
         }
     });
-    section.addEventListener('change', event => {
-        if (event.target.matches('[data-submit-on-change]')) {
-            event.target.form.requestSubmit();
-        }
-    });
     section.addEventListener('submit', async event => {
         event.preventDefault();
         const form = event.target;
-        const switchingOff = form.matches('.model-manager-switch') && !form.elements.namedItem('on').checked;
-        if (switchingOff && form.dataset.confirm && !confirm(form.dataset.confirm)) {
-            form.elements.namedItem('on').checked = true;
-            return;
-        }
         const response = await fetch(form.action, {method: 'POST', body: new URLSearchParams(new FormData(form))});
         show(await response.text());
     });
-    load(section.dataset.source + '?open=true');
+    load(section.dataset.source);
+    if (location.hash === '#models' || sessionStorage.getItem(remembered) === 'true') {
+        panel.open = true;
+    }
 })();

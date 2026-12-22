@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @Controller
 public final class ModelManagerController {
@@ -75,21 +74,6 @@ public final class ModelManagerController {
         LlmServiceId service = new LlmServiceId(id);
         manager.dismiss(service, new ModelOperationId(operation));
         return render(service, request, model, () -> manager.status(service), Optional.empty(), Optional.empty());
-    }
-
-    @PostMapping("/services/{id}/models/switch")
-    public String switchTo(@PathVariable String id, @RequestParam(defaultValue = "false") boolean on,
-            HttpServletRequest request, Model model) {
-        if (!new SessionUser(request).current().admin()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins switch the model manager on or off");
-        }
-        LlmServiceId service = new LlmServiceId(id);
-        if (on) {
-            switches.switchOn(service);
-        } else {
-            switches.switchOff(service);
-        }
-        return render(service, request, model, () -> manager.open(service), Optional.empty(), Optional.empty());
     }
 
     @ExceptionHandler(ModelManagerUnavailableException.class)

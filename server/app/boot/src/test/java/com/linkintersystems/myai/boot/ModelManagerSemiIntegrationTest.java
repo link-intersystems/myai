@@ -46,10 +46,11 @@ class ModelManagerSemiIntegrationTest {
         try (RunningMyai myai = new RunningMyai(root, containers)) {
             String service = createdService(myai);
 
-            assertThat(myai.get(service).body()).contains("id=\"models\"").contains("model-manager.js");
+            assertThat(myai.get(service).body()).contains("<details class=\"model-manager-panel\" id=\"models\"")
+                    .contains("<summary><h3>Models</h3></summary>").contains("model-manager.js");
             myai.get(service + "/models?open=true");
             String listed = awaitSection(myai, service, body -> body.contains("data-pick=\"hello\"") && !body.contains("data-live"));
-            assertThat(listed).contains("Models").contains("400 KB free of 1000 KB").contains("selected")
+            assertThat(listed).contains("400 KB free of 1000 KB").contains("selected")
                     .contains("selected; choose another model first").contains("value=\"goodbye\"")
                     .contains("label=\"✓ installed\"").contains("installs and removals run in a task container");
 
@@ -90,13 +91,19 @@ class ModelManagerSemiIntegrationTest {
             ada.post("/register", Map.of("name", List.of("ada"), "password", List.of("lovelace1"), "repeated", List.of("lovelace1")));
             ada.logIn("ada", "lovelace1");
 
-            assertThat(ada.get(service + "/models").body()).contains("type=\"checkbox\"").contains("disabled");
-            assertThat(ada.post(service + "/models/switch", Map.of()).statusCode()).isEqualTo(403);
-            String off = admin.post(service + "/models/switch", Map.of()).body();
+            String id = service.substring("/services/".length());
+            assertThat(admin.get("/users").body()).contains("id=\"model-manager\"").contains("value=\"" + id + "\" checked");
+            assertThat(ada.post("/users/model-manager", Map.of()).statusCode()).isEqualTo(403);
 
-            assertThat(off).contains("model manager").doesNotContain("Install a model");
+            admin.post("/users/model-manager", Map.of());
+
+            assertThat(admin.get("/users").body()).contains("value=\"" + id + "\"").doesNotContain("value=\"" + id + "\" checked");
+            assertThat(admin.get(service + "/models").body()).contains("The model manager is off for this service")
+                    .contains("/users#model-manager").doesNotContain("Install a model");
+            assertThat(ada.get(service + "/models").body()).doesNotContain("/users#model-manager");
             assertThat(ada.post(service + "/models/install", Map.of("name", List.of("goodbye"))).statusCode()).isEqualTo(409);
-            assertThat(admin.post(service + "/models/switch", Map.of("on", List.of("true"))).body()).contains("Install a model");
+            admin.post("/users/model-manager", Map.of("on", List.of(id)));
+            assertThat(admin.get(service + "/models").body()).contains("Install a model");
         }
     }
 

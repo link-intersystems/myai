@@ -1,5 +1,7 @@
 package com.linkintersystems.myai.adapter.web;
 
+import com.linkintersystems.myai.port.in.modelmanager.ModelManagerSwitchPort;
+import com.linkintersystems.myai.port.in.modelmanager.ModelManagerSwitchView;
 import com.linkintersystems.myai.domain.user.RegistrationMode;
 import com.linkintersystems.myai.domain.user.RememberMeSettings;
 import com.linkintersystems.myai.domain.user.UserRole;
@@ -31,15 +33,18 @@ public final class UsersController {
     private final WebInterfaceFramingPort framing;
     private final LlmServiceBindingPort binding;
     private final ContainerFilesSettingsPort containerFiles;
+    private final ModelManagerSwitchPort modelManagers;
 
     public UsersController(ManageUsersPort users, RouterAccessPort routerAccess, RememberMePort rememberMe,
-            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles) {
+            WebInterfaceFramingPort framing, LlmServiceBindingPort binding, ContainerFilesSettingsPort containerFiles,
+            ModelManagerSwitchPort modelManagers) {
         this.users = Objects.requireNonNull(users, "users");
         this.routerAccess = Objects.requireNonNull(routerAccess, "routerAccess");
         this.rememberMe = Objects.requireNonNull(rememberMe, "rememberMe");
         this.framing = Objects.requireNonNull(framing, "framing");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.containerFiles = Objects.requireNonNull(containerFiles, "containerFiles");
+        this.modelManagers = Objects.requireNonNull(modelManagers, "modelManagers");
     }
 
     @GetMapping("/users")
@@ -54,6 +59,7 @@ public final class UsersController {
         model.addAttribute("framedWebInterfaces", framing.framed());
         model.addAttribute("servicesBound", binding.bound());
         model.addAttribute("containerFiles", containerFiles.settings());
+        model.addAttribute("modelManagers", modelManagers.switches());
         return "users";
     }
 
@@ -90,6 +96,19 @@ public final class UsersController {
     @PostMapping("/users/service-binding")
     public String changeServiceBinding(@RequestParam(defaultValue = "false") boolean bound) {
         binding.bind(bound);
+        return "redirect:/users";
+    }
+
+    @PostMapping("/users/model-manager")
+    public String changeModelManagers(@RequestParam(name = "on", defaultValue = "") List<String> on) {
+        for (ModelManagerSwitchView current : modelManagers.switches()) {
+            boolean wanted = on.contains(current.service().value());
+            if (wanted && !current.on()) {
+                modelManagers.switchOn(current.service());
+            } else if (!wanted && current.on()) {
+                modelManagers.switchOff(current.service());
+            }
+        }
         return "redirect:/users";
     }
 

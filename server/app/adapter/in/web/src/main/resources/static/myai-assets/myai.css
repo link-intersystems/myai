@@ -350,9 +350,12 @@ header form.profile-select + form.user { margin-left: 0; }
 .audit-tool_error > summary { color: var(--warn); }
 .table-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .audit-filters { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin: 8px 0 16px; }
-.model-manager-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.model-manager-head .muted, .model-manager-head .warning { font-size: 0.85em; font-weight: normal; }
-.model-manager-switch { margin-left: auto; font-size: 0.85em; font-weight: normal; }
+.model-manager-panel > summary { list-style: none; }
+.model-manager-panel > summary::-webkit-details-marker { display: none; }
+.model-manager-panel > summary h3 { display: inline-block; margin: 0.5em 0; }
+.model-manager-panel > summary h3::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); }
+.model-manager-panel[open] > summary h3::before { content: "▾"; }
+.model-manager-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 0; }
 .model-bar { display: flex; height: 28px; border-radius: var(--radius); background: color-mix(in srgb, var(--muted) 20%, transparent); overflow: hidden; }
 .model-bar.low { outline: 2px solid var(--warn); }
 .model-bar .model-segment { padding: 0; border: 0; border-right: 1px solid rgb(255 255 255 / 50%); border-radius: 0; height: 100%; flex: none; }

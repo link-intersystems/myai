@@ -45,6 +45,17 @@
             <p><button type="submit">Save</button></p>
         </fieldset>
     </form>
+    <form method="post" id="model-manager" th:action="@{/users/model-manager}">
+        <fieldset>
+            <legend>Model manager</legend>
+            <p class="muted">Lists, installs and removes the models of a service, in the "Models" section of its page.
+                Switching it off cancels the service's running and queued model operations.</p>
+            <p th:if="${modelManagers.isEmpty()}" class="muted">No service has a model manager.</p>
+            <p th:each="m : ${modelManagers}"><label><input type="checkbox" name="on" th:value="${m.service().value()}"
+                    th:checked="${m.on()}"> <span th:text="${m.name().value()}">Ollama</span></label></p>
+            <p th:unless="${modelManagers.isEmpty()}"><button type="submit">Save</button></p>
+        </fieldset>
+    </form>
     <form method="post" th:action="@{/users/container-files}">
         <fieldset class="form-grid">
             <legend>Container files</legend>
