@@ -34,6 +34,7 @@ A spec at `.scratch/model-manager/spec.md`, ready to split into implementation t
 - [How should the model manager section look and behave on the service page?](issues/06-model-manager-ui-prototype.md): variant C of the prototype: disk bar of model segments plus a legend as the list, a detail card per model with Resume/Remove, a dropdown install field marking installed models, operations listed under it; the bar's scale is left to the spec.
 - [Who may install and remove models?](issues/07-who-may-manage-models.md): every logged-in user may install, remove and cancel (also others' operations); operations show who started them, with no lasting record and no audit log; only admins may change the on/off switch.
 - [What happens to operations on an app restart, how do Ollama variants fit in, and how is the disk bar scaled?](issues/09-restart-variants-and-scale.md): core-owned in-memory per-service queue; a restart loses operations, leftover task containers are removed, a running exec finishes; variants/quantize stay on the panel but variants are listed and removed in the manager; the bar spans model storage (`du`) plus free space, other data as text, with minimum segment widths.
+- [Write the model manager spec](issues/08-write-spec.md): [spec.md](spec.md), with five implementation slices.
 
 ## Not yet specified
 
